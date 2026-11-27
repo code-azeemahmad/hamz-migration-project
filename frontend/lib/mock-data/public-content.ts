@@ -19,11 +19,11 @@ export const BUSINESS_PLACEHOLDER: BusinessPlaceholderProfile = {
   isOwnerVerified: false,
   verificationBadge: "Placeholder — Owner & Legal Verification Pending",
   businessName: "HAMZ Migration",
-  marnDisplay: "MARN 2619642",
-  leadConsultantName: "Hamza Khan",
-  leadConsultantTitle: "Registered Migration Agent (Draft Placeholder)",
+  marnDisplay: "MARN [Pending Verification]",
+  leadConsultantName: "Lead Migration Consultant (Placeholder)",
+  leadConsultantTitle: "Registered Migration Agent (Verification Pending)",
   leadConsultantBio:
-    "Placeholder biography pending owner sign-off (HM-003). Consultation scope covers Australian skilled migration, student visas, employer-sponsored pathways, and ART review matters.",
+    "Placeholder consultant profile awaiting owner verification (HM-003). Intended consultation coverage includes Australian skilled migration, student visas, employer-sponsored pathways, and ART review matters.",
   specialties: [
     "Skilled Migration (189 / 190)",
     "Student Visa (Subclass 500)",
@@ -31,12 +31,12 @@ export const BUSINESS_PLACEHOLDER: BusinessPlaceholderProfile = {
     "ART & Appeals Support",
   ],
   officeAddress:
-    "Level 26, 360 Collins Street, Melbourne VIC 3000, Australia",
-  phone: "+61 404 440 440",
-  email: "hello@hamzmigration.com",
-  officeHours: "Monday–Wednesday, 10:00 AM – 4:00 PM (AEST/AEDT)",
+    "Melbourne CBD Office Address (Placeholder — Verification Pending)",
+  phone: "+61 4XX XXX XXX (Placeholder)",
+  email: "enquiries@example-placeholder.invalid",
+  officeHours: "Office Hours (Placeholder — Verification Pending)",
   disclaimerNotice:
-    "Frontend preview using placeholder content only. Business details, MARN claims, consultation terms, Privacy Policy, and visa descriptions require formal owner and legal verification prior to launch. No visa outcome is guaranteed.",
+    "Frontend preview using fictional and placeholder content only. Business identity, MARN registration details, consultation terms, Privacy Policy, and visa descriptions require formal owner and legal verification prior to launch. No visa outcome is guaranteed.",
 };
 
 export const VISA_PATHWAYS_MOCK: VisaPathway[] = [

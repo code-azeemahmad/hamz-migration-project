@@ -3,11 +3,12 @@ import { PlaceholderRouteView } from "@/components/public/placeholder-route-view
 export default function DisclaimerPage() {
   return (
     <PlaceholderRouteView
-      badge="Legal Placeholder · LBV-10 Pending"
-      title="Migration & Website Disclaimer (Draft Placeholder)"
-      description="Placeholder legal disclaimer confirming general website content is not legal advice and no visa outcome is guaranteed."
+      badge="UNVERIFIED LEGAL DRAFT · LBV-10 Pending"
+      title="Migration & Website Disclaimer — Unverified Draft"
+      description="DRAFT ONLY — NOT FOR PRODUCTION USE. Placeholder disclaimer confirming website information is general only, is not migration or legal advice, and guarantees no visa outcome."
       governanceNotes={[
-        "Requires Registered Migration Agent and legal counsel sign-off before public launch (LBV-10).",
+        "Draft status: Requires Registered Migration Agent and legal counsel sign-off before public launch (LBV-10).",
+        "Smart Assessment previews prepare enquiries for human review only and never produce automated visa eligibility decisions.",
       ]}
     />
   );

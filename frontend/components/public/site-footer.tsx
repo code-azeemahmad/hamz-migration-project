@@ -95,13 +95,19 @@ export function SiteFooter() {
             </ul>
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-300">
               <Link href="/privacy" className="underline underline-offset-4 hover:text-white">
-                Privacy Policy
+                Privacy Policy (Draft)
               </Link>
               <Link href="/terms" className="underline underline-offset-4 hover:text-white">
-                Terms
+                Terms (Draft)
               </Link>
               <Link href="/disclaimer" className="underline underline-offset-4 hover:text-white">
-                Disclaimer
+                Disclaimer (Draft)
+              </Link>
+              <Link href="/portal" className="underline underline-offset-4 text-[var(--hm-gold-soft)] hover:text-white">
+                Applicant Portal Demo
+              </Link>
+              <Link href="/admin" className="underline underline-offset-4 text-[var(--hm-gold-soft)] hover:text-white">
+                Admin Demo
               </Link>
             </div>
           </div>

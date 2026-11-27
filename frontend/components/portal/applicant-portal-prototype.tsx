@@ -1,0 +1,435 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  Bell,
+  Briefcase,
+  Calendar,
+  FileCheck2,
+  Home,
+  LayoutDashboard,
+  Lock,
+  MessageSquare,
+  Shield,
+  User,
+} from "lucide-react";
+import { BrandLogo } from "@/components/public/brand-logo";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  PORTAL_CASES_MOCK,
+  PORTAL_DEMO_APPLICANT,
+  PORTAL_DOCUMENTS_MOCK,
+  PORTAL_MESSAGES_MOCK,
+} from "@/lib/mock-data/prototype-data";
+import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
+import { cn } from "@/lib/utilities/cn";
+
+type PortalTab =
+  | "dashboard"
+  | "cases"
+  | "documents"
+  | "appointments"
+  | "messages"
+  | "profile"
+  | "security";
+
+const PORTAL_NAV: { id: PortalTab; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "cases", label: "My Cases", icon: Briefcase },
+  { id: "documents", label: "Document Vault", icon: FileCheck2 },
+  { id: "appointments", label: "Appointments", icon: Calendar },
+  { id: "messages", label: "Messages", icon: MessageSquare },
+  { id: "profile", label: "Profile", icon: User },
+  { id: "security", label: "Security", icon: Shield },
+];
+
+export function ApplicantPortalPrototype() {
+  const [activeTab, setActiveTab] = useState<PortalTab>("dashboard");
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+
+  const nextAppt = formatDualTimezoneInstant(new Date("2026-12-14T06:30:00Z"));
+
+  return (
+    <div className="min-h-screen bg-[var(--hm-bg-canvas)]">
+      {/* Prototype Isolation Banner */}
+      <div className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-navy)] px-4 py-2 text-center text-xs text-[#E8DFCE]">
+        <strong>Applicant Portal Visual Prototype</strong> · Fictional Demo
+        Account ({PORTAL_DEMO_APPLICANT.fullName}) · Authentication &amp; S3
+        Uploads Disabled Locally
+      </div>
+
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
+        {/* Sidebar Navigation */}
+        <aside className="lg:col-span-3">
+          <Card className="bg-white p-4">
+            <div className="border-b border-[var(--hm-border-subtle)] pb-4">
+              <BrandLogo />
+              <p className="mt-2 text-xs font-medium text-[var(--hm-ink-muted)]">
+                Applicant Portal (Demo)
+              </p>
+            </div>
+
+            <nav aria-label="Applicant Portal Navigation" className="mt-4 space-y-1">
+              {PORTAL_NAV.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setActiveTab(item.id)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors",
+                      active
+                        ? "bg-[var(--hm-navy)] text-white"
+                        : "text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]"
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="mt-6 border-t border-[var(--hm-border-subtle)] pt-4">
+              <Link
+                href="/"
+                className={cn(
+                  buttonVariants({ variant: "secondary", size: "sm" }),
+                  "w-full"
+                )}
+              >
+                <Home className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Public Website</span>
+              </Link>
+            </div>
+          </Card>
+        </aside>
+
+        {/* Main Portal Workspace */}
+        <main className="space-y-6 lg:col-span-9">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <Badge variant="placeholder">Static Prototype · Client-Visible Scope Only</Badge>
+              <h1 className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-navy)] sm:text-3xl">
+                Welcome, Amina Tariq
+              </h1>
+              <p className="text-xs text-[var(--hm-ink-muted)]">
+                Timezone Preference: {PORTAL_DEMO_APPLICANT.preferredTimezone} ·
+                Ownership-scoped view (`applicant_id` isolated)
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--hm-border-subtle)] bg-white px-3.5 py-1.5 text-xs text-[var(--hm-navy)]">
+              <Bell className="h-3.5 w-3.5 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+              <span>1 Pending Document Request</span>
+            </div>
+          </div>
+
+          {activeTab === "dashboard" && (
+            <div className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Card className="bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Active Matter Status
+                  </p>
+                  <p className="mt-2 font-editorial text-xl font-semibold text-[var(--hm-navy)]">
+                    Action Required
+                  </p>
+                  <p className="mt-1 text-xs text-amber-800">
+                    1 requested document pending upload
+                  </p>
+                </Card>
+
+                <Card className="bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Next Consultation (Mock)
+                  </p>
+                  <p className="mt-2 font-editorial text-xl font-semibold text-[var(--hm-navy)]">
+                    {nextAppt.karachiTime} PKT
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                    14 Dec 2026 · {nextAppt.melbourneTime} {nextAppt.melbourneZone}
+                  </p>
+                </Card>
+
+                <Card className="bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Vault Documents
+                  </p>
+                  <p className="mt-2 font-editorial text-xl font-semibold text-[var(--hm-navy)]">
+                    2 / 3 Clean
+                  </p>
+                  <p className="mt-1 text-xs text-emerald-800">
+                    S3 Private Vault (Prototype)
+                  </p>
+                </Card>
+              </div>
+
+              <Card className="bg-white">
+                <CardHeader>
+                  <CardTitle className="text-lg">
+                    Client-Visible Case Milestones
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {PORTAL_CASES_MOCK.map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 sm:flex-row sm:items-center"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-[var(--hm-gold-deep)]">
+                            {c.caseReference}
+                          </span>
+                          <Badge variant="gold">{c.clientVisibleStatus}</Badge>
+                        </div>
+                        <p className="mt-1 text-sm font-semibold text-[var(--hm-navy)]">
+                          {c.visaTitle}
+                        </p>
+                        <p className="mt-1 text-xs text-[var(--hm-ink-body)]">
+                          Next step: {c.nextMilestone}
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setActiveTab("documents")}
+                      >
+                        Open Documents
+                      </Button>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {activeTab === "cases" && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="text-lg">My Migration Cases (Demo)</CardTitle>
+                <p className="text-xs text-[var(--hm-ink-muted)]">
+                  Only client-approved statuses are visible here. Staff internal
+                  notes are stored separately and never serialized to applicant
+                  APIs (docs/06 §6).
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {PORTAL_CASES_MOCK.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-lg border border-[var(--hm-border-subtle)] p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--hm-navy)]">
+                        {c.caseReference} — {c.visaTitle}
+                      </span>
+                      <Badge variant="gold">{c.clientVisibleStatus}</Badge>
+                    </div>
+                    <p className="mt-2 text-xs text-[var(--hm-ink-body)]">
+                      Updated {c.lastUpdated} · {c.nextMilestone}
+                    </p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "documents" && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  Private Document Vault (Prototype)
+                </CardTitle>
+                <p className="text-xs text-[var(--hm-ink-muted)]">
+                  Target production workflow: authenticated short-lived S3
+                  presigned upload → quarantine → malware scan → available.
+                  Disabled in local UI prototype.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {uploadNotice && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+                  >
+                    {uploadNotice}
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  {PORTAL_DOCUMENTS_MOCK.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 sm:flex-row sm:items-center"
+                    >
+                      <div>
+                        <p className="text-sm font-semibold text-[var(--hm-navy)]">
+                          {doc.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-[var(--hm-ink-muted)]">
+                          Category: {doc.category} · Updated {doc.updatedAt}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="neutral">Request: {doc.requestStatus}</Badge>
+                        <Badge
+                          variant={doc.scanStatus === "CLEAN" ? "gold" : "placeholder"}
+                        >
+                          Scan: {doc.scanStatus}
+                        </Badge>
+                        {doc.requestStatus === "REQUESTED" && (
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() =>
+                              setUploadNotice(
+                                "Prototype Notice: Authenticated S3 presigned uploads and ClamAV scanning are disabled until Phase 2/5 backend authorization."
+                              )
+                            }
+                          >
+                            Upload Preview
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "appointments" && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  Scheduled Consultations (Mock)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm text-[var(--hm-ink-body)]">
+                <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[var(--hm-navy)]">
+                      Initial Strategy Follow-Up (Demo)
+                    </span>
+                    <Badge variant="gold">CONFIRMED (MOCK)</Badge>
+                  </div>
+                  <p className="mt-2 text-xs">
+                    {nextAppt.karachiTime} PKT / {nextAppt.melbourneTime}{" "}
+                    {nextAppt.melbourneZone} ({nextAppt.dayShiftLabel}) · Online
+                    Video
+                  </p>
+                  <p className="mt-2 text-xs text-[var(--hm-ink-muted)]">
+                    ADR-004 remains OPEN — no external calendar integration is
+                    connected.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "messages" && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  Applicant-Visible Messages (Demo)
+                </CardTitle>
+                <p className="text-xs text-[var(--hm-ink-muted)]">
+                  Auditable portal message thread. Staff internal notes never
+                  appear here.
+                </p>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {PORTAL_MESSAGES_MOCK.map((m) => (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      "rounded-lg border p-4 text-sm",
+                      m.isFromStaff
+                        ? "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)]"
+                        : "border-[var(--hm-gold-soft)] bg-white"
+                    )}
+                  >
+                    <div className="flex justify-between text-xs text-[var(--hm-ink-muted)]">
+                      <span className="font-semibold text-[var(--hm-navy)]">
+                        {m.senderLabel}
+                      </span>
+                      <span>{m.sentAt}</span>
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-[var(--hm-ink-body)]">
+                      {m.body}
+                    </p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "profile" && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  Applicant Profile (Fictional Demo)
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <span className="text-xs text-[var(--hm-ink-muted)]">Name</span>
+                  <p className="font-medium text-[var(--hm-navy)]">
+                    {PORTAL_DEMO_APPLICANT.fullName}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-xs text-[var(--hm-ink-muted)]">Email</span>
+                  <p className="font-medium text-[var(--hm-navy)]">
+                    {PORTAL_DEMO_APPLICANT.email}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-xs text-[var(--hm-ink-muted)]">Location</span>
+                  <p className="font-medium text-[var(--hm-navy)]">
+                    {PORTAL_DEMO_APPLICANT.location}
+                  </p>
+                </div>
+                <div>
+                  <span className="text-xs text-[var(--hm-ink-muted)]">IANA Timezone</span>
+                  <p className="font-medium text-[var(--hm-navy)]">
+                    {PORTAL_DEMO_APPLICANT.preferredTimezone}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {activeTab === "security" && (
+            <Card className="bg-white">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Lock className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+                  <span>Portal Session &amp; Privacy Architecture</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs leading-relaxed text-[var(--hm-ink-body)]">
+                <p>
+                  • Authentication uses Next.js same-origin BFF with HttpOnly,
+                  Secure cookies and CSRF protection (ADR-011) — zero tokens in
+                  browser localStorage.
+                </p>
+                <p>
+                  • Resource ownership (`applicant_id`) is enforced server-side
+                  for every case, appointment, and document download (docs/06).
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

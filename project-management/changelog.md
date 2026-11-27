@@ -2,6 +2,12 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-11-28 (Authorized Local Frontend Milestone 2 — HM-008 / HM-009 UI Prototypes)
+- Implemented interactive 5-step Smart Assessment UI (`/smart-assessment`), client-side validated Contact & Enquiry UI (`/contact`), provider-independent dual-timezone Consultation Booking UI (`/book-consultation`), Applicant Portal prototype (`/portal`, `/portal/dashboard`), and Admin Command Center prototype (`/admin`, `/admin/dashboard`) using fictional data only.
+- Removed actual MARN number (`2619642`) and unverified personal name from public-facing UI, replacing them with explicit `[Pending Verification]` placeholders; labeled `/privacy`, `/terms`, and `/disclaimer` as `UNVERIFIED LEGAL DRAFT`.
+- Enforced `ADR-016` (zero public file inputs), `ADR-004` (`OPEN`), `ADR-007` (email-only, no WhatsApp), and `ADR-015` (`AWS CloudFront + WAF` planned in Admin prototype).
+- Added Milestone 2 interactive and security tests (`tests/milestone2-flows.test.tsx`); verified `typecheck`, `lint`, `vitest` (10/10 passing), and `next build`.
+
 ## 2026-11-28 (Authorized Local Frontend Development — HM-008)
 - Scaffolded `frontend/` (`Next.js 16.4.6`, `React 19.3.1`, `TypeScript 5.9.3`, `Tailwind CSS 4.3.5`, `Vitest 5.1.2`, `@fontsource/playfair-display`, `@fontsource/inter`, `lucide-react`).
 - Implemented design tokens (`styles/tokens.css`, `styles/globals.css`), `SiteHeader`, `SiteFooter`, reference-matched homepage (`HeroSection`, `VisaPathwaysSection`, `TrustCredentialsSection`, `CoreServicesSection`, `HowItWorksSection`, `ConsultantProfileSection`, `AssessmentCtaSection`, `OfficeContactSection`), reusable UI primitives, and honest placeholder subroutes.

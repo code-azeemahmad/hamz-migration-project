@@ -20,12 +20,35 @@ export function SiteHeader() {
     <header className="sticky top-0 z-40 border-b border-[var(--hm-border-subtle)] bg-[var(--hm-bg-canvas)]/95 backdrop-blur-sm">
       {/* Subtle owner-verification preview bar */}
       <div className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-navy)] px-4 py-1.5 text-center text-[11px] text-[#E8DFCE]">
-        <span>
-          Local Development Preview · Using unverified placeholder copy (HM-003) ·{" "}
-          <strong className="font-medium text-[var(--hm-gold-soft)]">
-            No public uploads or live bookings active
-          </strong>
-        </span>
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <span>
+            Local UI Preview · Unverified placeholders only ·{" "}
+            <strong className="font-medium text-[var(--hm-gold-soft)]">
+              ADR-016: No public uploads
+            </strong>
+          </span>
+          <span className="hidden text-slate-400 sm:inline">|</span>
+          <span className="inline-flex items-center gap-2">
+            <Link
+              href="/smart-assessment"
+              className="underline decoration-[var(--hm-gold)]/70 underline-offset-2 hover:text-white"
+            >
+              Assessment
+            </Link>
+            <Link
+              href="/portal"
+              className="underline decoration-[var(--hm-gold)]/70 underline-offset-2 hover:text-white"
+            >
+              Portal Prototype
+            </Link>
+            <Link
+              href="/admin"
+              className="underline decoration-[var(--hm-gold)]/70 underline-offset-2 hover:text-white"
+            >
+              Admin Prototype
+            </Link>
+          </span>
+        </div>
       </div>
 
       <Container>

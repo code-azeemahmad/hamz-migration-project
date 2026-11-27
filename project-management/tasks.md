@@ -12,8 +12,8 @@ Priority values: `P0` release blocker, `P1` high, `P2` normal, `P3` later.
 | HM-005 | P1 | Complete data-location and processor assessment | 1 | BLOCKED | Strict AU residency requirement recorded (`ODR-001`) in `docs/10` §10 & `decisions.md`; legal/subprocessor review outstanding |
 | HM-006 | P0 | Provision secure staging foundation | 2 | BACKLOG | Infrastructure review |
 | HM-007 | P0 | Configure CI, image build and secret scanning | 2 | BACKLOG | Passing pipeline |
-| HM-008 | P1 | Build public website and responsive design system | 3 (Local UI Authorized) | IN_PROGRESS | Authorized local Next.js frontend scaffold, design tokens, header/footer, reference-matched homepage, and placeholder subroutes verified (`typecheck`, `lint`, `vitest`, `next build`); subpages & backend forms remain placeholders pending `HM-003` & `ADR-004` |
-| HM-009 | P0 | Implement enquiry and smart assessment workflows | 3 | BACKLOG | API/E2E tests |
+| HM-008 | P1 | Build public website and responsive design system | 3 (Local UI Authorized) | IN_PROGRESS | Milestone 1 & 2 local Next.js frontend: design tokens, header/footer, homepage, MARN placeholder masking, draft legal pages, and Applicant/Admin visual prototypes (`typecheck`, `lint`, `vitest`, `next build` verified); awaits `HM-003` content & backend |
+| HM-009 | P0 | Implement enquiry and smart assessment workflows | 3 (Local UI Authorized) | IN_PROGRESS | Milestone 2 interactive Smart Assessment 5-step wizard, Contact Enquiry client-side validation UI, and provider-independent Consultation Booking UI preview (mock data only; no persistence or backend API yet) |
 | HM-010 | P0 | Implement authentication and session security | 4 | BACKLOG | Auth security tests |
 | HM-011 | P0 | Implement RBAC and resource-level authorisation | 4 | BACKLOG | Permission matrix tests |
 | HM-012 | P0 | Implement audit logging | 4 | BACKLOG | Audit event verification |

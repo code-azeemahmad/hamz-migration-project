@@ -1,9 +1,9 @@
 # Project Progress
 
 ## Current state
-**Status:** Owner authorized local frontend development for `HM-008` (Next.js homepage, header/footer, design tokens, reusable components); **Phase 1 Exit Gate remains BLOCKED** (`ADR-004` `OPEN`, `HM-003`/`HM-005` pending, zero AWS provisioning or backend/Phase 2 work).  
-**Implementation status:** Local frontend scaffolded under `frontend/` (`Next.js 16.4.6`, `React 19.3.1`, `TypeScript 5.9.3`, `Tailwind CSS 4.3.5`); backend/infra/CI remain unimplemented (0%).  
-**Current phase:** Phase 1 Exit Gate BLOCKED + Authorized Local Frontend Preview (`HM-008` `IN_PROGRESS`).
+**Status:** Owner authorized Frontend Milestone 2 completed locally (`HM-008` & `HM-009` UI prototypes in progress); **Phase 1 Exit Gate remains BLOCKED** (`ADR-004` `OPEN`, `ADR-012` `OPEN`, `LBV-01`–`LBV-14` pending, zero AWS/backend/Phase 2 work).  
+**Implementation status:** Local Next.js frontend under `frontend/` covers Homepage, Smart Assessment, Contact Enquiry, Booking Preview, Applicant Portal prototype, and Admin Command Center prototype using fictional mock data only; backend/infra/CI remain unimplemented (0%).  
+**Current phase:** Phase 1 Exit Gate BLOCKED + Authorized Local Frontend Milestone 2 (`HM-008`, `HM-009` UI-only `IN_PROGRESS`).
 
 ## Verified in Phase 1 & Authorized Local Frontend Preview (2026-11-28)
 - Completed full repository audit, tooling baseline (`Node v26.13.1`, `Python 3.12.3`, `uv 0.13.10`, `Docker 29.10.1`, `aws-cli/2.42.3`), and conflict analysis in `project-management/PROJECT_ANALYSIS.md`.

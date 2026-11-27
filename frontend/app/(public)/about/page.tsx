@@ -7,7 +7,8 @@ export default function AboutPage() {
       title="About HAMZ Migration"
       description="Placeholder practice and Registered Migration Agent profile page awaiting owner verification."
       governanceNotes={[
-        "Legal entity name, MARN 2619642, Hamza Khan bio, and Collins Street office details remain unverified placeholders.",
+        "Legal entity name, MARN registration number, lead consultant bio, and Melbourne office contact details remain unverified placeholders.",
+        "Actual MARN credentials will only be published after formal owner and OMARA verification sign-off.",
       ]}
     />
   );
