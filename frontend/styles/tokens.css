@@ -1,0 +1,28 @@
+:root {
+  /* Brand & Surface Palette (aligned with reference_ui/home.jpeg) */
+  --hm-bg-canvas: #f7f5f0;
+  --hm-bg-surface: #ffffff;
+  --hm-bg-subtle: #faf8f4;
+  --hm-bg-muted: #efeae0;
+
+  --hm-navy: #0f2342;
+  --hm-navy-hover: #0a1830;
+  --hm-navy-soft: #1a3661;
+
+  --hm-gold: #c5a059;
+  --hm-gold-deep: #9c7a38;
+  --hm-gold-soft: #dfc99b;
+  --hm-gold-tint: #f6efe0;
+
+  --hm-teal: #1e4d6b;
+
+  --hm-ink-primary: #0f2342;
+  --hm-ink-body: #334155;
+  --hm-ink-muted: #64748b;
+
+  --hm-border-subtle: #e6e0d4;
+  --hm-border-strong: #cfc6b4;
+
+  --hm-shadow-card: 0 10px 30px -12px rgba(15, 35, 66, 0.08);
+  --hm-shadow-card-hover: 0 16px 38px -12px rgba(15, 35, 66, 0.14);
+}

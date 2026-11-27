@@ -1,0 +1,34 @@
+import { Globe2, LockKeyhole, ShieldCheck } from "lucide-react";
+import { Container } from "@/components/ui/container";
+import { TRUST_PILLARS_MOCK } from "@/lib/mock-data/public-content";
+
+const PILLAR_ICONS = [ShieldCheck, LockKeyhole, Globe2] as const;
+
+export function TrustCredentialsSection() {
+  return (
+    <section className="border-y border-[var(--hm-border-subtle)] bg-white py-12 sm:py-14">
+      <Container>
+        <div className="grid gap-8 md:grid-cols-3">
+          {TRUST_PILLARS_MOCK.map((pillar, index) => {
+            const Icon = PILLAR_ICONS[index] ?? ShieldCheck;
+            return (
+              <div key={pillar.id} className="flex items-start gap-4">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-navy)]">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <h3 className="font-editorial text-lg font-semibold text-[var(--hm-navy)]">
+                    {pillar.title}
+                  </h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[var(--hm-ink-body)]">
+                    {pillar.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Container>
+    </section>
+  );
+}
