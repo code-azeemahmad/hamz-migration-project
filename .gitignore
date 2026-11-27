@@ -1,0 +1,78 @@
+# Node & Frontend Build Artifacts
+node_modules/
+.next/
+out/
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+
+# Python & Backend Virtual Environments / Caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Large guest OS images & VM dumps
+*.iso
+*.img
+*.qcow2
+*.vmdk
+*.bin.state
+*.wasm.map
+
+# Temporary directories
+/tmp/
+
+# OS and Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Environment, Secrets & Private Keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.crt
+id_rsa*
+*.pfx
+*.p12
+
+# Terraform & Infrastructure State
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Temporary & backup files
+*.tmp
+*.bak
+*.swp
+*~
+.cache/
+
+*.png
+*.jpeg
+*.gif
+*.jpg
+*.svg
+*.webp
