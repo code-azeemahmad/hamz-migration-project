@@ -40,7 +40,12 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /applicant/cases` (list caller's cases, exposing ONLY client-visible statuses; internal notes/statuses strictly excluded)
 - `GET /applicant/cases/{case_id}` (get client-visible case detail including client milestones & events; IDOR guarded via `assert_applicant_access`)
 - `GET /applicant/profile/{applicant_id}` (IDOR ownership guard: applicants may only access their own profile; staff with `applicant:read` may access any)
-- `/applicant/documents`
+- `POST /applicant/documents/upload` (multipart/form-data upload; quarantines, scans magic bytes & signatures, promotes clean file to AVAILABLE; requires `document:upload` and CSRF)
+- `POST /applicant/documents/{document_id}/versions` (upload new document version; updates master pointer; requires `document:upload` and CSRF)
+- `GET /applicant/documents` (list applicant's own verified documents; optional `case_id` and `category` filters; requires `document:read`)
+- `GET /applicant/documents/{document_id}` (get document metadata; IDOR enforced via `assert_applicant_access`; requires `document:read`)
+- `GET /applicant/documents/{document_id}/download` (authenticated binary streaming download with nosniff and no-store headers; records `document_access_logs`; requires `document:download`)
+- `GET /applicant/documents/requests` (list pending document requests for caller; requires `document:read`)
 - `/applicant/appointments`
 - `/applicant/messages`
 - `/applicant/notifications`
@@ -60,9 +65,13 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `POST /admin/cases/{id}/tasks` (create case task; requires `task:manage`)
 - `PATCH /admin/tasks/{id}` (update task status; sets completed_at on DONE, clears on reopen; requires `task:manage`)
 - `GET /admin/audit-logs` (requires `audit:read` permission)
+- `GET /admin/documents` (list all system documents with applicant/case filters, status, pagination; consultant access scoped to assigned cases; requires `document:read`)
+- `GET /admin/documents/{document_id}` (get internal document detail including all version history and malware scan results; requires `document:read`)
+- `GET /admin/documents/{document_id}/download` (staff document streaming download with access logging; requires `document:download`)
+- `POST /admin/documents/requests` (create formal document request for applicant; requires `document:request`)
+- `PATCH /admin/documents/requests/{request_id}` (update document request status [ACCEPTED, REJECTED, CANCELLED]; requires `document:review`)
 - `/admin/applicants`
 - `/admin/assessments`
-- `/admin/documents`
 - `/admin/appointments`
 - `/admin/users`
 - `/admin/reports`

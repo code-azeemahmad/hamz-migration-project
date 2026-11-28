@@ -54,6 +54,19 @@ class Settings(BaseSettings):
     public_uploads_enabled: Literal[False] = False
     automated_deletion_enabled: Literal[False] = False
 
+    # WP11 Document Management settings
+    storage_vault_path: str = Field(
+        default="storage/vault",
+        description="Private local filesystem storage root outside public web directories.",
+    )
+    scanner_mode: Literal["local_signature", "clamav", "clamav_with_fallback", "test"] = (
+        "local_signature"
+    )
+    clamav_host: str = "localhost"
+    clamav_port: int = 3310
+    clamav_timeout_seconds: float = 5.0
+    max_upload_size_bytes: int = Field(default=25 * 1024 * 1024, ge=1, le=100 * 1024 * 1024)
+
     @field_validator("database_url")
     @classmethod
     def validate_database_url(cls, value: str) -> str:

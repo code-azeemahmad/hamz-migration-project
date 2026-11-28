@@ -156,6 +156,69 @@ export interface BffTask {
   updated_at: string;
 }
 
+export interface BffDocument {
+  id: string;
+  applicant_id: string;
+  case_id?: string | null;
+  document_request_id?: string | null;
+  uploaded_by: string;
+  original_filename: string;
+  content_type: string;
+  file_size: number;
+  checksum?: string | null;
+  document_category: string;
+  scan_status: string;
+  document_status: string;
+  is_client_visible: boolean;
+  legal_hold: boolean;
+  retention_until?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BffDocumentVersion {
+  id: string;
+  document_id: string;
+  version_number: number;
+  checksum: string;
+  file_size: number;
+  scan_status: string;
+  document_status: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface BffDocumentScanResult {
+  id: string;
+  document_id: string;
+  scanner_name: string;
+  scanner_version?: string | null;
+  signature_verified: boolean;
+  malware_detected: boolean;
+  result_code: string;
+  scanned_at: string;
+}
+
+export interface BffDocumentDetail extends BffDocument {
+  versions: BffDocumentVersion[];
+  scan_results: BffDocumentScanResult[];
+}
+
+export interface BffDocumentRequest {
+  id: string;
+  applicant_id: string;
+  case_id?: string | null;
+  requested_by_user_id: string;
+  category: string;
+  title: string;
+  instructions?: string | null;
+  status: string;
+  due_at?: string | null;
+  rejection_reason?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface BffError {
   detail: string;
   error?: string;
@@ -562,4 +625,93 @@ export const bffClient = {
       method: "PATCH",
       body: JSON.stringify(payload),
     }),
+
+  // =========================================================================
+  // WP11 Document Management
+  // =========================================================================
+
+  uploadApplicantDocument: (formData: FormData) =>
+    bffFetch<BffDocument>("/api/applicant/documents", {
+      method: "POST",
+      body: formData,
+    }),
+
+  uploadApplicantDocumentVersion: (documentId: string, formData: FormData) =>
+    bffFetch<BffDocumentVersion>(`/api/applicant/documents/${documentId}/versions`, {
+      method: "POST",
+      body: formData,
+    }),
+
+  getApplicantDocuments: (params?: { caseId?: string; category?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.caseId) query.set("case_id", params.caseId);
+    if (params?.category) query.set("category", params.category);
+    const qs = query.toString();
+    return bffFetch<BffDocument[]>(`/api/applicant/documents${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  getApplicantDocument: (documentId: string) =>
+    bffFetch<BffDocument>(`/api/applicant/documents/${documentId}`, {
+      method: "GET",
+    }),
+
+  getApplicantDocumentRequests: (caseId?: string) => {
+    const query = new URLSearchParams();
+    if (caseId) query.set("case_id", caseId);
+    const qs = query.toString();
+    return bffFetch<BffDocumentRequest[]>(`/api/applicant/documents/requests${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  getAdminDocuments: (params?: {
+    applicantId?: string;
+    caseId?: string;
+    category?: string;
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.applicantId) query.set("applicant_id", params.applicantId);
+    if (params?.caseId) query.set("case_id", params.caseId);
+    if (params?.category) query.set("category", params.category);
+    if (params?.status) query.set("status", params.status);
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
+    const qs = query.toString();
+    return bffFetch<BffDocument[]>(`/api/admin/documents${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  getAdminDocumentDetail: (documentId: string) =>
+    bffFetch<BffDocumentDetail>(`/api/admin/documents/${documentId}`, {
+      method: "GET",
+    }),
+
+  createAdminDocumentRequest: (payload: {
+    applicant_id: string;
+    category: string;
+    title: string;
+    case_id?: string | null;
+    instructions?: string | null;
+    due_at?: string | null;
+  }) =>
+    bffFetch<BffDocumentRequest>("/api/admin/documents/requests", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminDocumentRequests: (params?: { applicantId?: string; caseId?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.applicantId) query.set("applicant_id", params.applicantId);
+    if (params?.caseId) query.set("case_id", params.caseId);
+    const qs = query.toString();
+    return bffFetch<BffDocumentRequest[]>(`/api/admin/documents/requests${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
 };

@@ -38,16 +38,17 @@ Protect identity documents, immigration information, contact details, financial 
 |---|---|
 | SQL injection | Parameterised SQL/SQLAlchemy |
 | XSS | Contextual output escaping, sanitisation where needed, CSP |
-| CSRF | CSRF tokens and cookie policy |
+| CSRF | Session-bound CSRF token, Origin validation, dual-hash bootstrap grace window |
 | Command injection | Avoid shell execution; validate arguments |
 | SSRF | Strict outbound destination controls |
-| Path traversal | Server-generated object keys and safe path handling |
+| Path traversal | Server-generated UUID object keys, sanitized filenames, partitioned vault directories |
 | Request smuggling | Consistent proxy/HTTP configuration |
 | Mass assignment | Explicit Pydantic input schemas |
 | Unsafe deserialisation | Strict validation |
-| Malicious uploads | Content/signature checks, limits and malware scanning |
+| Malicious uploads | Multi-stage upload lifecycle: quarantine partition, magic byte verification, MIME spoofing checks, EICAR detection, fail-closed ClamAV scanner provider, clean promotion to AVAILABLE |
+| Unauthorized downloads | Authenticated streaming endpoints, IDOR ownership check (`assert_applicant_access`), consultant assignment boundaries, append-only tamper-evident `document_access_logs` |
 
-Use CSP, HSTS, X-Content-Type-Options, Referrer-Policy and appropriate frame restrictions.
+Use CSP, HSTS, X-Content-Type-Options: nosniff, Referrer-Policy, Cache-Control: no-store on sensitive streams, and appropriate frame restrictions.
 
 ## 6. Rate limiting
 Illustrative initial values from the source brief (tune through testing and abuse monitoring):
@@ -141,6 +142,15 @@ Never send passport content, applicant names, tokens, document URLs or unnecessa
 - **Intake Duplicate Race Prevention (`WP10-DEF-01`):** In intake endpoints, an advisory lock on `intake:{email_normalized}:{category}` serializes concurrent submissions for the same identity. Any concurrent duplicate request waits for the active transaction, detects the committed duplicate record, and fails closed with `409 Conflict` (`DUPLICATE_ENQUIRY`), preventing multiple identical records from entering the system.
 - **Sequential Reference Race Prevention (`WP10-DEF-02`):** Case reference generation (`HM-YYYY-XXXX`) acquires an advisory lock on `case_seq:{year}` during reference calculation. This guarantees strictly monotonic sequence allocation without collisions or deadlocks on the `cases_case_reference_key` unique constraint. In addition, the repository handles collisions defensively by mapping any unexpected `IntegrityError` to a clean `409 Conflict` (`CASE_REFERENCE_COLLISION`).
 - **Atomic Multi-Entity Transaction Boundaries (`WP10-DEF-03`):** Business workflows involving multiple entities—such as enquiry conversion, case creation, task state updates, and internal notes—strictly adhere to a single transaction boundary. Repository methods accept `commit: bool = True` (defaulting to `db.flush()` when `commit=False`). The overarching service manages the single `db.commit()` block wrapped in `try ... except: db.rollback(); raise`. If non-repudiation audit logging fails or an intermediate operation raises an error, the entire set of mutations is rolled back completely.
+
+### 9c. Document Vault Concurrency, Scoping & Storage Security (`WP11B`)
+- **Consultant Document Scoping (`DEF-WP11-01`):** `DocumentService.list_documents_for_admin()` enforces case assignment scoping for consultants. When `case_id` is supplied, existence is verified (404) and assignment is checked (403). When `case_id` is omitted, the query is scoped strictly to `Document.case_id.in_(assigned_case_ids)`, returning an empty list `[]` if no cases are assigned. Passing another applicant's `applicant_id` cannot bypass consultant assignment restrictions.
+- **Document Version Concurrency (`DEF-WP11-02`):** `upload_new_version()` acquires a PostgreSQL row lock (`select(Document).where(Document.id == document_id).with_for_update()`) on the parent document. Consecutive version numbering, version insert, and master document pointer update occur within that single locked transaction. Any `IntegrityError` triggers rollback and clean-storage compensation, returning HTTP 409 Conflict (`VERSION_CONFLICT`).
+- **Historical Version Audit Integrity (`DEF-WP11-05`):** Document download audit logging records the specific version's checksum (`v_match.checksum`) and version number when downloading historical versions, preserving accurate audit trails.
+- **Streaming Upload Size Limits (`DEF-WP11-04`):** File uploads are read in 64 KB chunks, immediately aborting with HTTP 413 (`FILE_TOO_LARGE`) if the stream exceeds `max_upload_size_bytes` (25 MB), avoiding unbounded in-memory buffering.
+- **Plaintext at Rest Limitation (`DEF-WP11-03`):** Files stored in `backend/storage/vault/` are unencrypted at rest, relying on POSIX `0600`/`0700` filesystem isolation. This is an architectural limitation acceptable for local engineering; envelope encryption or S3 SSE-KMS is required before cloud deployment.
+- **Orphan File Policy (`DEF-WP11-06`):** Files promoted to clean storage before a database crash are not automatically deleted, preventing accidental data loss; a non-destructive reconciliation audit worker is proposed for future release.
+- **Legal Compliance Qualification:** Technical controls support security principles, but legal compliance under the Australian Privacy Act 1988 (including APP 11) requires formal independent assessment and cannot be claimed purely by engineering assertion.
 
 ## 10. Webhooks and async jobs
 Verify signatures, enforce idempotency, persist event identifiers, retry transient failures and use dead-letter handling. Prevent replay and duplicate side effects.

@@ -6,6 +6,8 @@ export interface ProxyOptions {
   body?: unknown;
   checkOrigin?: boolean;
   requireOrigin?: boolean;
+  isDownload?: boolean;
+  isMultipart?: boolean;
 }
 
 /**
@@ -95,7 +97,7 @@ export async function proxyBackendRequest(
 
   // Build headers to send to FastAPI
   const headers = new Headers();
-  headers.set("Accept", "application/json");
+  headers.set("Accept", options.isDownload ? "*/*" : "application/json");
 
   // Forward Origin
   const incomingOrigin = req.headers.get("origin");
@@ -128,8 +130,17 @@ export async function proxyBackendRequest(
     "127.0.0.1";
   headers.set("X-Forwarded-For", clientIp);
 
-  let requestBody: string | undefined;
-  if (options.body !== undefined) {
+  let requestBody: BodyInit | undefined;
+  const incomingContentType = req.headers.get("content-type") || "";
+
+  if (options.isMultipart || incomingContentType.includes("multipart/form-data")) {
+    headers.set("Content-Type", incomingContentType);
+    try {
+      requestBody = await req.arrayBuffer();
+    } catch {
+      // Body may be empty
+    }
+  } else if (options.body !== undefined) {
     headers.set("Content-Type", "application/json");
     requestBody = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
   } else if (["POST", "PUT", "PATCH"].includes(method)) {
@@ -153,8 +164,28 @@ export async function proxyBackendRequest(
     });
 
     const status = backendRes.status;
-    let data: unknown;
 
+    // Handle binary download responses
+    const disposition = backendRes.headers.get("content-disposition");
+    if (options.isDownload || (disposition && disposition.includes("attachment"))) {
+      const downloadHeaders = new Headers();
+      if (disposition) downloadHeaders.set("Content-Disposition", disposition);
+      const ct = backendRes.headers.get("content-type");
+      if (ct) downloadHeaders.set("Content-Type", ct);
+      const cl = backendRes.headers.get("content-length");
+      if (cl) downloadHeaders.set("Content-Length", cl);
+
+      downloadHeaders.set("X-Content-Type-Options", "nosniff");
+      downloadHeaders.set("Cache-Control", "no-store, no-cache, must-revalidate");
+      downloadHeaders.set("Pragma", "no-cache");
+
+      return new Response(backendRes.body, {
+        status,
+        headers: downloadHeaders,
+      }) as unknown as NextResponse;
+    }
+
+    let data: unknown;
     const contentType = backendRes.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
       data = await backendRes.json();

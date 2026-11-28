@@ -71,6 +71,10 @@ id_rsa*
 *~
 .cache/
 
+# Local Document Storage Vault
+storage/
+backend/storage/
+
 *.png
 *.jpeg
 *.gif

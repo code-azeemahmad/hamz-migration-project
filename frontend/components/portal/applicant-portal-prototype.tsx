@@ -17,7 +17,12 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { bffClient, type BffApplicantEnquiry, type BffCaseClientDetail } from "@/lib/bff-client";
+import {
+  bffClient,
+  type BffApplicantEnquiry,
+  type BffCaseClientDetail,
+  type BffDocument,
+} from "@/lib/bff-client";
 import { BrandLogo } from "@/components/public/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -56,6 +61,20 @@ export function ApplicantPortalPrototype() {
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [liveCases, setLiveCases] = useState<BffCaseClientDetail[] | null>(null);
   const [liveEnquiries, setLiveEnquiries] = useState<BffApplicantEnquiry[] | null>(null);
+  const [liveDocuments, setLiveDocuments] = useState<BffDocument[] | null>(null);
+  const [uploadCategory, setUploadCategory] = useState<string>("IDENTITY");
+  const [uploadCaseId, setUploadCaseId] = useState<string>("");
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadLoading, setUploadLoading] = useState<boolean>(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+
+  const fetchLiveDocuments = () => {
+    if (!isAuthenticated) return;
+    bffClient.getApplicantDocuments().then((res) => {
+      if (res.data) setLiveDocuments(res.data);
+    });
+  };
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -63,15 +82,46 @@ export function ApplicantPortalPrototype() {
     void Promise.all([
       bffClient.getApplicantCases(),
       bffClient.getApplicantEnquiries(),
-    ]).then(([casesRes, enqRes]) => {
+      bffClient.getApplicantDocuments(),
+    ]).then(([casesRes, enqRes, docsRes]) => {
       if (!isMounted) return;
       if (casesRes.data) setLiveCases(casesRes.data);
       if (enqRes.data) setLiveEnquiries(enqRes.data);
+      if (docsRes.data) setLiveDocuments(docsRes.data);
     });
     return () => {
       isMounted = false;
     };
   }, [isAuthenticated]);
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadFile) {
+      setUploadError("Please select a file to upload.");
+      return;
+    }
+    setUploadLoading(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+
+    const formData = new FormData();
+    formData.append("file", uploadFile);
+    formData.append("category", uploadCategory);
+    if (uploadCaseId) {
+      formData.append("case_id", uploadCaseId);
+    }
+
+    const res = await bffClient.uploadApplicantDocument(formData);
+    setUploadLoading(false);
+
+    if (res.error) {
+      setUploadError(res.error.detail || "Upload validation failed.");
+    } else {
+      setUploadSuccess(`Document "${uploadFile.name}" uploaded, scanned, and secured successfully.`);
+      setUploadFile(null);
+      fetchLiveDocuments();
+    }
+  };
 
   const effectiveCases = isAuthenticated ? liveCases : null;
   const effectiveEnquiries = isAuthenticated ? liveEnquiries : null;
@@ -373,16 +423,106 @@ export function ApplicantPortalPrototype() {
           {activeTab === "documents" && (
             <Card className="bg-white">
               <CardHeader>
-                <CardTitle className="text-lg">
-                  Private Document Vault (Prototype)
-                </CardTitle>
-                <p className="text-xs text-[var(--hm-ink-muted)]">
-                  Target production workflow: authenticated short-lived S3
-                  presigned upload → quarantine → malware scan → available.
-                  Disabled in local UI prototype.
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg">
+                      Private Document Vault
+                    </CardTitle>
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      Secure private vault with signature validation and malware scanning.
+                    </p>
+                  </div>
+                  {isAuthenticated && (
+                    <Badge variant="gold">WP11 Local Vault Active</Badge>
+                  )}
+                </div>
               </CardHeader>
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-6">
+                {isAuthenticated && (
+                  <form
+                    onSubmit={handleUploadSubmit}
+                    className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 space-y-4"
+                  >
+                    <h4 className="text-sm font-semibold text-[var(--hm-navy)]">
+                      Upload New Document
+                    </h4>
+
+                    {uploadError && (
+                      <div className="rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+                        {uploadError}
+                      </div>
+                    )}
+                    {uploadSuccess && (
+                      <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-800">
+                        {uploadSuccess}
+                      </div>
+                    )}
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[var(--hm-ink-muted)]">
+                          Category
+                        </label>
+                        <select
+                          className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-xs text-[var(--hm-ink-body)]"
+                          value={uploadCategory}
+                          onChange={(e) => setUploadCategory(e.target.value)}
+                        >
+                          <option value="IDENTITY">Identity (Passport/ID)</option>
+                          <option value="EDUCATION">Education / Degree</option>
+                          <option value="EMPLOYMENT">Employment Reference</option>
+                          <option value="ENGLISH">English Language Test</option>
+                          <option value="FINANCIAL">Financial / Bank Record</option>
+                          <option value="FAMILY">Family Record</option>
+                          <option value="IMMIGRATION">Immigration Document</option>
+                          <option value="OTHER">Other Evidence</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-[var(--hm-ink-muted)]">
+                          Associated Case (Optional)
+                        </label>
+                        <select
+                          className="mt-1 w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-xs text-[var(--hm-ink-body)]"
+                          value={uploadCaseId}
+                          onChange={(e) => setUploadCaseId(e.target.value)}
+                        >
+                          <option value="">No Case Linkage</option>
+                          {liveCases?.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.case_reference} ({c.title})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-[var(--hm-ink-muted)]">
+                          Select File (.pdf, .png, .jpg, .docx)
+                        </label>
+                        <input
+                          type="file"
+                          accept=".pdf,.png,.jpg,.jpeg,.docx"
+                          className="mt-1 w-full text-xs text-[var(--hm-ink-body)] file:mr-2 file:rounded file:border-0 file:bg-[var(--hm-navy)] file:px-2 file:py-1 file:text-xs file:font-semibold file:text-white"
+                          onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant="primary"
+                        disabled={uploadLoading || !uploadFile}
+                      >
+                        {uploadLoading ? "Uploading & Scanning..." : "Upload Document"}
+                      </Button>
+                    </div>
+                  </form>
+                )}
+
                 {uploadNotice && (
                   <div
                     role="status"
@@ -393,42 +533,91 @@ export function ApplicantPortalPrototype() {
                 )}
 
                 <div className="space-y-3">
-                  {PORTAL_DOCUMENTS_MOCK.map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 sm:flex-row sm:items-center"
-                    >
-                      <div>
-                        <p className="text-sm font-semibold text-[var(--hm-navy)]">
-                          {doc.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[var(--hm-ink-muted)]">
-                          Category: {doc.category} · Updated {doc.updatedAt}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="neutral">Request: {doc.requestStatus}</Badge>
-                        <Badge
-                          variant={doc.scanStatus === "CLEAN" ? "gold" : "placeholder"}
+                  {isAuthenticated && liveDocuments ? (
+                    liveDocuments.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-[var(--hm-ink-muted)]">
+                        No documents uploaded yet. Use the form above to upload evidence.
+                      </p>
+                    ) : (
+                      liveDocuments.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 sm:flex-row sm:items-center"
                         >
-                          Scan: {doc.scanStatus}
-                        </Badge>
-                        {doc.requestStatus === "REQUESTED" && (
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            onClick={() =>
-                              setUploadNotice(
-                                "Prototype Notice: Authenticated S3 presigned uploads and ClamAV scanning are disabled until Phase 2/5 backend authorization."
-                              )
-                            }
+                          <div>
+                            <p className="text-sm font-semibold text-[var(--hm-navy)]">
+                              {doc.original_filename}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--hm-ink-muted)]">
+                              Category: {doc.document_category} · Size: {(doc.file_size / 1024).toFixed(1)} KB · Uploaded{" "}
+                              {new Date(doc.created_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge
+                              variant={doc.scan_status === "CLEAN" ? "gold" : "placeholder"}
+                            >
+                              Scan: {doc.scan_status}
+                            </Badge>
+                            <Badge variant="neutral">Status: {doc.document_status}</Badge>
+                            {doc.document_status === "AVAILABLE" ? (
+                              <a
+                                href={`/api/applicant/documents/${doc.id}/download`}
+                                download={doc.original_filename}
+                                className={cn(
+                                  buttonVariants({ variant: "secondary", size: "sm" }),
+                                  "text-xs"
+                                )}
+                              >
+                                Download
+                              </a>
+                            ) : (
+                              <span className="text-xs text-[var(--hm-ink-muted)]">
+                                Quarantined
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))
+                    )
+                  ) : (
+                    PORTAL_DOCUMENTS_MOCK.map((doc) => (
+                      <div
+                        key={doc.id}
+                        className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 sm:flex-row sm:items-center"
+                      >
+                        <div>
+                          <p className="text-sm font-semibold text-[var(--hm-navy)]">
+                            {doc.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-[var(--hm-ink-muted)]">
+                            Category: {doc.category} · Updated {doc.updatedAt}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="neutral">Request: {doc.requestStatus}</Badge>
+                          <Badge
+                            variant={doc.scanStatus === "CLEAN" ? "gold" : "placeholder"}
                           >
-                            Upload Preview
-                          </Button>
-                        )}
+                            Scan: {doc.scanStatus}
+                          </Badge>
+                          {doc.requestStatus === "REQUESTED" && (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={() =>
+                                setUploadNotice(
+                                  "Authenticated S3 presigned uploads and ClamAV scanning are disabled in this prototype build (ADR-016). Upload disabled."
+                                )
+                              }
+                            >
+                              Upload Preview
+                            </Button>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </CardContent>
             </Card>

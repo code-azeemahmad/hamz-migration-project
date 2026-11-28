@@ -59,6 +59,29 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 
 ---
 
+## Owner Decision Record (`ODR-005` — 2026-11-28: Local-First, Cloud-Portable Infrastructure & WP11 Authorization)
+- **Approval Date:** 28 November 2026
+- **Approval Authority:** Project owner
+- **Decision Status:** APPROVED
+- **Related Work Package:** WP11 — Document Management
+- **Scope:** Authorizes a **local-first, open-source development strategy** for HAMZ Migration and explicitly authorizes **WP11 (Local Private Document Management)**. Defines infrastructure provider abstraction requirements to preserve a clear, non-disruptive future migration path to AWS. **Does NOT authorize AWS provisioning, cloud infrastructure spend, production deployment, public launch, live OAuth, or real applicant PII. Phase 1 Exit Gate remains `BLOCKED`.**
+- **Recorded Decisions:**
+  1. **Local-First Development Strategy:** The application core business logic and workflows are built, validated, and operated locally first using open-source infrastructure (local Docker PostgreSQL 16, private filesystem document storage, local ClamAV/signature malware scanning, Next.js BFF, and FastAPI).
+  2. **Infrastructure Provider Abstraction & Cloud Portability:** Infrastructure integrations must use clearly defined provider interfaces and replaceable adapters to prevent vendor lock-in. Core business services depend strictly on abstract provider protocols:
+     - **Document/Object Storage:** `StorageProvider` interface with `LocalFileStorageProvider` (authorized now) and future `S3StorageProvider` (Amazon S3 in `ap-southeast-2`).
+     - **Malware Scanning:** `ScannerProvider` interface with `ClamAVScannerProvider` / local signature scanner (authorized now) and future AWS GuardDuty / Inspector adapters.
+     - **Email Delivery:** `EmailProvider` interface with `MockEmailOutbox` (authorized now) and future `AmazonSESEmailProvider`.
+     - **Encryption & Key Management:** `KeyManagementProvider` with `LocalFernetProvider` (authorized now) and future `KmsProvider` (AWS KMS in `ap-southeast-2`).
+     - **Background Processing:** `JobQueueProvider` with transactional outbox / local worker (authorized now) and future Celery / Amazon SQS.
+     - **Cache & Rate Limiting:** `CacheProvider` with in-memory / local Redis (authorized now) and future Amazon ElastiCache.
+     - **Monitoring & Logging:** `MetricsProvider` with structured JSON logging (authorized now) and future Amazon CloudWatch.
+  3. **WP11 Local Private Document Management Authorization:** Authorizes the implementation of WP11 using local private filesystem storage, PostgreSQL document metadata and versioning (`documents`, `document_versions`, `document_scan_results`, `document_access_logs`), FastAPI document management APIs, local quarantine/validation/malware scanning, authenticated upload/download endpoints, RBAC/ownership controls, append-only access auditing, and automated test suites using synthetic documents only.
+  4. **Document Storage Security Requirements:** Documents must be stored outside public web directories, must never be directly accessible via public URLs or static web servers, and must enforce server-authorized, authenticated access.
+  5. **AWS Migration Authorization Boundary:** AWS account configuration, S3 bucket creation, RDS, ECS, KMS, SES, Secrets Manager, cloud networking, and paid cloud services remain **NOT AUTHORIZED**. Each activity requires separate explicit authorization, migration planning, and data integrity verification.
+  6. **Governance Continuity:** Phase 1 Exit Gate remains **`BLOCKED`**, live OAuth and real PII remain **`NOT AUTHORIZED`**, automated document/applicant deletion remains **`NOT AUTHORIZED`** pending legal review, and `ADR-012` (7-year retention) remains **`OPEN`**.
+
+---
+
 ## ADR-001 — Modular monolith
 **Status:** PROPOSED  
 **Recommendation:** One FastAPI application, one PostgreSQL database, modular business domains and independent background workers.  

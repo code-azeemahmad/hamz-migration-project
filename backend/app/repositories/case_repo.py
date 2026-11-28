@@ -32,7 +32,7 @@ class CaseRepository:
 
         latest_ref = self._db.scalar(
             select(Case.case_reference)
-            .where(Case.case_reference.like(f"{prefix}%"))
+            .where(Case.case_reference.op("~")(f"^{prefix}[0-9]+$"))
             .order_by(Case.case_reference.desc())
             .limit(1)
         )
@@ -45,7 +45,12 @@ class CaseRepository:
             except ValueError:
                 next_seq = 1
 
-        return f"{prefix}{next_seq:04d}"
+        candidate = f"{prefix}{next_seq:04d}"
+        while self.get_by_reference(candidate) is not None:
+            next_seq += 1
+            candidate = f"{prefix}{next_seq:04d}"
+
+        return candidate
 
     def get_by_id(self, case_id: UUID) -> Case | None:
         return self._db.get(Case, case_id)

@@ -52,6 +52,14 @@ Integrations:
 ## 7. Data and async
 PostgreSQL is the source of truth for structured data. S3 stores private document bytes; PostgreSQL stores metadata and relationships. Redis is temporary/cache/coordination infrastructure, not the permanent record. Use a background queue/worker for email, reminders and lengthy document processing.
 
+### 7a. Infrastructure Provider Abstraction & Cloud Portability (`ODR-005`)
+To support a local-first engineering strategy while preserving an effortless, non-disruptive migration path to AWS, the architecture enforces strict abstraction boundaries between core business logic and infrastructure dependencies:
+- **Document / Object Storage:** Core business services depend on the abstract `StorageProvider` interface (`save`, `get`, `delete`, `move`, `exists`, `get_url`). The active local implementation is `LocalFileStorageProvider` (storing bytes in a private, non-web-accessible filesystem directory with `quarantine/` and `clean/` partitions). The future production implementation is `S3StorageProvider` (backed by Amazon S3 in `ap-southeast-2`), which can be swapped in without modifying document domain logic.
+- **Malware Scanning:** The scanning engine is decoupled via `ScannerProvider` (`scan_file`, `scan_bytes`). The local implementation uses open-source scanning (ClamAV daemon or local signature/heuristic scanner with EICAR detection). Future cloud deployment can swap to AWS GuardDuty / Inspector or containerized ClamAV.
+- **Email Delivery:** Decoupled via `EmailProvider`. Local development uses `MockEmailOutbox` (persisting to `communications_outbox`); future production uses Amazon SES (`ap-southeast-2`).
+- **Key Management & Secrets:** Decoupled via `KeyManagementProvider` (`LocalFernetProvider` locally; AWS KMS in `ap-southeast-2` for production).
+- **Zero Cloud Coupling:** Local implementations must operate completely without AWS credentials, accounts, network calls, or paid services ($0 AWS spend).
+
 ## 8. API boundaries
 Version API routes under `/api/v1`. Candidate groups:
 - `/public`
