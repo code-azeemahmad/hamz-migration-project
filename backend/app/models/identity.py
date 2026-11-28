@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     func,
@@ -29,6 +30,10 @@ class User(Base):
             "email_normalized = lower(btrim(email_normalized))",
             name="ck_users_email_normalized_lowercase",
         ),
+        CheckConstraint(
+            "failed_login_count >= 0",
+            name="ck_users_failed_login_count_non_negative",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -48,6 +53,10 @@ class User(Base):
     )
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    failed_login_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

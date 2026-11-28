@@ -2,6 +2,57 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-11-28 (WP9.5C — CSRF Bootstrap Concurrency Acceptance & Hardening)
+- Resolved concurrent CSRF bootstrap race conditions and multi-tab token invalidation identified during concurrency verification of WP9.5B.
+- Implemented a dual-hash sliding window in `SessionService.rotate_csrf_token()` (`backend/app/security/sessions.py`) within existing `VARCHAR(128)` column `sessions.csrf_token_hash`: stores `f"{new_hash}{prev_primary}"` (64 chars + 64 chars) with zero database migrations or schema alterations.
+- Added PostgreSQL row-level locking (`with_for_update()`) in `rotate_csrf_token()` to eliminate dirty reads and serialize concurrent token rotations across multiple FastAPI workers/threads.
+- Updated `constant_time_compare_token_hash()` in `backend/app/security/tokens.py` to evaluate both primary and grace window predecessor hashes in constant time using `hmac.compare_digest` with bitwise OR, preventing timing side-channel leakage.
+- Added client-side in-flight request deduplication in `frontend/lib/bff-client.ts` (`inFlightBootstrap` Promise memoization) ensuring multiple mounting React components within a browser tab share a single network call.
+- Added monotonic sequence timestamp verification (`lastCsrfTimestamp`) in `setCsrfToken()` preventing out-of-order delayed network responses from regressing in-memory CSRF tokens.
+- Added transparent single-retry recovery on `403 CSRF_INVALID` in `bffClient.logout()` and `bffClient.refreshSession()` allowing dormant tabs to self-heal seamlessly.
+- Updated `backend/tests/test_wp9_4_auth_api.py` with `test_csrf_bootstrap_concurrency_dual_window` and verified dual-token grace window acceptance and eviction behavior.
+- Added Vitest tests in `frontend/tests/bff-auth-integration.test.ts` (test 26 usability verification, test 28 in-flight promise deduplication, test 29 monotonic sequence protection, and test 30 multi-tab dual-token grace window verification).
+- Updated `docs/05-api-specification.md` and `docs/07-security-requirements.md` (§6e); preserved all WP9.1–WP9.5B foundations, kept **Phase 1 Exit Gate `BLOCKED`**, and AWS/prod/live-OAuth/real-PII `NOT AUTHORIZED`.
+
+## 2026-11-28 (WP9.5B — CSRF Browser-Reload Recovery Remediation)
+- Resolved the High-severity CSRF recovery defect identified in the WP9.5A audit: implemented dedicated CSRF bootstrap operation via `POST /api/v1/auth/csrf-bootstrap` in FastAPI and `POST /api/auth/csrf-bootstrap` in Next.js Route Handlers.
+- Enforced session validation via existing HttpOnly `hamz_session` cookie, mandatory `Origin` header matching allowed origins, same-origin fetch metadata validation (`Sec-Fetch-Site` rejecting `cross-site`), rotation of `csrf_token_hash` in PostgreSQL `sessions` table, and `Cache-Control: no-store` response headers.
+- Updated `frontend/lib/bff-client.ts` with `bootstrapCsrf()` and auto-recovery in `logout()` and `refreshSession()`.
+- Updated `frontend/components/auth/auth-provider.tsx` with automatic CSRF bootstrap on initialization and `bootstrapCsrf` context handler.
+- Added regression tests in `backend/tests/test_wp9_4_auth_api.py` (`test_csrf_bootstrap_lifecycle_and_origin_enforcement`) and `frontend/tests/bff-auth-integration.test.ts` (tests 25, 26, 27). Verified 25/25 backend `pytest` tests, 26/26 frontend `vitest` tests, `npm run typecheck`, `npm run lint`, and `npm run build` (41 routes).
+- Updated `docs/05-api-specification.md` (§4a) and `docs/07-security-requirements.md` (§6d); kept **Phase 1 Exit Gate `BLOCKED`** and AWS/prod/live-OAuth/real-PII `NOT AUTHORIZED`.
+
+## 2026-11-28 (WP9.5 — Next.js BFF Integration & End-to-End Session Handshake)
+- Implemented same-origin Next.js BFF route handlers under `frontend/app/api/auth/*` (`register`, `verify-email`, `login`, `mfa/challenge`, `mfa/verify`, `mfa/enroll`, `mfa/confirm`, `mfa/remove`, `me`, `logout`, `sessions/revoke-all`, `password-reset/request`, `password-reset/confirm`, `password/change`, `refresh`) and protected proxy routes (`/api/applicant/profile/[id]`, `/api/admin/audit-logs`).
+- Implemented server-side backend proxy in `frontend/lib/server/backend-proxy.ts` (using `INTERNAL_API_BASE_URL`, server-to-server HttpOnly cookie forwarding, request Origin validation, `Cache-Control: no-store`, and fail-safe 503 error handling).
+- Implemented browser-facing API client in `frontend/lib/bff-client.ts`, React `AuthProvider` / `useAuth()` hook in `frontend/components/auth/auth-provider.tsx`, and wrapped root application layout.
+- Added public authentication pages (`/login`, `/register`, `/verify-email`, `/forgot-password`, `/reset-password`) and reusable UI forms (`LoginForm`, `RegisterForm`, `VerifyEmailView`, `ForgotPasswordForm`, `ResetPasswordForm`, `MfaChallengeForm`).
+- Integrated session awareness and RBAC into `ApplicantPortalPrototype` (live authenticated applicant header, sign out action, IDOR guard) and `AdminCommandCenterPrototype` (mandatory staff MFA gate, 403 Forbidden denial for applicants, live staff identity display).
+- Updated `docs/05-api-specification.md` (§4a), `docs/07-security-requirements.md` (§6c), `frontend/.env.example`, `project-management/tasks.md` (`HM-010`, `HM-011`, `HM-012`), `progress.md`, and `changelog.md`.
+- Added 13-test end-to-end BFF integration test suite in `frontend/tests/bff-auth-integration.test.ts`. Verified `23/23` passing `vitest` tests, `npm run typecheck`, `npm run lint`, `npm run build` (40 routes), backend `24/24` `pytest` tests, `ruff`, and `mypy` (54 source files); kept **Phase 1 Exit Gate `BLOCKED`** and AWS/prod/live-OAuth/real-PII `NOT AUTHORIZED`.
+
+## 2026-11-28 (WP9.4 — Authentication & RBAC API Endpoints)
+- Implemented versioned authentication HTTP endpoints in `backend/app/api/v1/auth.py` (`register`, `verify-email`, `login`, `mfa/challenge`, `mfa/verify`, `me`, `logout`, `sessions/revoke-all`, `password-reset/request`, `password-reset/confirm`, `password/change`, `mfa/enroll`, `mfa/confirm`, `mfa/remove`, `refresh`) and protected demo routes in `backend/app/api/v1/protected.py`.
+- Implemented `AuthService` (`backend/app/services/auth_service.py`), Pydantic schemas (`backend/app/schemas/auth.py`), and CSRF verification dependency `require_csrf` (`backend/app/security/rbac.py`).
+- Configured CORS middleware with credentials protection (`backend/app/core/config.py`, `backend/app/main.py`).
+- Updated `docs/05-api-specification.md`, `docs/07-security-requirements.md` (§6b), `tasks.md` (`HM-010`, `HM-011`, `HM-012` marked `DONE` for local engineering), `progress.md`, and `changelog.md`.
+- Added endpoint integration test suite `backend/tests/test_wp9_4_auth_api.py`. Verified `ruff check .`, `ruff format --check .`, `mypy app` (54 source files), and `24/24` `pytest` tests against running local Docker PostgreSQL 16; kept WP9.5 pending, **Phase 1 Exit Gate `BLOCKED`**, and AWS/prod/live-OAuth/real-PII `NOT AUTHORIZED`.
+
+## 2026-11-28 (WP9.3 — RBAC Dependency Guards & Security Audit Service)
+- Implemented centralized RBAC dependencies in `backend/app/security/rbac.py` (`get_current_user`, `require_permission` with `all`/`any` semantics, `require_roles`, and `assert_applicant_access` ownership/IDOR guard) and append-only `AuditService` in `backend/app/security/audit.py`.
+- Updated `docs/06-rbac-permission-matrix.md` (§9), `docs/07-security-requirements.md` (§9a), `tasks.md` (`HM-011`, `HM-012`), `progress.md`, and `changelog.md`.
+- Verified `ruff check .`, `mypy app` (50 source files), and `22/22` `pytest` tests against running local Docker PostgreSQL 16; kept WP9.4–9.5 pending, **Phase 1 Exit Gate `BLOCKED`**, and AWS/prod/live-OAuth/real-PII `NOT AUTHORIZED`.
+
+## 2026-11-28 (WP9.2 — Password Hashing, MFA & Secure Session Core)
+- Added `argon2-cffi`, `pyotp`, and `cryptography` to `backend/pyproject.toml` and implemented `backend/app/security/` (`passwords.py`, `encryption.py`, `tokens.py`, `sessions.py`, `mfa.py`, `auth_tokens.py`, `login_guard.py`) reusing `0001`–`0008` schema with zero extra migrations.
+- Updated `backend/app/core/config.py` (fail-safe non-local secret validation), `backend/app/core/logging.py` (OTP/CSRF/session/recovery-code redaction), `.env.example`, and `docs/07-security-requirements.md`.
+- Verified `ruff check .`, `mypy app` (48 source files), and `19/19` `pytest` tests against local Docker PostgreSQL 16; kept WP9 incomplete, **Phase 1 Exit Gate `BLOCKED`**, and AWS/prod/live-OAuth/real-PII `NOT AUTHORIZED`.
+
+## 2026-11-28 (WP9.1 — Database Permissions & Security Hardening)
+- Added migration `0008_rbac_lockout_append_only` (`backend/alembic/versions/0008_rbac_permissions_lockout_append_only.py`): idempotent seeding of all 32 `docs/06` permissions and least-privilege `role_permissions` mappings, `users.failed_login_count` (`>= 0`) + `users.locked_until`, and `REVOKE UPDATE, DELETE ON document_access_logs, consent_records FROM hamz_app`.
+- Updated `backend/app/models/identity.py`, `docs/04a-erd-and-schema-spec.md` (`effective_starts_at`/`effective_ends_at` + `failed_login_count`/`locked_until`), `docs/06-rbac-permission-matrix.md` (least-privilege seeding note), and `docs/07-security-requirements.md` (§6a timed lockout policy & `user_mfa_methods.created_at` note).
+- Verified `0008` upgrade/downgrade/upgrade cycle, `ruff check .`, `mypy app`, and `13/13` `pytest` tests against local Docker PostgreSQL 16; kept WP9 incomplete, **Phase 1 Exit Gate `BLOCKED`**, `ADR-012` `OPEN`, and `LBV` items `PENDING`.
+
 ## 2026-11-28 (WP8 — Authorized Local Engineering Exception & Google-Only Reconciliation)
 - Recorded `ODR-004` (2026-11-28, Project owner) establishing **Google Calendar + Google Meet (with manual fallback)** as the sole external calendar/meeting direction and excluding Microsoft Outlook, Graph, Entra ID, Teams, and Azure from the active architecture (`decisions.md`, `README.md`, `docs/02`, `docs/04a`, `docs/07`, `docs/08`, `docs/10`, `docs/14`, `docs/16`, `LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md`).
 - Implemented local-only `backend/` FastAPI foundation (`app/core/`, `app/db/`, `app/models/`, `app/schemas/`, `app/repositories/`, `app/services/`, `app/integrations/calendar/google_calendar.py`, `app/integrations/meetings/google_meet.py`, `app/workers/outbox.py`, `app/api/v1/health.py`, `app/api/v1/public.py`) with zero AWS resources, zero live Google OAuth credentials, and zero Microsoft dependencies.

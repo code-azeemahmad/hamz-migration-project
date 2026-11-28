@@ -10,10 +10,13 @@ import {
   Home,
   LayoutDashboard,
   Lock,
+  LogIn,
+  LogOut,
   MessageSquare,
   Shield,
   User,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
 import { BrandLogo } from "@/components/public/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -47,19 +50,30 @@ const PORTAL_NAV: { id: PortalTab; label: string; icon: typeof LayoutDashboard }
 ];
 
 export function ApplicantPortalPrototype() {
+  const { user, isAuthenticated, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<PortalTab>("dashboard");
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
 
   const nextAppt = formatDualTimezoneInstant(new Date("2026-12-14T06:30:00Z"));
+  const displayName = isAuthenticated && user ? user.full_name : PORTAL_DEMO_APPLICANT.fullName;
+  const displayEmail = isAuthenticated && user ? user.email : PORTAL_DEMO_APPLICANT.email;
 
   return (
     <div className="min-h-screen bg-[var(--hm-bg-canvas)]">
-      {/* Prototype Isolation Banner */}
-      <div className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-navy)] px-4 py-2 text-center text-xs text-[#E8DFCE]">
-        <strong>Applicant Portal Visual Prototype</strong> · Fictional Demo
-        Account ({PORTAL_DEMO_APPLICANT.fullName}) · Authentication &amp; S3
-        Uploads Disabled Locally
-      </div>
+      {/* Prototype Isolation / Session Banner */}
+      {isAuthenticated && user ? (
+        <div className="border-b border-emerald-600 bg-emerald-800 px-4 py-2 text-center text-xs text-white">
+          <strong>Authenticated Applicant Portal</strong> · Active Session ({user.email}) · BFF &amp; RBAC Enforced
+        </div>
+      ) : (
+        <div className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-navy)] px-4 py-2 text-center text-xs text-[#E8DFCE]">
+          <strong>Applicant Portal Preview</strong> · Fictional Demo Mode ·{" "}
+          <Link href="/login?redirect=/portal" className="underline font-semibold text-[var(--hm-gold-soft)] hover:text-white">
+            Sign In
+          </Link>{" "}
+          to access your live portal data
+        </div>
+      )}
 
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
         {/* Sidebar Navigation */}
@@ -68,7 +82,7 @@ export function ApplicantPortalPrototype() {
             <div className="border-b border-[var(--hm-border-subtle)] pb-4">
               <BrandLogo />
               <p className="mt-2 text-xs font-medium text-[var(--hm-ink-muted)]">
-                Applicant Portal (Demo)
+                {isAuthenticated ? "Applicant Portal (Live)" : "Applicant Portal (Demo)"}
               </p>
             </div>
 
@@ -96,7 +110,26 @@ export function ApplicantPortalPrototype() {
               })}
             </nav>
 
-            <div className="mt-6 border-t border-[var(--hm-border-subtle)] pt-4">
+            <div className="mt-6 border-t border-[var(--hm-border-subtle)] pt-4 space-y-2">
+              {isAuthenticated ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => logout()}
+                  className="w-full text-xs text-red-700 hover:bg-red-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Sign Out</span>
+                </Button>
+              ) : (
+                <Link
+                  href="/login?redirect=/portal"
+                  className={cn(buttonVariants({ variant: "primary", size: "sm" }), "w-full text-xs")}
+                >
+                  <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Sign In</span>
+                </Link>
+              )}
               <Link
                 href="/"
                 className={cn(
@@ -115,13 +148,16 @@ export function ApplicantPortalPrototype() {
         <main className="space-y-6 lg:col-span-9">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <Badge variant="placeholder">Static Prototype · Client-Visible Scope Only</Badge>
+              <Badge variant={isAuthenticated ? "gold" : "placeholder"}>
+                {isAuthenticated ? "Authenticated Session · Ownership Isolated" : "Static Prototype · Client-Visible Scope Only"}
+              </Badge>
               <h1 className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-navy)] sm:text-3xl">
-                Welcome, Amina Tariq
+                Welcome, {displayName}
               </h1>
               <p className="text-xs text-[var(--hm-ink-muted)]">
-                Timezone Preference: {PORTAL_DEMO_APPLICANT.preferredTimezone} ·
-                Ownership-scoped view (`applicant_id` isolated)
+                {isAuthenticated && user
+                  ? `Account: ${displayEmail} · Status: ${user.status}`
+                  : `Timezone Preference: ${PORTAL_DEMO_APPLICANT.preferredTimezone} · Fictional Demo`}
               </p>
             </div>
             <div className="inline-flex items-center gap-2 rounded-full border border-[var(--hm-border-subtle)] bg-white px-3.5 py-1.5 text-xs text-[var(--hm-navy)]">

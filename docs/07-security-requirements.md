@@ -15,13 +15,12 @@ Protect identity documents, immigration information, contact details, financial 
 - Consider VPC Flow Logs and CloudWatch monitoring.
 
 ## 3. Authentication and session security
-- Argon2id password hashing.
-- Short-lived access/session credentials.
-- Secure refresh-token lifecycle and revocation.
-- HttpOnly, Secure cookies and suitable SameSite policy.
-- CSRF protection for cookie-authenticated state-changing requests.
-- Email verification and single-use password reset tokens.
-- MFA for administrators.
+- Argon2id password hashing (`argon2-cffi`: `time_cost=3`, `memory_cost=65536`, `parallelism=4`, `hash_len=32`, `salt_len=16`; min 12 chars with upper/lower/digit/special).
+- Short-lived opaque server-side sessions (`sessions` table storing SHA-256 hashes only; rotation with `replaced_by_session_id` + replay chain revocation).
+- HttpOnly, Secure (outside local HTTP), SameSite=Lax cookies via Next.js same-origin BFF (`ADR-011`).
+- Session-bound CSRF protection (`csrf_token_hash` in `sessions`; Next.js BFF forwards `X-CSRF-Token` header to FastAPI on state-changing requests, validated in constant time — CORS is never treated as CSRF protection).
+- Single-use `auth_tokens` for email verification & password reset (non-enumerating reset requests; invalidates outstanding reset tokens & active sessions on reset).
+- TOTP MFA (`pyotp`, 6-digit / 30s, `valid_window=1`, time-step replay check) + 8 single-use hashed recovery codes + reauthentication required for removal; mandatory for staff/admin, configurable for applicants. Local Fernet encryption (`LOCAL_ENCRYPTION_KEY`) is **not** equivalent to production AWS KMS (`ap-southeast-2`).
 - Generic authentication failure responses and account-enumeration resistance.
 - Login anomaly and attempt tracking.
 - Do not store authentication tokens in localStorage.
@@ -62,6 +61,52 @@ Illustrative initial values from the source brief (tune through testing and abus
 
 Use Redis for distributed limits when multiple app instances run. Combine IP and account/user dimensions; do not rely solely on IP. Add backoff and progressive CAPTCHA/challenge controls.
 
+### 6a. Account Lockout & MFA Enrollment Policy (`0008`)
+- Track `failed_login_count` and `locked_until` on `users` alongside `login_attempts`.
+- Apply **temporary timed lockout** (e.g., 5 consecutive failed attempts → 15-minute `locked_until` cooldown) rather than permanent auto-disable, mitigating lockout denial-of-service attacks.
+- Reset `failed_login_count = 0` and `locked_until = NULL` upon successful authentication or completed password reset.
+- MFA enrollment timestamp is tracked via `user_mfa_methods.created_at` (for active methods) rather than duplicating an `mfa_enrolled_at` column on `users`.
+
+### 6b. Authentication Endpoints & Session Protection (`WP9.4`)
+- **Transport & Cookies:** The backend sets the `hamz_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`, `Max-Age=43200` [12h]).
+- **CSRF Defense:** State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) require the `X-CSRF-Token` header. The backend validates the token in constant time against `session_records.csrf_token_hash`. Origin checking verifies the `Origin` header matches `ALLOWED_ORIGINS`.
+- **Anti-Enumeration:** Login and password reset endpoints return identical generic error messages for invalid credentials, unverified accounts, or non-existent emails.
+- **Account Lockout:** Failed logins increment `failed_login_count`. 5 consecutive failed attempts trigger a 15-minute lockout (`locked_until`).
+- **Staff Mandatory MFA:** Non-applicant roles (`super_admin`, `consultant`, `operations_staff`, `document_manager`) cannot access protected resources or `/api/v1/auth/me` without completing MFA (`mfa_verified=True` on the session record).
+- **Session Lifecycle & Invalidation:** Logout revokes the current session and clears the cookie. Password change rotates the active session and revokes all other sessions. Password reset clears any lockout.
+
+### 6c. Next.js Same-Origin BFF Security Controls (`WP9.5`)
+- **No Token Exposure:** Raw session tokens (`hamz_session`) reside strictly in HttpOnly cookies and are forwarded server-to-server. They are never returned in JSON bodies or exposed to JavaScript.
+- **CSRF Token Binding:** CSRF tokens are issued in memory and echoed in `X-CSRF-Token`. Next.js validates request `Origin` before proxying state-changing requests, and FastAPI validates the hash in constant time.
+- **Cache Invalidation:** All authenticated BFF endpoints send `Cache-Control: no-store, no-cache, must-revalidate` and `Pragma: no-cache` to eliminate intermediate caching.
+- **Fail-Safe Network Handling:** Next.js proxies catch network exceptions gracefully, returning standard 503 `BACKEND_UNAVAILABLE` errors without leaking node stack traces or internal host topologies.
+
+### 6d. CSRF Token Lifecycle & Browser-Reload Recovery (`WP9.5B`)
+- **Storage Boundaries:** The raw session token is stored exclusively in the browser's HttpOnly cookie (`hamz_session`) and never returned in response JSON or stored in Web Storage (`localStorage` / `sessionStorage`). The raw CSRF token is kept in-memory in browser JavaScript (`inMemoryCsrfToken`) and never written to Web Storage. In PostgreSQL (`sessions` table), `refresh_token_hash` stores a single 64-character SHA-256 hex digest. The `csrf_token_hash` column (`VARCHAR(128)`) stores either a single 64-character SHA-256 hex digest (on initial session creation) or two concatenated 64-character SHA-256 hex digests (exactly 128 characters total: one current primary digest and one previous grace digest).
+- **Browser-Reload Recovery:** When a browser tab is reloaded, in-memory JavaScript state is reset. The application automatically recovers a fresh, valid CSRF token by issuing `POST /api/auth/csrf-bootstrap` to the BFF, which proxies to `POST /api/v1/auth/csrf-bootstrap`.
+- **Bootstrap Security Guarantees:**
+  1. Authenticates via the existing HttpOnly `hamz_session` cookie; unauthenticated or expired sessions are rejected with `401 Unauthorized`.
+  2. Enforces mandatory `Origin` matching configured site URLs; missing or untrusted origins are rejected with `403 Forbidden` (`ORIGIN_REQUIRED` / `ORIGIN_FORBIDDEN`).
+  3. Rejects cross-site fetch metadata (`Sec-Fetch-Site: cross-site`) with `403 Forbidden` (`CROSS_SITE_FORBIDDEN`).
+  4. Does not require `X-CSRF-Token` (bootstrap exception), but immediately generates a new cryptographically secure opaque token and updates `sessions.csrf_token_hash` in PostgreSQL.
+  5. Never returns the session token in JSON; returns `Cache-Control: no-store`.
+  6. All protected state-changing endpoints (`/logout`, `/refresh`, `/mfa/*`, `/password/*`) continue to strictly require valid session-bound `X-CSRF-Token` headers.
+
+### 6e. Concurrency Hardening & Dual-Token Sliding Window (`WP9.5C`)
+- **Concurrency Defect Analysis:** Rotating a single scalar hash on every bootstrap request causes concurrent or multi-tab requests to overwrite PostgreSQL state, leaving peers with invalidated tokens that fail with `403 CSRF_INVALID`.
+- **Dual-Hash Sliding Window (`VARCHAR(128)`):**
+  1. **Structure:** `sessions.csrf_token_hash` holds exactly one current SHA-256 hex digest (64 hex characters) and one previous SHA-256 hex digest (64 hex characters), stored contiguously as `current_hash (64) + previous_hash (64) = 128 chars`. Zero database migration or schema alteration was required because the column was already defined as `VARCHAR(128)`.
+  2. **Row-Level Concurrency Serialization:** `SessionService.rotate_csrf_token()` executes `SELECT ... FOR UPDATE` on the session row before reading or writing. This serializes concurrent bootstrap calls across FastAPI workers/threads and guarantees atomic rotation without dirty reads or lost updates.
+  3. **Verification Logic:** `constant_time_compare_token_hash()` parses the 128-character stored string into `current_hash = stored[:64]` and `previous_hash = stored[64:]`. Both comparisons execute unconditionally using constant-time `hmac.compare_digest` combined via bitwise OR (`match_curr | match_prev`) to ensure no short-circuit evaluation or timing side-channel leakage.
+  4. **Two-Token Sliding Window Limitation:** The window is strictly limited to two tokens: the active primary token and the immediate predecessor grace token. If two or more rotations occur in succession (e.g. three tabs opening), the token from the earliest rotation is evicted from the sliding window and rejected with `403 CSRF_INVALID`.
+  5. **Invalid / Evicted Token Rejection:** Any token that does not match either the primary or previous hash—including expired, revoked, malformed, or evicted tokens—is strictly rejected with `403 CSRF_INVALID`.
+- **Client-Side In-Flight Request Deduplication:**
+  1. `bffClient.bootstrapCsrf()` caches its pending `inFlightBootstrap` Promise so multiple React components mounting concurrently within a single tab share a single network round-trip.
+  2. **Monotonic Arrival Timestamp Protection:** `setCsrfToken(token, timestamp)` records `lastCsrfTimestamp`. Out-of-order delayed network responses from earlier requests are rejected if their issue timestamp is less than `lastCsrfTimestamp`, preventing in-memory token regression.
+- **BFF Operations with Automatic Recovery:**
+  1. `bffClient.logout()` and `bffClient.refreshSession()` are the two operations that implement automatic single-retry self-healing: if either operation encounters a `403 CSRF_INVALID` (e.g. because the tab's token was evicted past the 2-token sliding window by peer tabs), it automatically calls `bootstrapCsrf()` and retries the operation once before reporting any error.
+  2. Other protected operations (e.g., `changePassword`, `mfaEnroll`, `mfaConfirm`, `mfaRemove`, `revokeAllSessions`) use the active in-memory token initialized on mount via `AuthProvider` / `bootstrapCsrf()`.
+
 ## 7. Encryption and secrets
 - RDS encryption using KMS.
 - S3 SSE-KMS where selected and configured.
@@ -84,6 +129,11 @@ Use Redis for distributed limits when multiple app instances run. Combine IP and
 Audit login/logout/failure, permission changes, applicant access, document view/download/upload/deletion, appointment changes, case status changes, internal-note access and administrative configuration. Logs should be append-only from the application perspective, access-restricted and protected from tampering.
 
 Never send passport content, applicant names, tokens, document URLs or unnecessary personal information to logs/telemetry.
+
+### 9a. Security Audit Service & Failure Policy (`WP9.3`)
+- `AuditService` (`backend/app/security/audit.py`) persists append-only events to `audit_logs` (`action`, `resource_type`, `resource_id`, `outcome`, `actor_user_id`, `actor_role`, `correlation_id`, `ip_hash`, `metadata_json`).
+- **Sanitization:** `sanitize_audit_metadata()` redacts passwords, session/CSRF/reset/verification tokens, MFA secrets, recovery codes, encryption keys, presigned URLs, and passport fields before persistence.
+- **Transactional & Failure Policy:** Supports `commit=False` (transactional with business write) or `commit=True` (for `403` denials). **Never swallows DB errors:** audit write failure raises `AppError(500, "AUDIT_WRITE_FAILED")` and rolls back so sensitive actions never succeed silently without an audit record.
 
 ## 10. Webhooks and async jobs
 Verify signatures, enforce idempotency, persist event identifiers, retry transient failures and use dead-letter handling. Prevent replay and duplicate side effects.

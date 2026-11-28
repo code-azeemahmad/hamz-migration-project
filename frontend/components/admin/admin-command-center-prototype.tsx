@@ -10,11 +10,16 @@ import {
   Home,
   LayoutDashboard,
   Lock,
+  LogIn,
+  LogOut,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Users,
 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { MfaChallengeForm } from "@/components/auth/mfa-challenge-form";
 import { BrandLogo } from "@/components/public/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -53,6 +58,7 @@ const SIDEBAR_ITEMS: {
 ];
 
 export function AdminCommandCenterPrototype() {
+  const { user, roles, isAuthenticated, isStaff, pendingMfa, logout, refreshUser } = useAuth();
   const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
@@ -72,6 +78,48 @@ export function AdminCommandCenterPrototype() {
     });
   }, [searchQuery, statusFilter]);
 
+  if (pendingMfa) {
+    return (
+      <div className="min-h-screen bg-[var(--hm-bg-canvas)] flex items-center justify-center p-4">
+        <MfaChallengeForm onSuccess={() => refreshUser()} />
+      </div>
+    );
+  }
+
+  if (isAuthenticated && !isStaff) {
+    return (
+      <div className="min-h-screen bg-[var(--hm-bg-canvas)] flex items-center justify-center p-4">
+        <Card className="max-w-md w-full bg-white p-6 text-center space-y-4 border-red-200 shadow-md">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600">
+            <ShieldAlert className="h-6 w-6" />
+          </div>
+          <h2 className="font-serif text-2xl font-bold text-[var(--hm-navy)]">
+            403 Access Denied
+          </h2>
+          <p className="text-xs text-[var(--hm-ink-body)] leading-relaxed">
+            Your account is signed in as an Applicant (<strong>{user?.email}</strong>). Staff or Administrator credentials and verified MFA are strictly required to access the Admin Command Center.
+          </p>
+          <div className="pt-2 flex flex-col gap-2">
+            <Link
+              href="/portal"
+              className={cn(buttonVariants({ variant: "primary", size: "sm" }), "w-full")}
+            >
+              Go to Applicant Portal
+            </Link>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => logout()}
+              className="w-full text-xs text-red-700"
+            >
+              Sign Out
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[var(--hm-bg-canvas)] lg:grid lg:grid-cols-12">
       {/* Dark Navy Sidebar (inspired by reference_ui/command center.jpeg + UIC-06) */}
@@ -80,7 +128,7 @@ export function AdminCommandCenterPrototype() {
           <div className="border-b border-white/10 pb-4">
             <BrandLogo variant="light" />
             <p className="mt-1.5 text-[11px] uppercase tracking-wider text-[var(--hm-gold-soft)]">
-              Admin Portal Prototype
+              {isAuthenticated && isStaff ? "Staff Command Center" : "Admin Portal Prototype"}
             </p>
           </div>
 
@@ -116,7 +164,29 @@ export function AdminCommandCenterPrototype() {
           </nav>
         </div>
 
-        <div className="mt-8 border-t border-white/10 pt-4">
+        <div className="mt-8 border-t border-white/10 pt-4 space-y-2">
+          {isAuthenticated ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => logout()}
+              className="w-full text-xs text-red-300 hover:text-red-100 hover:bg-white/10"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sign Out</span>
+            </Button>
+          ) : (
+            <Link
+              href="/login?redirect=/admin"
+              className={cn(
+                buttonVariants({ variant: "primary", size: "sm" }),
+                "w-full text-xs"
+              )}
+            >
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Staff Sign In</span>
+            </Link>
+          )}
           <Link
             href="/"
             className={cn(
@@ -151,14 +221,25 @@ export function AdminCommandCenterPrototype() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <Badge variant="placeholder">Static Mock Prototype</Badge>
+              {isAuthenticated && isStaff && user ? (
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-emerald-100 text-emerald-800 font-semibold px-2.5 py-0.5 text-xs">
+                    MFA Active · {roles.join(", ")}
+                  </span>
+                  <span className="text-xs font-semibold text-[var(--hm-navy)]">
+                    {user.full_name}
+                  </span>
+                </div>
+              ) : (
+                <Badge variant="placeholder">Static Mock Prototype</Badge>
+              )}
               <span className="inline-flex items-center gap-1.5 text-xs text-[var(--hm-ink-body)]">
                 <Bell className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                <span>Demo Alerts</span>
+                <span>Alerts</span>
               </span>
               <div className="rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] px-3 py-1 text-xs">
                 <span className="font-semibold text-[var(--hm-navy)]">
-                  {BUSINESS_PLACEHOLDER.leadConsultantName}
+                  {isAuthenticated && isStaff && user ? user.full_name : BUSINESS_PLACEHOLDER.leadConsultantName}
                 </span>
                 <span className="mx-1.5 text-[var(--hm-ink-muted)]">·</span>
                 <span className="text-[var(--hm-ink-muted)]">

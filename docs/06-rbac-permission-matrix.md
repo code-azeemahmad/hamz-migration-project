@@ -68,6 +68,8 @@ Require MFA for administrators. Audit role/permission changes. Prevent self-serv
 - **Appointments:** `appointment:read`, `appointment:manage`, `appointment:reschedule`
 - **Administration & Audit:** `user:read`, `user:manage`, `role:assign`, `settings:manage`, `audit:read`, `report:read`
 
+> **Default Seeding Note (`0008_rbac_lockout_append_only`):** Ambiguous cells in §4 (`"Limited if granted"` for Consultant `user:manage`/`audit:read`, `"If authorised"` for Operations Staff `document:upload`/`download`) are **not** seeded by default under least privilege; explicit per-user grants or future policy changes must be audited.
+
 ### 8.2 Resource-level authorization rules (mandatory backend policy)
 Every protected FastAPI service method must evaluate: `authenticate(session)` → `enforce_mfa_if_staff()` → `has_permission(role, perm)` → `has_resource_scope(actor, resource)`:
 
@@ -79,3 +81,12 @@ Every protected FastAPI service method must evaluate: `authenticate(session)` �
 | **Document Manager** | Document requests, scan/review queue, and document metadata for assigned/authorized cases | **Denied** `internal_note:*`, `user:manage`, `settings:manage`, `audit:read`, and `appointment:manage` |
 | **Applicant** | Strict ownership: `resource.applicant_id == actor.applicant_id` only. Documents must additionally have `scan_status == 'CLEAN'`, `document_status == 'AVAILABLE'`, and `is_client_visible == true` | **Denied** all `internal_notes`, staff-only `case_events`, other applicants' IDs, and all `/admin/*` operations |
 | **Public Visitor** | Unauthenticated `/api/v1/public/*` constrained creation/availability endpoints only | **Denied** all private reads, document uploads (`docs/09`), and admin/portal routes |
+
+---
+
+## 9. Centralized RBAC Dependency Architecture (`WP9.3`)
+- **Dependencies (`backend/app/security/rbac.py`):**
+  - `get_current_user`: Extracts opaque `hamz_session` cookie, validates via `SessionService.validate_session()`, verifies `User.status == ACTIVE`, enforces staff `session.mfa_verified`, loads `roles`, `permissions`, and `applicant_id` fresh from PostgreSQL (zero stale permission cache; never trusts client-supplied `X-User-Id`/`X-Roles` headers).
+  - `require_permission(*perms, mode="all"|"any")`: Enforces AND (`all`) or OR (`any`) semantics; records `AUTHZ_DENIED` in `audit_logs` on denial and returns `403 FORBIDDEN`.
+  - `require_roles(*roles, mode="any"|"all")`: Enforces role membership with audited `403` denial.
+  - `assert_applicant_access(db, principal, target_applicant_id, assigned_consultant_id=...)`: Enforces strict self-ownership for `applicant` (`principal.applicant_id == target_applicant_id`), assignment scope for `consultant`, and logs `RESOURCE_ACCESS_DENIED` on IDOR attempts.

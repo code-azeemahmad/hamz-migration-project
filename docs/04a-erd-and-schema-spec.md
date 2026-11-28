@@ -102,7 +102,9 @@ erDiagram
 | `timezone` | `VARCHAR(64)` | NO | `'Australia/Melbourne'` | IANA TZ preference |
 | `status` | `user_status_enum` | NO | `'PENDING_VERIFICATION'` | Account status |
 | `email_verified_at` | `TIMESTAMPTZ` | YES | — | Verification timestamp |
-| `mfa_enabled` | `BOOLEAN` | NO | `false` | Admin MFA enforcement |
+| `mfa_enabled` | `BOOLEAN` | NO | `false` | Admin MFA enforcement (`user_mfa_methods.created_at` tracks enrollment timestamp) |
+| `failed_login_count` | `INTEGER` | NO | `0`, `CHECK (>= 0)` | Consecutive failed-login counter |
+| `locked_until` | `TIMESTAMPTZ` | YES | — | Temporary account lockout expiry |
 | `last_login_at` | `TIMESTAMPTZ` | YES | — | Anomaly tracking |
 | `created_at` | `TIMESTAMPTZ` | NO | `now()` | Audit |
 | `updated_at` | `TIMESTAMPTZ` | NO | `now()` | Audit |
@@ -119,7 +121,7 @@ erDiagram
 | `id` | `UUID` | NO | `PK` | Session ID |
 | `user_id` | `UUID` | NO | `FK -> users.id ON DELETE CASCADE` | Owner |
 | `refresh_token_hash` | `VARCHAR(128)` | NO | `UNIQUE` | SHA-256 of opaque refresh token |
-| `csrf_token_hash` | `VARCHAR(128)` | NO | — | Bound CSRF token hash |
+| `csrf_token_hash` | `VARCHAR(128)` | NO | — | Bound CSRF token hash: holds one current 64-char SHA-256 digest or concatenated dual digests (current:64 + previous:64 = 128 chars) for sliding-window concurrency grace |
 | `mfa_verified` | `BOOLEAN` | NO | `false` | Step-up MFA verified |
 | `ip_hash` | `VARCHAR(64)` | YES | — | Salted hash of client IP |
 | `user_agent_hash` | `VARCHAR(64)` | YES | — | Fingerprinting without raw PII |
@@ -262,6 +264,10 @@ erDiagram
 | `status` | `appointment_status_enum` | NO | `'PENDING'` | Authoritative status |
 | `starts_at` | `TIMESTAMPTZ` | NO | — | UTC instant |
 | `ends_at` | `TIMESTAMPTZ` | NO | `CHECK (ends_at > starts_at)` | UTC instant |
+| `buffer_before_minutes` | `INTEGER` | NO | `0`, `CHECK (>= 0)` | Pre-appointment buffer |
+| `buffer_after_minutes` | `INTEGER` | NO | `0`, `CHECK (>= 0)` | Post-appointment buffer |
+| `effective_starts_at` | `TIMESTAMPTZ` | NO | Trigger-computed | `starts_at - buffer_before_minutes` (maintained by `set_appointment_effective_window()` for immutable GiST exclusion) |
+| `effective_ends_at` | `TIMESTAMPTZ` | NO | Trigger-computed | `ends_at + buffer_after_minutes` (maintained by `set_appointment_effective_window()` for immutable GiST exclusion) |
 | `applicant_timezone` | `VARCHAR(64)` | NO | — | IANA TZ (e.g., `Asia/Karachi`) |
 | `consultant_timezone` | `VARCHAR(64)` | NO | `'Australia/Melbourne'` | IANA TZ |
 | `meeting_mode` | `meeting_mode_enum` | NO | `'ONLINE_VIDEO'` | Format |

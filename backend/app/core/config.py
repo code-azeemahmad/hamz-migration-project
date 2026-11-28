@@ -1,8 +1,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_DEV_DEFAULT_FERNET_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 
 
 class Settings(BaseSettings):
@@ -17,7 +19,7 @@ class Settings(BaseSettings):
 
     app_name: str = "HAMZ Migration API"
     app_version: str = "0.1.0"
-    environment: Literal["local", "test"] = "local"
+    environment: Literal["local", "test", "staging", "production"] = "local"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     database_url: str = Field(
@@ -32,6 +34,21 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
 
+    # WP9.2 Security & Session Core settings
+    local_encryption_key: str = Field(
+        default=_LOCAL_DEV_DEFAULT_FERNET_KEY,
+        description="32-byte URL-safe base64 Fernet key for local/test MFA secret encryption only.",
+    )
+    session_ttl_hours: int = Field(default=24, ge=1, le=720)
+    auth_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
+    lockout_max_attempts: int = Field(default=5, ge=3, le=20)
+    lockout_cooldown_minutes: int = Field(default=15, ge=1, le=120)
+    ip_rate_limit_max_attempts: int = Field(default=20, ge=5, le=200)
+    ip_rate_limit_window_minutes: int = Field(default=15, ge=1, le=120)
+    require_applicant_mfa: bool = False
+    cookie_secure: bool = False
+    cookie_samesite: Literal["lax", "strict"] = "lax"
+
     google_calendar_mode: Literal["mock"] = "mock"
     calendar_sync_stale_minutes: int = Field(default=15, ge=1, le=120)
     public_uploads_enabled: Literal[False] = False
@@ -43,6 +60,21 @@ class Settings(BaseSettings):
         if not value.startswith("postgresql"):
             raise ValueError("database_url must target PostgreSQL")
         return value
+
+    @model_validator(mode="after")
+    def validate_non_local_security_defaults(self) -> "Settings":
+        if "*" in self.allowed_origins:
+            raise ValueError("Wildcard CORS origin '*' is prohibited when credentials are enabled.")
+        if self.environment in {"staging", "production"}:
+            if "hamz_app_local_only" in self.database_url:
+                raise ValueError(
+                    "Default local database password is prohibited outside local/test."
+                )
+            if self.local_encryption_key == _LOCAL_DEV_DEFAULT_FERNET_KEY:
+                raise ValueError("Default local encryption key is prohibited outside local/test.")
+            if not self.cookie_secure:
+                raise ValueError("cookie_secure must be True outside local/test.")
+        return self
 
 
 @lru_cache(maxsize=1)
