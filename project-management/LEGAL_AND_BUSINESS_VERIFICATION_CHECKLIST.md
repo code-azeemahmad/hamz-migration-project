@@ -25,8 +25,8 @@
 
 | ID | Item | Verification Required | Owner / Reviewer | Status |
 |---|---|---|---|---|
-| **LBV-07** | Consultation types, durations & pricing (`docs/01` §6) | Approve exact consultation catalogue, durations, buffers, cancellation/rescheduling rules, and free vs paid status (note `ADR-006` defers online payment processing in Release 1) | Business Owner | [ ] PENDING |
-| **LBV-08** | Subclass 482 & visa pathways terminology (`home.jpeg`, `docs/01` §3) | Update `"Temporary Skill Shortage Visa"` (Subclass 482) to current **Skills in Demand** terminology and professionally approve all `189`, `190`, `482`, `500`, Study in Australia, and ART & Appeals copy + disclaimers (`docs/10` §7) | MARA Agent / Legal | [ ] PENDING |
+| **LBV-07** | Consultation types, durations & pricing (`docs/01` §6) | Approve exact consultation catalogue, durations, buffers, cancellation/rescheduling rules, and free vs paid status (note `ADR-006` defers online payment processing in Release 1) | Business Owner | [x] APPROVED (`ODR-003`: 30m Initial + 60m Strategy, free R1, 0m/15m buffers, 24h cutoff) |
+| **LBV-08** | Subclass 482 & visa pathways terminology (`home.jpeg`, `docs/01` §3) | Update `"Temporary Skill Shortage Visa"` (Subclass 482) to current **Skills in Demand** terminology and professionally approve all `189`, `190`, `482`, `500`, Study in Australia, and ART & Appeals copy + disclaimers (`docs/10` §7) | MARA Agent / Legal | [~] PARTIAL (`ODR-003` approves `Skills in Demand (Subclass 482)` & disclaimer baseline; full MARA copy review pending) |
 
 ---
 
@@ -37,7 +37,7 @@
 | **LBV-09** | **Privacy Policy** (`docs/10` §8) | Draft and legally approve Privacy Policy covering APPs, data collection, security, access/correction, and overseas disclosures | Legal / Privacy Counsel | [ ] PENDING |
 | **LBV-10** | **Terms & Conditions + Public Disclaimers** (`docs/01` §3, `docs/10` §8) | Draft and legally approve website Terms, Smart Assessment "not legal advice / no visa outcome guarantee" disclaimer, and booking terms | Legal Counsel | [ ] PENDING |
 | **LBV-11** | **APP 5 Collection Notice & Consent Wording** (`consent_records`) | Approve exact collection notice & checkbox wording for contact forms, Smart Assessment, booking, and portal registration | Legal / Privacy Counsel | [ ] PENDING |
-| **LBV-12** | **APP 1 / APP 8 International Disclosure & Subprocessors** (`ODR-001` Strict AU Residency) | Review unavoidable cross-border flows (CloudFront edge PoPs, video meetings, CAPTCHA, GitHub CI/CD) and decide `ADR-004` scheduling provider (Self-Hosted Cal.com / Custom in `ap-southeast-2` vs SaaS with APP 8 review) | Owner + Legal Counsel | [ ] PENDING |
+| **LBV-12** | **APP 1 / APP 8 International Disclosure & Subprocessors** (`ODR-001`, `ODR-002`, `ODR-004`) | Review unavoidable cross-border flows (CloudFront edge PoPs, **Google Calendar API Day-1 two-way sync**, **Google Meet** video meetings, CAPTCHA, GitHub CI/CD; Microsoft excluded per `ODR-004`), verify Google Sensitive Scope Verification & quota/account readiness, and approve APP 8 subprocessor disclosures | Owner + Legal Counsel | [ ] PENDING |
 | **LBV-13** | **Seven-Year Retention Rule (`ADR-012`)** | Confirm exact retention period after last action, legal holds, client export/transfer process, and auditable disposal under current OMARA Code & Australian law | MARA Agent / Legal | [ ] PENDING |
 | **LBV-14** | **External Subprocessors, DPAs & Breach Response** (`docs/10` §8–§10) | Complete processor/subprocessor register, execute DPAs where applicable, and approve Notifiable Data Breaches (NDB) response procedure | Owner + Legal Counsel | [ ] PENDING |
 
@@ -45,6 +45,8 @@
 
 ## 4. Open Technical & Repository Sign-Offs
 
-- [ ] **ADR-004 (`OPEN`):** Select appointment scheduling architecture compatible with `ODR-001` strict Australian data residency.
+- [x] **ADR-004 (`APPROVED` via `ODR-002`, 2026-11-28):** Option A — Custom FastAPI Scheduling Engine with direct Google Calendar & Microsoft Graph Day-1 two-way sync approved by Project Owner (subject to security, privacy, reliability, and `LBV-11`/`LBV-12`/`LBV-14` requirements).
+- [ ] **ADR-012 (`OPEN`):** Confirm legal/OMARA basis for 7-year retention vs deletion rules (`LBV-13`).
+- [x] **HM-004 (`DONE` / Approved Design Baseline, 2026-11-28):** Updated schema specification ([docs/04a-erd-and-schema-spec.md](docs/04a-erd-and-schema-spec.md)) approved by Project Owner (migration execution remains gated on Phase 1 Exit Gate & `ADR-012`).
 - [ ] **README Merge Review:** Confirm merged [README.md](README.md) accurately reflects project state and authorize removal of [README copy.md](README%20copy.md) once reviewed.
 - [ ] **Phase 1 Exit Gate Sign-Off:** Explicit owner sign-off unlocking Phase 2 staging infrastructure work.

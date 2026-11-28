@@ -44,10 +44,10 @@ FastAPI + Pydantic, SQLAlchemy 2.x and Alembic. Business logic belongs in servic
 - audit
 
 Integrations:
-- Cal.com (candidate)
+- Google Calendar API (`ADR-004` APPROVED via `ODR-002` / `ODR-004` — sole approved external calendar integration; Microsoft excluded)
 - email provider
-- AWS S3
-- meeting provider
+- AWS S3 (production/staging target; local dev uses local/mocked boundaries)
+- meeting provider (automatic Google Meet where supported + manual URL fallback)
 
 ## 7. Data and async
 PostgreSQL is the source of truth for structured data. S3 stores private document bytes; PostgreSQL stores metadata and relationships. Redis is temporary/cache/coordination infrastructure, not the permanent record. Use a background queue/worker for email, reminders and lengthy document processing.
@@ -141,7 +141,7 @@ flowchart TB
     RDS[("Amazon RDS PostgreSQL (Authoritative Store, ap-southeast-2)")]
     Redis[("Redis (Cache / Rate Limit / Queue Coordination)")]
     S3[("Private Amazon S3 (Quarantine + Clean Vault, ap-southeast-2)")]
-    ExtSched["Scheduling Provider (ADR-004 OPEN — Strict AU Residency)"]
+    ExtSched["Google Calendar & Google Meet APIs (ADR-004 / ODR-004 — Sole Calendar Provider)"]
     ExtEmail["Email Provider: Amazon SES ap-southeast-2 (ADR-007 Approved in Principle)"]
 
     Visitor -->|HTTPS| Edge --> ALB --> Nginx --> NextJS

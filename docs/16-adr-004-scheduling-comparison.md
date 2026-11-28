@@ -1,9 +1,11 @@
 # ADR-004 Technical Comparison: Self-Hosted Cal.com (`ap-southeast-2`) vs. Custom FastAPI Scheduling Module
 
-**Status:** `ADR-004` **`APPROVED` (2026-11-28)** — **Custom FastAPI Scheduling Module** (Admin availability + Amazon SES `.ics` invites, 100% `ap-southeast-2`; Phase 6 implementation remains gated on Phase 1 Exit Gate & prior phases)  
-**Owner Constraints Applied (`ODR-001`):**
-- **Strict Australian Data Residency:** Prioritize `ap-southeast-2` (Sydney), minimize cross-border transfers, and review all subprocessors before adoption.
-- **Cost & Security:** EC2 + Docker Compose (`ADR-003` in principle), Amazon SES email-only (`ADR-007` in principle), payments deferred (`ADR-006` in principle), and zero unauthenticated public document uploads (`ADR-016` critical security control).
+**Status:** `ADR-004` **`APPROVED` (`ODR-002` & `ODR-004` — 28 November 2026, Project owner)** — **Option A: Custom FastAPI Scheduling Engine with direct Google Calendar API integration** (mandatory Day-1 two-way Google Calendar synchronization; Microsoft Outlook/Graph/Teams excluded per `ODR-004`; local-only engineering authorized under WP8 Option B while AWS/prod remain gated).
+**Owner Constraints Applied (`ODR-001` & `ODR-002`):**
+- **Day-1 Two-Way Sync (`ODR-002`):** Mandatory two-way Google Calendar and Microsoft Outlook / Microsoft 365 synchronization from Day 1 (multiple conflict-checking calendars + one designated primary write calendar per consultant).
+- **Approved Policies (`ODR-002`):** Sync failure = **Option A (Fail Closed)**; External event deletion = **Option A (Preserve & Automatically Recreate)**; Video meeting links = **Option C (Both Automatic Google Meet / MS Teams & Manual URLs)**.
+- **Strict Australian Data Residency (`ODR-001`):** Primary PostgreSQL/app hosting in `ap-southeast-2` (Sydney), minimal non-sensitive metadata in external calendar events, and APP 5 / APP 8 subprocessor review (`LBV-11`, `LBV-12`, `LBV-14`).
+- *(Historical reconciliation: an earlier commit `b4a8042` marked `ADR-004` approved for an `.ics`-only module without external sync; WP1–WP5 restored `ADR-004` to `OPEN`, verified mandatory Day-1 two-way sync, and recorded the authoritative owner approval in `ODR-002` on 2026-11-28.)*
 
 ---
 
@@ -17,6 +19,8 @@ Because `ODR-001` establishes **strict Australian data residency**, external US/
 ---
 
 ## 2. Dimension-by-Dimension Evaluation
+
+> **Historical Context Notice:** Table cells below preserve the pre-WP3 comparison (when `.ics`-only without two-way sync was still under evaluation). Under **`ODR-002` (`2026-11-28`)**, Day-1 two-way Google Calendar and Microsoft Graph synchronization is mandatory; see **Section 3** for the authoritative approved architecture.
 
 ### 2.1 Data Residency (`ODR-001` / Australian Privacy Act APP 8)
 | Aspect | Self-Hosted Cal.com (`ap-southeast-2`) | Custom FastAPI Scheduling Module |
@@ -64,15 +68,14 @@ Because `ODR-001` establishes **strict Australian data residency**, external US/
 
 ---
 
-## 3. Recommendation & Unresolved Owner Questions (`ADR-004` Remains `OPEN`)
+## 3. WP4 Technical Verification & Approved Outcome (`ODR-002`, 2026-11-28)
 
-### Conditional Recommendation
-1. **If Release 1 can manage consultant availability directly inside the HAMZ Admin Dashboard and send `.ics` calendar invites via Amazon SES (`ap-southeast-2`):**  
-   → Recommend **Custom FastAPI Scheduling Module**. It gives **100% Australian data residency**, **$0 additional AWS infrastructure cost**, tighter security (no second app/CVE surface or webhook drift), native dual-timezone `PKT`/`AEST` support, and lower ongoing operational maintenance.
-2. **If Hamza / consultants strictly require real-time two-way busy-time sync with personal Google Calendar or Microsoft 365 on Day 1:**  
-   → Recommend **Self-Hosted Cal.com in `ap-southeast-2`** (with telemetry disabled, strict VPC/admin isolation, AGPLv3/EE license check, and `t4g.medium`/`t4g.large` EC2 sizing), rather than building custom OAuth calendar sync from scratch.
-
-### Unresolved Questions Required to Close `ADR-004`
-1. **Two-way personal calendar sync:** Is automatic conflict checking against Hamza's personal Google/Outlook calendar required for Release 1, or is configuring weekly hours + blocked dates inside the HAMZ Admin Portal sufficient?
-2. **Video meeting link generation:** Should online consultation links be generated automatically via Google Meet/Zoom API, or entered/reused as a configured consultant meeting room link inside `meeting_details`?
-3. **Self-hosted license tolerance:** If self-hosted Cal.com is preferred, is AGPLv3 (or Cal.com commercial licensing if white-labeling/multi-team features are used) acceptable to the business?
+Following the owner's Day-1 two-way sync mandate (WP3) and independent technical verification (WP4):
+1. **Why Self-Hosted Cal.com (Option B) Was Rejected:**
+   - **Licensing split:** `calcom/cal.diy` (MIT) removes Teams, Organizations, Workflows, Routing Forms, and SSO and is positioned strictly for personal/non-production use; commercial/team self-hosting requires a paid `CALCOM_LICENSE_KEY` / Enterprise agreement.
+   - **External edit/deletion sync gap:** Verified `calcom/cal.com` GitHub Issue `#29720` (and related `#12182`, `#1919`) shows external deletes/edits inside Google Calendar do not reliably cancel/reconcile bookings in Cal.com automatically.
+   - **No OAuth relief:** Self-hosted Cal.com still requires HAMZ to register, verify, and maintain its own Google Cloud OAuth app (Sensitive Scope Verification) and Microsoft Entra ID app.
+   - **Split-brain & AWS overhead:** Adds Node/Next.js + Prisma + second schema + SSRF webhook constraints inside `ap-southeast-2` without removing reconciliation complexity.
+2. **Approved Architecture (`ADR-004` Option A via `ODR-002`):**
+   - **Custom FastAPI Scheduling Engine** with direct Google Calendar (`events.watch` + `syncToken` + `freebusy.query`) and Microsoft Graph (`/subscriptions` + `calendarView/delta` + `getSchedule`) integrations, transactional PostgreSQL locking (`FOR UPDATE` / advisory lock + `EXCLUDE USING gist`), `background_jobs` outbox, and fail-closed / preserve-and-recreate / auto+manual video link policies.
+   - *(Note: Sections 1–2 above retain the original pre-WP3 comparison context for historical traceability.)*

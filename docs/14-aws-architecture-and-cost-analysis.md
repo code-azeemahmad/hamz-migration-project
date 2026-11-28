@@ -71,7 +71,7 @@
 - **The NAT Gateway Trap:** A managed AWS NAT Gateway in `ap-southeast-2` costs ~US\$0.059/hour (~US\$43/month per AZ, or ~US\$86/month for 2 AZs) *plus* per-GB data processing fees — often exceeding the cost of the EC2 + RDS instances themselves in an early-stage consultancy!
 - **Recommended Cost-Efficient Network Pattern:**
   1. **Always deploy S3 Gateway VPC Endpoint (`$0`):** Keeps all EC2/worker ↔ S3 traffic off NAT entirely.
-  2. **Staging environment:** Use **1 NAT Gateway in 1 AZ** (or schedule/tear down when idle), or evaluate **VPC Interface Endpoints** (SSM, ECR, Secrets Manager, CloudWatch Logs) vs 1 NAT Gateway (note: 5+ Interface Endpoints cost ~US\$7–8/endpoint/month each, so a single NAT Gateway is often cheaper than many Interface Endpoints when outbound internet is also needed for Cal.com/email APIs).
+  2. **Staging environment:** Use **1 NAT Gateway in 1 AZ** (or schedule/tear down when idle), or evaluate **VPC Interface Endpoints** (SSM, ECR, Secrets Manager, CloudWatch Logs) vs 1 NAT Gateway (note: 5+ Interface Endpoints cost ~US\$7–8/endpoint/month each, so a single NAT Gateway is often cheaper than many Interface Endpoints when outbound internet is also needed for Google Calendar and email APIs).
   3. **Production environment:** Evaluate 1 NAT Gateway vs 2-AZ NAT Gateways against `ADR-013` availability targets and budget before Phase 2 provisioning.
 
 ### 3.5 Observability, Secrets & Security Controls

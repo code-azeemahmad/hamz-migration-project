@@ -88,6 +88,14 @@ Never send passport content, applicant names, tokens, document URLs or unnecessa
 ## 10. Webhooks and async jobs
 Verify signatures, enforce idempotency, persist event identifiers, retry transient failures and use dead-letter handling. Prevent replay and duplicate side effects.
 
+## 10a. Two-Way Google Calendar Synchronization & Video-Link Security (`ADR-004` / `ODR-004`)
+- **OAuth & Credentials:** Use Google Authorization Code flow with PKCE and session-bound `state` CSRF validation; encrypt OAuth access/refresh tokens and sync cursors at rest via AWS KMS (`ap-southeast-2`) in production (local dev uses non-production placeholder/mocked secrets); never log or expose tokens to browsers.
+- **Least Privilege & Video Permissions:** Request minimum Google Calendar scopes; do not assume calendar OAuth permissions automatically grant Google Meet creation across all Google account tiers (fall back cleanly to manual links when restricted).
+- **Webhooks & Channels:** Validate Google push-notification headers/tokens (`X-Goog-Channel-ID`, `X-Goog-Resource-ID`, `X-Goog-Channel-Token`) in constant time; renew expiring `events.watch` channels proactively (<24h); handle `403`/`429` jittered exponential backoff and `410 Gone` (`fullSyncRequired`) full resynchronization.
+- **Idempotency & Fail-Closed Protection:** Enforce idempotent external event mapping, fail closed for new public bookings when a consultant's Google calendar sync is unavailable/stale, and preserve/recreate externally deleted HAMZ appointments with admin/consultant alerts and full audit logging.
+- **Data Minimization & Residency:** Never write visa, passport, or case details into Google Calendar titles/descriptions; disclose cross-border Google transfers (`APP 8`) rather than assuming `ap-southeast-2` hosting keeps external calendar data exclusively in Australia.
+- **Authorization:** Restrict calendar connection management, manual meeting-link overrides, and sync diagnostics to authorized consultants/administrators (`docs/06`). Microsoft integrations are excluded (`ODR-004`).
+
 ## 11. Security verification
 Use OWASP ASVS as a verification reference and OWASP Top 10 as an awareness baseline. Perform dependency, secret, container and static analysis scans. Conduct independent security testing before production.
 

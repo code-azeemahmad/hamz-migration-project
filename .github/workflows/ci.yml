@@ -1,0 +1,104 @@
+name: HAMZ Local CI & Security Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-ci:
+    name: Backend Lint, Typecheck, Migrations & Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hamz_local
+          POSTGRES_USER: hamz_migration
+          POSTGRES_PASSWORD: hamz_migration_local_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hamz_migration -d hamz_local"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check .
+      - name: Mypy typecheck
+        run: mypy app
+      - name: Bootstrap hamz_app role and run Alembic migrations + pytest
+        env:
+          MIGRATION_DATABASE_URL: postgresql+psycopg://hamz_migration:hamz_migration_local_only@localhost:5432/hamz_local
+          DATABASE_URL: postgresql+psycopg://hamz_app:hamz_app_local_only@localhost:5432/hamz_local
+        run: |
+          python -c "
+          import os, psycopg
+          with psycopg.connect(os.environ['MIGRATION_DATABASE_URL'].replace('+psycopg', ''), autocommit=True) as conn:
+              conn.execute(\"DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hamz_app') THEN CREATE ROLE hamz_app LOGIN PASSWORD 'hamz_app_local_only'; END IF; END \$\$;\")
+              conn.execute('GRANT CONNECT ON DATABASE hamz_local TO hamz_app;')
+              conn.execute('GRANT USAGE ON SCHEMA public TO hamz_app;')
+          "
+          alembic upgrade head
+          pytest
+
+  frontend-ci:
+    name: Frontend Typecheck, Lint, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  security-scans:
+    name: Secret, SAST & Dependency/Container Scans
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Semgrep SAST (community rules)
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/python
+            p/typescript
+            p/owasp-top-ten
+      - name: Trivy filesystem vulnerability & misconfig scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"

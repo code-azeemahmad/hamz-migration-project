@@ -1,6 +1,6 @@
 # HAMZ Migration — Reviewed ERD & Migration-Ready PostgreSQL Schema (`HM-004`)
 
-**Status:** Phase 1 Reviewed Schema Baseline (`PROPOSED` — ready for Alembic migration authoring in Phase 2/3)  
+**Status:** `HM-004` **`DONE` (Owner Approved 2026-11-28 — Phase 1 Design Baseline; includes all 9 WP1 conditions + `ODR-002` Day-1 Two-Way Calendar Sync requirements; zero Alembic migrations created or executed until Phase 1 Exit Gate & `ADR-012` clear)**  
 **Target Engine:** PostgreSQL 16 (`TIMESTAMPTZ`, `UUID`, `JSONB`, `CITEXT` or normalized lowercase `TEXT`)  
 **References:** `docs/04-database-design.md`, `docs/06-rbac-permission-matrix.md`, `docs/07-security-requirements.md`, `docs/08-appointment-workflow.md`, `docs/09-document-management.md`, `docs/10-data-residency-compliance.md`.
 
@@ -44,6 +44,13 @@ erDiagram
     appointments ||--o{ appointment_events : tracks
     appointments ||--o| meeting_details : has
     appointments ||--o{ appointment_reminders : schedules
+    appointments ||--o{ appointment_external_events : syncs_via
+    users ||--o{ external_calendar_connections : connects
+    users ||--o{ consultant_availability_rules : defines
+    users ||--o{ consultant_blackouts : blocks
+    external_calendar_connections ||--o{ calendar_sync_subscriptions : watches
+    external_calendar_connections ||--o{ external_calendar_busy_blocks : caches
+    external_calendar_connections ||--o{ appointment_external_events : maps_to
 ```
 
 ---
@@ -169,7 +176,7 @@ erDiagram
 
 #### `assessments` & `consent_records`
 - **`assessments`**: `id (UUID PK)`, `enquiry_id (UUID UNIQUE FK -> enquiries.id ON DELETE CASCADE)`, `applicant_id (UUID FK -> applicants.id NULL)`, `area_of_interest (VARCHAR(64) NOT NULL)`, `location_status (VARCHAR(32) NOT NULL)` (`IN_AUSTRALIA`, `OUTSIDE_AUSTRALIA`), `schema_version (VARCHAR(16) NOT NULL)`, `answers_json (JSONB NOT NULL)` (validated conditional answers; **must not** contain passport numbers), `reviewed_by (UUID FK -> users.id NULL)`, `reviewed_at (TIMESTAMPTZ NULL)`, `created_at`.
-- **`consent_records`**: `id (UUID PK)`, `applicant_id (UUID FK -> applicants.id NULL)`, `enquiry_id (UUID FK -> enquiries.id NULL)`, `user_id (UUID FK -> users.id NULL)`, `purpose (VARCHAR(64) NOT NULL)` (`PRIVACY_COLLECTION`, `CONTACT_CONSENT`, `TERMS_ACCEPTANCE`), `policy_version (VARCHAR(32) NOT NULL)`, `consent_text_hash (VARCHAR(64) NOT NULL)`, `granted (BOOLEAN NOT NULL)`, `ip_hash (VARCHAR(64) NULL)`, `consented_at (TIMESTAMPTZ NOT NULL DEFAULT now())`.
+- **`consent_records`**: `id (UUID PK)`, `applicant_id (UUID FK -> applicants.id ON DELETE RESTRICT NULL)`, `enquiry_id (UUID FK -> enquiries.id ON DELETE RESTRICT NULL)`, `user_id (UUID FK -> users.id ON DELETE RESTRICT NULL)`, `purpose (VARCHAR(64) NOT NULL)` (`PRIVACY_COLLECTION`, `CONTACT_CONSENT`, `TERMS_ACCEPTANCE`), `policy_version (VARCHAR(32) NOT NULL)`, `consent_text_hash (VARCHAR(64) NOT NULL)`, `granted (BOOLEAN NOT NULL)`, `ip_hash (VARCHAR(64) NULL)`, `consented_at (TIMESTAMPTZ NOT NULL DEFAULT now())`, `CHECK (applicant_id IS NOT NULL OR enquiry_id IS NOT NULL OR user_id IS NOT NULL)`.
 
 ---
 
@@ -178,9 +185,10 @@ erDiagram
 #### `cases`
 | Column | Type | Nullable | Default / Constraint | Purpose |
 |---|---|---|---|---|
-| `id` | `UUID` | NO | `PK` | Case ID |
+| `id` | `UUID` | NO | `PK`, `UNIQUE (id, applicant_id)` | Case ID (composite unique supports ownership FK checks) |
 | `case_reference` | `VARCHAR(32)` | NO | `UNIQUE` | Human-readable ref (e.g., `HM-2026-0001`) |
-| `applicant_id` | `UUID` | NO | `FK -> applicants.id` | Owning applicant |
+| `applicant_id` | `UUID` | NO | `FK -> applicants.id ON DELETE RESTRICT` | Owning applicant |
+| `source_enquiry_id` | `UUID` | YES | `FK -> enquiries.id ON DELETE RESTRICT` | Originating enquiry lineage |
 | `assigned_consultant_id` | `UUID` | YES | `FK -> users.id` | Assigned consultant |
 | `visa_subclass_code` | `VARCHAR(32)` | NO | — | e.g., `189`, `190`, `482`, `500`, `ART` |
 | `title` | `VARCHAR(160)` | NO | — | Matter title |
@@ -207,13 +215,14 @@ erDiagram
 #### `documents`
 | Column | Type | Nullable | Default / Constraint | Purpose |
 |---|---|---|---|---|
-| `id` | `UUID` | NO | `PK` | Document ID |
-| `applicant_id` | `UUID` | NO | `FK -> applicants.id` | Data owner |
-| `case_id` | `UUID` | YES | `FK -> cases.id` | Optional primary case |
-| `document_request_id` | `UUID` | YES | `FK -> document_requests.id` | Request linkage |
-| `uploaded_by` | `UUID` | NO | `FK -> users.id` | Uploader |
+| `id` | `UUID` | NO | `PK`, `UNIQUE (id, applicant_id)` | Document ID |
+| `applicant_id` | `UUID` | NO | `FK -> applicants.id ON DELETE RESTRICT` | Data owner |
+| `case_id` | `UUID` | YES | `FK (case_id, applicant_id) -> cases(id, applicant_id) ON DELETE RESTRICT` | Optional primary case (enforces same-applicant ownership) |
+| `document_request_id` | `UUID` | YES | `FK -> document_requests.id ON DELETE RESTRICT` | Request linkage |
+| `uploaded_by` | `UUID` | NO | `FK -> users.id ON DELETE RESTRICT` | Uploader |
 | `original_filename` | `VARCHAR(255)` | NO | — | Display only (never used in S3 key) |
-| `object_key` | `VARCHAR(255)` | NO | `UNIQUE` | Server-generated UUID path (`quarantine/<uuid>` / `clean/<uuid>`) |
+| `storage_prefix` | `VARCHAR(32)` | NO | `'quarantine/'` | Separated S3 prefix (`quarantine/` vs `clean/`) |
+| `object_key` | `VARCHAR(255)` | NO | `UNIQUE` | Immutable server-generated UUID path (without mutable prefix) |
 | `content_type` | `VARCHAR(128)` | NO | — | Validated MIME |
 | `file_size` | `BIGINT` | NO | `CHECK (file_size > 0)` | Bytes |
 | `checksum` | `VARCHAR(64)` | YES | — | SHA-256 hex digest verified post-upload |
@@ -226,16 +235,16 @@ erDiagram
 | `created_at`, `updated_at` | `TIMESTAMPTZ` | NO | `now()` | Audit |
 
 #### `document_versions`, `document_scan_results`, `document_access_logs`
-- **`document_versions`**: `id (UUID PK)`, `document_id (UUID FK -> documents.id ON DELETE CASCADE)`, `version_number (INTEGER NOT NULL)`, `object_key (VARCHAR(255) UNIQUE NOT NULL)`, `checksum (VARCHAR(64) NOT NULL)`, `file_size (BIGINT NOT NULL)`, `uploaded_by (UUID FK -> users.id NOT NULL)`, `created_at`, `UNIQUE(document_id, version_number)`.
-- **`document_scan_results`**: `id (UUID PK)`, `document_id (UUID FK -> documents.id ON DELETE CASCADE)`, `scanner_name (VARCHAR(64) NOT NULL)`, `scanner_version (VARCHAR(64) NULL)`, `signature_verified (BOOLEAN NOT NULL)`, `malware_detected (BOOLEAN NOT NULL)`, `result_code (VARCHAR(64) NOT NULL)`, `scanned_at (TIMESTAMPTZ NOT NULL DEFAULT now())`.
-- **`document_access_logs`**: `id (UUID PK)`, `document_id (UUID FK -> documents.id NOT NULL)`, `actor_user_id (UUID FK -> users.id NOT NULL)`, `action (VARCHAR(32) NOT NULL)` (`INIT_UPLOAD`, `COMPLETE_UPLOAD`, `PRESIGN_DOWNLOAD`, `REJECT`, `DELETE`), `outcome (VARCHAR(16) NOT NULL)` (`ALLOW`, `DENY`), `ip_hash (VARCHAR(64) NULL)`, `occurred_at (TIMESTAMPTZ NOT NULL DEFAULT now())`. *(No presigned URLs stored!)*
+- **`document_versions`**: `id (UUID PK)`, `document_id (UUID FK -> documents.id ON DELETE RESTRICT)`, `version_number (INTEGER NOT NULL)`, `storage_prefix (VARCHAR(32) NOT NULL DEFAULT 'quarantine/')`, `object_key (VARCHAR(255) UNIQUE NOT NULL)`, `checksum (VARCHAR(64) NOT NULL)`, `file_size (BIGINT NOT NULL)`, `scan_status (doc_scan_status_enum NOT NULL DEFAULT 'PENDING_UPLOAD')`, `document_status (doc_status_enum NOT NULL DEFAULT 'PENDING_UPLOAD')`, `uploaded_by (UUID FK -> users.id ON DELETE RESTRICT NOT NULL)`, `created_at`, `UNIQUE(document_id, version_number)`.
+- **`document_scan_results`**: `id (UUID PK)`, `document_id (UUID FK -> documents.id ON DELETE RESTRICT)`, `scanner_name (VARCHAR(64) NOT NULL)`, `scanner_version (VARCHAR(64) NULL)`, `signature_verified (BOOLEAN NOT NULL)`, `malware_detected (BOOLEAN NOT NULL)`, `result_code (VARCHAR(64) NOT NULL)`, `scanned_at (TIMESTAMPTZ NOT NULL DEFAULT now())`.
+- **`document_access_logs`**: `id (UUID PK)`, `document_id (UUID FK -> documents.id ON DELETE SET NULL NULL)`, `document_id_snapshot (UUID NOT NULL)`, `applicant_id_snapshot (UUID NULL)`, `is_tombstoned (BOOLEAN NOT NULL DEFAULT false)`, `actor_user_id (UUID FK -> users.id ON DELETE RESTRICT NOT NULL)`, `action (VARCHAR(32) NOT NULL)` (`INIT_UPLOAD`, `COMPLETE_UPLOAD`, `PRESIGN_DOWNLOAD`, `REJECT`, `DELETE`), `outcome (VARCHAR(16) NOT NULL)` (`ALLOW`, `DENY`), `ip_hash (VARCHAR(64) NULL)`, `occurred_at (TIMESTAMPTZ NOT NULL DEFAULT now())`. *(No presigned URLs stored!)*
 
 ---
 
 ### 3.5 Appointment & Webhook Tables
 
 #### `consultation_types`
-`id (UUID PK)`, `code (VARCHAR(40) UNIQUE NOT NULL)`, `name (VARCHAR(120) NOT NULL)`, `duration_minutes (INTEGER NOT NULL CHECK (duration_minutes > 0))`, `provider_event_type_id (VARCHAR(128) NULL)`, `is_publicly_bookable (BOOLEAN NOT NULL DEFAULT true)`, `is_active (BOOLEAN NOT NULL DEFAULT true)`, `created_at`, `updated_at`.
+`id (UUID PK)`, `code (VARCHAR(40) UNIQUE NOT NULL)`, `name (VARCHAR(120) NOT NULL)`, `duration_minutes (INTEGER NOT NULL CHECK (duration_minutes > 0))`, `buffer_before_minutes (INTEGER NOT NULL DEFAULT 0 CHECK (buffer_before_minutes >= 0))`, `buffer_after_minutes (INTEGER NOT NULL DEFAULT 0 CHECK (buffer_after_minutes >= 0))`, `provider_event_type_id (VARCHAR(128) NULL)`, `is_publicly_bookable (BOOLEAN NOT NULL DEFAULT true)`, `is_active (BOOLEAN NOT NULL DEFAULT true)`, `created_at`, `updated_at`.
 
 #### `appointments`
 | Column | Type | Nullable | Default / Constraint | Purpose |
@@ -247,7 +256,7 @@ erDiagram
 | `consultant_user_id` | `UUID` | YES | `FK -> users.id` | Assigned consultant |
 | `consultation_type_id` | `UUID` | NO | `FK -> consultation_types.id` | Consultation category |
 | `rescheduled_from_id` | `UUID` | YES | `FK -> appointments.id` | Reschedule lineage |
-| `provider` | `VARCHAR(32)` | NO | `'INTERNAL'` (placeholder; `ADR-004` OPEN) | Scheduling provider (`ADR-004` remains OPEN) |
+| `provider` | `VARCHAR(32)` | NO | `'FASTAPI_DIRECT'` (`ADR-004` APPROVED via `ODR-002`) | Authoritative scheduling engine (`FASTAPI_DIRECT`) |
 | `provider_booking_id` | `VARCHAR(128)` | YES | `UNIQUE (provider, provider_booking_id)` | Prevents duplicate bookings (`docs/08` §7) |
 | `idempotency_key` | `VARCHAR(128)` | YES | `UNIQUE` | Client/server booking idempotency |
 | `status` | `appointment_status_enum` | NO | `'PENDING'` | Authoritative status |
@@ -275,6 +284,19 @@ erDiagram
 
 ---
 
+### 3.5a Proposed Two-Way Calendar Synchronization & Availability Tables (`ODR-002` Design Requirements)
+
+> **Design-Only Notice:** These tables define the proposed Phase 2/3+ schema additions required by `ADR-004` (`ODR-002`). No Alembic migrations have been generated or executed yet (`HM-004` remains `IN_REVIEW`).
+
+- **`external_calendar_connections`**: `id (UUID PK)`, `consultant_user_id (UUID FK -> users.id ON DELETE RESTRICT)`, `provider (VARCHAR(32) NOT NULL)` (`GOOGLE_CALENDAR`; Microsoft excluded per `ODR-004`), `external_account_id (VARCHAR(160) NOT NULL)`, `external_calendar_id (VARCHAR(255) NOT NULL)`, `is_conflict_source (BOOLEAN NOT NULL DEFAULT true)`, `is_write_target (BOOLEAN NOT NULL DEFAULT false)` *(enforce partial unique index `UNIQUE(consultant_user_id) WHERE is_write_target = true` — one primary write calendar per consultant)*, `access_token_ciphertext (TEXT NOT NULL)`, `refresh_token_ciphertext (TEXT NOT NULL)`, `kms_key_id (VARCHAR(128) NOT NULL)`, `token_expires_at (TIMESTAMPTZ NOT NULL)`, `sync_cursor_ciphertext (TEXT NULL)` *(encrypted Google `syncToken`)*, `sync_status (VARCHAR(32) NOT NULL)` (`ACTIVE`, `SYNCING`, `STALE`, `REVOKED`, `ERROR`), `last_synced_at (TIMESTAMPTZ NULL)`, `consecutive_failures (INTEGER NOT NULL DEFAULT 0)`, `last_error_code (VARCHAR(64) NULL)`, `created_at`, `updated_at`, `UNIQUE(consultant_user_id, provider, external_account_id, external_calendar_id)`.
+- **`calendar_sync_subscriptions`**: `id (UUID PK)`, `connection_id (UUID FK -> external_calendar_connections.id ON DELETE CASCADE)`, `provider (VARCHAR(32) NOT NULL)`, `channel_or_subscription_id (VARCHAR(255) UNIQUE NOT NULL)`, `resource_id (VARCHAR(255) NULL)`, `client_state_hash (VARCHAR(128) NOT NULL)` *(hashed secret for Google `X-Goog-Channel-Token` verification)*, `expiration_at (TIMESTAMPTZ NOT NULL)`, `status (VARCHAR(32) NOT NULL)` (`ACTIVE`, `EXPIRED`, `STOPPED`), `created_at`, `updated_at`.
+- **`external_calendar_busy_blocks`**: `id (UUID PK)`, `connection_id (UUID FK -> external_calendar_connections.id ON DELETE CASCADE)`, `consultant_user_id (UUID FK -> users.id ON DELETE RESTRICT)`, `external_event_id (VARCHAR(255) NOT NULL)`, `occurrence_key (VARCHAR(255) NOT NULL)` *(distinguishes expanded recurring instances)*, `starts_at (TIMESTAMPTZ NOT NULL)`, `ends_at (TIMESTAMPTZ NOT NULL, CHECK (ends_at > starts_at))`, `busy_status (VARCHAR(24) NOT NULL)` *(ignore `transparent`/`free` events)*, `source_updated_at (TIMESTAMPTZ NULL)`, `synced_at (TIMESTAMPTZ NOT NULL DEFAULT now())`, `UNIQUE(connection_id, external_event_id, occurrence_key)`.
+- **`appointment_external_events`**: `id (UUID PK)`, `appointment_id (UUID FK -> appointments.id ON DELETE RESTRICT)`, `connection_id (UUID FK -> external_calendar_connections.id ON DELETE RESTRICT)`, `external_event_id (VARCHAR(255) NOT NULL)`, `etag_or_change_key (VARCHAR(255) NULL)`, `last_synced_hash (VARCHAR(64) NULL)` *(suppresses echo-webhook loops)*, `last_external_updated_at (TIMESTAMPTZ NULL)`, `sync_state (VARCHAR(32) NOT NULL)` (`CREATED`, `SYNCED`, `PENDING_RECREATION`, `CANCELLED`, `ERROR`), `recreation_count (INTEGER NOT NULL DEFAULT 0)`, `last_synced_at (TIMESTAMPTZ NULL)`, `UNIQUE(appointment_id, connection_id)`, `UNIQUE(connection_id, external_event_id)`.
+- **`consultant_availability_rules`**: `id (UUID PK)`, `consultant_user_id (UUID FK -> users.id ON DELETE RESTRICT)`, `iana_timezone (VARCHAR(64) NOT NULL)`, `day_of_week (SMALLINT NOT NULL CHECK (day_of_week BETWEEN 0 AND 6))`, `local_start_time (TIME NOT NULL)`, `local_end_time (TIME NOT NULL, CHECK (local_end_time > local_start_time))`, `is_active (BOOLEAN NOT NULL DEFAULT true)`, `created_at`, `updated_at`.
+- **`consultant_blackouts`**: `id (UUID PK)`, `consultant_user_id (UUID FK -> users.id ON DELETE RESTRICT)`, `starts_at (TIMESTAMPTZ NOT NULL)`, `ends_at (TIMESTAMPTZ NOT NULL, CHECK (ends_at > starts_at))`, `reason (VARCHAR(255) NULL)`, `created_at`, `updated_at`.
+
+---
+
 ## 4. Critical Index Strategy
 
 | Table | Index | Rationale |
@@ -284,25 +306,30 @@ erDiagram
 | `login_attempts` | `(email_normalized, attempted_at DESC)`, `(ip_hash, attempted_at DESC)` | Rate limiting & anomaly detection |
 | `applicants` | `UNIQUE (email_normalized)`, `(assigned_consultant_id, status)` | Staff queue & duplicate detection |
 | `enquiries` | `(status, created_at DESC)`, `(email_normalized)` | Triage queue |
-| `cases` | `(applicant_id, internal_status)`, `(assigned_consultant_id, internal_status)` | Portal & consultant dashboard |
+| `cases` | `(applicant_id, internal_status)`, `(assigned_consultant_id, internal_status)`, `(source_enquiry_id)` | Portal, consultant dashboard & enquiry lineage |
 | `internal_notes` | `(applicant_id, created_at DESC)`, `(case_id, created_at DESC)` | Staff case view |
 | `documents` | `(applicant_id, document_status)`, `(case_id, document_category)`, `UNIQUE (object_key)` | Vault queries & scan worker |
-| `document_access_logs` | `(document_id, occurred_at DESC)` | Compliance audit |
-| `appointments` | `(consultant_user_id, starts_at)`, `(applicant_id, starts_at DESC)`, `UNIQUE (provider, provider_booking_id)` | Calendar & idempotency |
+| `document_access_logs` | `(document_id_snapshot, occurred_at DESC)`, `(document_id, occurred_at DESC)` | Compliance audit & tombstone queries |
+| `appointments` | `(consultant_user_id, starts_at)`, `(applicant_id, starts_at DESC)`, `UNIQUE (provider, provider_booking_id)`, `EXCLUDE USING gist (consultant_user_id WITH =, buffered_range WITH &&) WHERE (status IN ('PENDING', 'CONFIRMED'))` | Calendar, idempotency & buffered overlap protection |
+| `external_calendar_connections` | `(consultant_user_id, sync_status)`, `UNIQUE (consultant_user_id) WHERE (is_write_target = true)` | Freshness gate & single primary write calendar |
+| `calendar_sync_subscriptions` | `(expiration_at, status)` | Proactive <24h watch/subscription renewal |
+| `external_calendar_busy_blocks` | `(consultant_user_id, starts_at, ends_at)` | Multi-calendar availability & conflict checks |
+| `appointment_external_events` | `(appointment_id, sync_state)` | Outbound sync & deletion recreation worker |
 | `webhook_events` | `UNIQUE (provider, provider_event_id)`, `(status, received_at)` | Replay protection & retry |
+| `background_jobs` | `(status, scheduled_for)` | Transactional outbox worker polling |
 | `audit_logs` | `(occurred_at DESC)`, `(resource_type, resource_id)`, `(actor_user_id, occurred_at DESC)` | Security audit queries |
 
 ---
 
 ## 5. Planned Alembic Migration Sequence
 
-1. **`0001_extensions_and_enums`**: Enable `pgcrypto` (if needed for `gen_random_uuid()`), create all PostgreSQL `ENUM` types.
+1. **`0001_extensions_and_enums`**: Enable `pgcrypto` and `btree_gist`, create `set_updated_at()` trigger function, and create all PostgreSQL `ENUM` types.
 2. **`0002_identity_and_rbac`**: Create `users`, `roles`, `permissions`, `role_permissions`, `user_roles`, `sessions`, `user_mfa_methods`, `auth_tokens`, `login_attempts`; seed baseline roles & permission catalog.
-3. **`0003_applicants_and_intake`**: Create `applicants`, `enquiries`, `assessments`, `consent_records`.
-4. **`0004_cases_notes_and_tasks`**: Create `cases`, `case_events`, `internal_notes`, `tasks`.
-5. **`0005_documents_and_vault`**: Create `document_requests`, `documents`, `case_documents`, `document_versions`, `document_scan_results`, `document_access_logs`.
-6. **`0006_appointments_and_webhooks`**: Create `consultation_types`, `appointments`, `appointment_events`, `meeting_details`, `appointment_reminders`, `webhook_events`.
-7. **`0007_communications_audit_jobs`**: Create `messages`, `notifications`, `audit_logs` (with DB privilege restrictions preventing app `UPDATE`/`DELETE`), `background_jobs`.
+3. **`0003_applicants_and_intake`**: Create `applicants`, `enquiries`, `assessments`, `consent_records` (with non-null subject `CHECK`).
+4. **`0004_cases_notes_and_tasks`**: Create `cases` (with `source_enquiry_id` and `UNIQUE(id, applicant_id)`), `case_events`, `internal_notes`, `tasks`.
+5. **`0005_documents_and_vault`**: Create `document_requests`, `documents` (with `storage_prefix` + composite `(case_id, applicant_id)` FK), `case_documents`, `document_versions`, `document_scan_results`, `document_access_logs` (with tombstone/snapshot columns).
+6. **`0006_appointments_and_webhooks`**: Create `consultation_types` (with buffer columns), `appointments` (with buffered `EXCLUDE USING gist`), `appointment_events`, `meeting_details`, `appointment_reminders`, `webhook_events`, `external_calendar_connections`, `calendar_sync_subscriptions`, `external_calendar_busy_blocks`, `appointment_external_events`, `consultant_availability_rules`, and `consultant_blackouts`.
+7. **`0007_communications_audit_jobs`**: Create `messages`, `notifications`, `audit_logs` (with `migration_owner` vs `app_user` DB privileges revoking `UPDATE`/`DELETE` on `audit_logs`), `background_jobs`, and attach `updated_at` triggers across mutable tables.
 
 ---
 
@@ -311,3 +338,31 @@ erDiagram
 - Do **not** auto-purge records on a hardcoded 7-year timer until legal/OMARA counsel signs off on `ADR-012`.
 - All applicant, case, and document records include `legal_hold` and `retention_until` fields so automated archival/disposal jobs respect legal holds and configurable retention policies once approved.
 - Audit logs and consent records remain immutable/append-only with separate archival policy.
+
+---
+
+## 7. `HM-004` Schema Review Conditions (`IN_REVIEW` — Must Be Satisfied Before Migration Authoring)
+
+`HM-004` remains **`IN_REVIEW` (APPROVE WITH CONDITIONS)**. All nine original WP1 conditions and the `ODR-002` Day-1 calendar-sync requirements below are **design requirements** (not yet implemented in Alembic):
+
+### 7.1 Original Nine `HM-004` Conditions (Preserved)
+1. **Appointment overlap protection:** Enable `btree_gist` and enforce `EXCLUDE USING gist` on `appointments` over buffered `tstzrange(starts_at - buffer_before, ends_at + buffer_after, '[)')` for `status IN ('PENDING', 'CONFIRMED')`, paired with per-consultant transaction locking (`SELECT ... FOR UPDATE` / advisory lock) across internal + external busy blocks.
+2. **Explicit `ON DELETE RESTRICT` & consultation buffers:** Enforce `ON DELETE RESTRICT` on key business FKs (`applicants`, `cases`, `appointments`, `audit_logs`) and store `buffer_before_minutes` / `buffer_after_minutes` on `consultation_types`.
+3. **Document-access-log retention & deletion strategy:** Support legal/audit retention on `document_access_logs` via tombstones, nullable FKs, and UUID snapshots rather than cascading deletion.
+4. **Immutable document object keys & per-version scan state:** Enforce immutable UUID-based `object_key`, separated `storage_prefix` (`quarantine/` vs `clean/`), and per-version `document_versions` scan/document status.
+5. **Case-to-applicant ownership integrity & enquiry lineage:** Enforce composite `(case_id, applicant_id)` FK integrity and `source_enquiry_id` lineage on `cases`.
+6. **Email normalization & login/session retention:** Enforce lowercase trimmed `email_normalized` checks and bounded retention/cleanup rules on `login_attempts` and expired `sessions`.
+7. **Consent-record subject integrity & `updated_at` triggers:** Require non-null subject linkage on `consent_records` and standardized PostgreSQL `updated_at` trigger functions across mutable tables.
+8. **Separate database roles:** Split `migration_owner` (DDL/Alembic) from least-privilege `app_user` (DML only; zero `UPDATE`/`DELETE` on `audit_logs`).
+9. **Composite operational indexes:** Add missing composite indexes for worker queues (`background_jobs(status, scheduled_for)`), case/applicant timelines, and calendar sync lookups (`external_calendar_busy_blocks(consultant_user_id, starts_at, ends_at)`).
+
+### 7.2 Day-1 Two-Way Calendar Sync Requirements (`ADR-004` / `ODR-002`)
+- KMS-encrypted OAuth credentials (`access_token_ciphertext`, `refresh_token_ciphertext`, `kms_key_id`) and encrypted sync cursors (`syncToken` / `@odata.deltaLink`).
+- Subscription/channel lifecycle tracking (`calendar_sync_subscriptions`) with hashed `client_state_hash` and <24h proactive renewal.
+- External busy-block sync (`external_calendar_busy_blocks`) ignoring `transparent`/`free` events and expanding recurring occurrences over a rolling horizon.
+- External event mappings (`appointment_external_events`) with `etag_or_change_key`, idempotency constraints, and reschedule self-conflict exclusion.
+- Transactional outbox (`background_jobs`) committed atomically with `appointments` state changes, plus rate-limit (`Retry-After`) and `410 Gone` full-resync recovery.
+- Freshness tracking (`last_synced_at`, `sync_status`) enforcing **Fail-Closed** public booking pause when sync is stale/unavailable.
+- External deletion detection & **Preserve and Automatically Recreate** workflow (`audit_logs` + notifications).
+- Multiple conflict-checking calendars + partial unique index enforcing **one primary write calendar** per consultant.
+- IANA timezone + DST-safe slot conversion, `consultant_availability_rules`, `consultant_blackouts`, and `meeting_details` supporting automatic + manual video links.

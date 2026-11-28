@@ -12,13 +12,50 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 | ADR | Decision | Status |
 |---|---|---|
 | `ADR-003` | Option A — EC2 + Docker Compose | `APPROVED IN PRINCIPLE` (`ODR-001`) |
-| `ADR-004` | Custom FastAPI Scheduling Module (Admin availability + SES `.ics` invites, 100% `ap-southeast-2`) | `APPROVED` (2026-11-28) |
+| `ADR-004` | Option A — Custom FastAPI Scheduling Engine + Direct Google Calendar Day-1 2-Way Sync (Microsoft excluded) | `APPROVED` (`ODR-002` / `ODR-004`, 2026-11-28) |
 | `ADR-005` | Option A — Focused applicant portal MVP | `APPROVED IN PRINCIPLE` (`ODR-001`) |
 | `ADR-006` | Option A — Defer appointment payments | `APPROVED IN PRINCIPLE` (`ODR-001`) |
 | `ADR-007` | Option A — Amazon SES (`ap-southeast-2`), email only | `APPROVED IN PRINCIPLE` (`ODR-001`) |
 | `ADR-008` | Option A — Sequential implementation phases (1 → 8) | `APPROVED IN PRINCIPLE` (`ODR-001`) |
 | `ADR-015` | AWS CloudFront + AWS WAF (Cloudflare not approved) | `APPROVED IN PRINCIPLE` (`ODR-001`) |
 | `ADR-016` | Option A — Remove document upload from public booking | `APPROVED IN PRINCIPLE` (`ODR-001` CRITICAL SECURITY) |
+
+---
+
+## Owner Decision Record (`ODR-002` — 2026-11-28)
+- **Approval Date:** 28 November 2026
+- **Approval Authority:** Project owner
+- **Scope:** Authoritative scheduling architecture and operational policy approval (`ADR-004`). **Does NOT authorize backend implementation, database migrations, OAuth app creation, AWS provisioning, or Phase 2+ execution.** Phase 1 Exit Gate remains **`BLOCKED`**.
+- **Recorded Decisions:**
+  1. **Mandatory Day-1 Two-Way Calendar Sync:** Two-way Google Calendar and Microsoft Outlook / Microsoft 365 synchronization is mandatory from Day 1 (superseding earlier `.ics`-only assumptions).
+  2. **`ADR-004` — Option A Approved:** **Custom FastAPI Scheduling Engine with direct Google Calendar API and Microsoft Graph API integrations** (subject to documented implementation, security, privacy, reliability, and operational requirements; self-hosted Cal.com rejected).
+  3. **Calendar Synchronization Failure Policy (Option A — Fail Closed):** If calendar synchronization is unavailable, stale, or cannot be verified, stop accepting new public bookings for the affected consultant while keeping existing confirmed HAMZ appointments intact, alerting administrators, recording the failure, and resuming public booking only after connectivity and freshness are restored and verified.
+  4. **External Calendar Event Deletion Policy (Option A — Preserve and Automatically Recreate):** HAMZ PostgreSQL remains authoritative for confirmed appointments. Manual deletion of an externally synchronized event must be detected, the external event automatically recreated, consultant and administrator notified, the HAMZ appointment kept `CONFIRMED`, and detection/recreation/result/notification recorded in `audit_logs` (distinguishing manual external deletion from legitimate HAMZ-initiated cancellation).
+  5. **Video Meeting Links Policy (Option C — Support Both Automatic and Manual Meeting Links):** Support automatic Google Meet and Microsoft Teams link generation where provider OAuth permissions and configuration permit, plus manual meeting URLs as an alternative and fallback editable by authorized consultants/administrators, stored securely in HAMZ, included in relevant applicant notifications, and audited.
+
+---
+
+## Owner Decision Record (`ODR-003` — 2026-11-28)
+- **Approval Date:** 28 November 2026
+- **Approval Authority:** Project owner
+- **Scope:** WP7 product/technical defaults (`LBV-07`, `LBV-08`, `LBV-12` OAuth ownership, `ADR-012` configurable technical retention default). **Does NOT fabricate or substitute for missing ABN/ACN (`LBV-01`), MARA verification (`LBV-03`), or legal/privacy counsel documents (`LBV-09`–`LBV-11`, `LBV-13`, `LBV-14`).**
+- **Recorded Decisions:**
+  1. **`LBV-07` (Consultation Defaults):** `Initial Visa Consultation` (30 min) and `Comprehensive Migration Strategy Consultation` (60 min), non-paid in Release 1 (`ADR-006`), `0 min` pre-buffer / `15 min` post-buffer, and `24-hour` applicant reschedule/cancel cutoff.
+  2. **`LBV-08` (Visa Terminology):** Standardize Subclass 482 naming to **`Skills in Demand (Subclass 482)`** with `"general information only — not migration/legal advice"` disclaimers.
+  3. **`LBV-12` (OAuth Ownership Baseline):** Register Google Cloud OAuth App and Microsoft Entra ID App under HAMZ-owned accounts, paired with APP 8 cross-border disclosures (`LBV-09`, `LBV-11`, `LBV-14` still required before launch).
+  4. **`ADR-012` (Technical Retention Default Only):** Configure 7-year retention after last action (`retention_until` + `legal_hold = true`) with **automated deletion disabled** until legal/OMARA counsel confirms the statutory/Code basis (`ADR-012` remains `OPEN` pending legal sign-off).
+
+---
+
+## Owner Decision Record (`ODR-004` — 2026-11-28: Google-Only & Open-Source Local Engineering Exception)
+- **Approval Date:** 28 November 2026
+- **Approval Authority:** Project owner
+- **Scope:** Authorizes **WP8 Local-Only Engineering Exception (Option B, `$0` AWS budget)** and revises active provider scope. **Does NOT mark Phase 1 complete, does NOT authorize AWS provisioning, production deployment, public launch, live Google OAuth credentials, or real PII.**
+- **Recorded Decisions:**
+  1. **Google-Only External Calendar & Meeting Platform:** **Google Calendar** is the sole approved external calendar integration direction, and **Google Meet** (alongside manual URL fallback) is the planned online-meeting integration.
+  2. **Microsoft Exclusion (Superseding `ODR-002` / `ODR-003` Microsoft Scope):** Microsoft Outlook, Microsoft Graph, Microsoft Entra ID, Microsoft Teams, Azure services, and Microsoft-specific adapters/libraries are **excluded** from the active HAMZ architecture and dependency manifests. *(Historical `ODR-002` and `ODR-003` records are preserved above for auditability.)*
+  3. **Open-Source Technology Direction:** Application infrastructure and development tooling use open-source software (Next.js/TypeScript/Tailwind, Python/FastAPI/Pydantic/SQLAlchemy/Alembic, PostgreSQL, Docker Compose, pytest, Ruff, mypy, GitHub Actions, Gitleaks, Trivy, Semgrep).
+  4. **Local-Only Boundary:** WP8 implements provider interfaces and mocked Google integration tests only—no live Google OAuth setup or real Google account connections.
 
 ---
 
@@ -39,9 +76,17 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 **Conditions:** Keep application containers stateless where practical and avoid unnecessary infrastructure costs. **No EC2 instances or other AWS resources may be provisioned yet.**
 
 ## ADR-004 — Appointment provider
-**Status:** APPROVED (2026-11-28)  
-**Decision:** **Custom FastAPI Scheduling Module** inside the modular monolith, using Admin-configured consultant availability and Amazon SES (`ap-southeast-2`) `.ics` calendar invites.  
-**Reason:** Satisfies `ODR-001` strict Australian data residency (100% booking PII in Sydney RDS), eliminates external scheduling subprocessor exposure and AGPLv3/EE licensing risk, incurs \$0 extra AWS infrastructure cost, and prevents double-booking via PostgreSQL `EXCLUDE USING gist` / `SELECT FOR UPDATE` + `idempotency_key`. See [16-adr-004-scheduling-comparison.md](../docs/16-adr-004-scheduling-comparison.md).
+**Status:** APPROVED (`ODR-002` & `ODR-004` — 28 November 2026, Project owner)  
+**Decision:** **Option A — Custom FastAPI Scheduling Engine with direct Google Calendar API integration** (mandatory Day-1 two-way Google Calendar synchronization; Microsoft Outlook/Graph/Teams excluded per `ODR-004`).  
+**Conditions & Architecture Requirements:**
+1. FastAPI owns all HAMZ scheduling logic; PostgreSQL (`ap-southeast-2` in prod; local Docker PostgreSQL in WP8) remains the authoritative source of truth for HAMZ appointments.
+2. Integrate directly with **Google Calendar API** for Day-1 two-way sync: read external busy periods, create/update/cancel HAMZ-initiated external events, detect and reconcile external changes/deletions, and support idempotent rescheduling.
+3. Support multiple connected Google calendars per consultant as conflict-checking sources, with one designated primary write calendar per consultant.
+4. Enforce **Fail-Closed** sync-failure policy, **Preserve and Automatically Recreate** external-deletion policy, and **Automatic (Google Meet) + Manual Video Meeting Links** policy (`ODR-002` / `ODR-004`).
+5. Implement durable background jobs (`background_jobs` transactional outbox), retries (jittered exponential backoff), `410 Gone` (`fullSyncRequired`) full-resync recovery, `events.watch` channel renewal, PKCE + `state` OAuth, KMS-encrypted refresh tokens in prod, minimal non-sensitive calendar payloads (zero visa/passport/case PII in external titles/descriptions), and full audit logging (`audit_logs`) without exposing credentials or tokens.
+6. Complete Google Sensitive Scope Verification, Google Cloud quota/account review, and APP 5 / APP 8 subprocessor disclosures (`LBV-11`, `LBV-12`, `LBV-14`) before production launch.
+
+**Decision History & `b4a8042` Reconciliation Note:** An earlier repository commit (`b4a8042`) contained an agent-generated `ADR-004 APPROVED` status describing an Admin-only availability + Amazon SES `.ics`-only module with zero external sync. Work Packages 1–4 restored `ADR-004` to `OPEN`, established mandatory Day-1 two-way Google/Microsoft sync, and completed technical verification of Option A vs Self-Hosted Cal.com. This `ODR-002` entry (`2026-11-28`) records the true owner approval and is **not** attributed to commit `b4a8042`. See [16-adr-004-scheduling-comparison.md](../docs/16-adr-004-scheduling-comparison.md).
 
 ## ADR-005 — Applicant portal scope
 **Status:** APPROVED IN PRINCIPLE (`ODR-001`)  

@@ -4,8 +4,8 @@ Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** �
 
 > **Current Project Status (2026-11-28): Phase 1 — Discovery & Architecture (Exit Gate BLOCKED)**
 > - **Implemented Code:** **None yet** (0% frontend, backend, database migrations, Docker Compose, Terraform, or CI/CD workflows exist in the repository).
-> - **Governance Gate:** Technical decisions (`ODR-001`) are approved in principle where listed in [decisions.md](project-management/decisions.md), `ADR-004` (Custom FastAPI Scheduling Module) and `HM-004` (33-table ERD/schema) are **approved**, while legal/business verifications (`LBV-01`–`LBV-14` / `HM-003` / `HM-005`) and `ADR-012` retention basis remain **open/blocked**.
-> - **Authorization Boundary:** AWS provisioning, deployments, and Phase 2+ implementation are **not authorized** until the Phase 1 Exit Gate is approved.
+> - **Governance Gate:** Technical decisions (`ODR-001`) are approved in principle where listed in [decisions.md](project-management/decisions.md), `ADR-004` (Option A — Custom FastAPI Scheduling Engine with direct Google Calendar Day-1 two-way sync; Microsoft excluded per `ODR-004`) is **approved** via `ODR-002` / `ODR-004` (2026-11-28), and `HM-004` (database schema/design baseline) is **approved** (2026-11-28), while legal/business verifications (`LBV-01`–`LBV-06`, `LBV-09`–`LBV-14` / `HM-003` / `HM-005`) remain **`PENDING`** and `ADR-012` remains **`OPEN`**. Phase 1 Exit Gate remains **`BLOCKED`**.
+> - **Authorization Boundary:** **WP8 Local-Only Engineering Exception (`ODR-004`)** authorizes local backend/PostgreSQL/CI engineering (`$0` AWS budget, synthetic data only). AWS provisioning, production deployments, public launch, live Google OAuth, and real PII remain **not authorized**.
 
 ---
 
@@ -30,9 +30,9 @@ Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** �
   - **Notifications (`ADR-007`):** Amazon SES (`ap-southeast-2`) email-only initially; WhatsApp excluded unless separately approved.
   - **Residency (`ADR-009` / `ODR-001`):** **Strict Australian Data Residency** architectural requirement (`ap-southeast-2` Sydney for compute, RDS, S3, KMS, and backups; minimize and legally assess all cross-border subprocessors).
   - **Phasing (`ADR-008`):** Sequential roadmap Phases 1 → 8.
-- **Approved Decisions (`ADR-004`, `HM-004`):**
-  - **Scheduling (`ADR-004`):** **Custom FastAPI Scheduling Module** (Admin-configured availability + Amazon SES `ap-southeast-2` `.ics` invites, 100% Australian data residency).
-  - **Data Model (`HM-004`):** 33-table PostgreSQL schema baseline approved ([04a-erd-and-schema-spec.md](docs/04a-erd-and-schema-spec.md)); automated retention jobs remain gated on `ADR-012`.
+- **Approved & In-Review Governance Items (`ODR-002` / `HM-004`):**
+  - **Scheduling (`ADR-004` — `APPROVED` via `ODR-002` / `ODR-004`, 2026-11-28):** **Option A — Custom FastAPI Scheduling Engine** with direct Google Calendar Day-1 two-way sync (Microsoft excluded per `ODR-004`), fail-closed sync protection, automatic external-deletion recreation, and automatic Google Meet + manual video meeting links. *(Cross-border APP 8 disclosures remain gated on `LBV-11`/`LBV-12`/`LBV-14`.)*
+  - **Data Model (`HM-004` — `DONE` / Approved Design Baseline, 2026-11-28):** PostgreSQL schema baseline & Day-1 calendar-sync additions ([04a-erd-and-schema-spec.md](docs/04a-erd-and-schema-spec.md)); zero Alembic migrations created yet; retention rules remain gated on `ADR-012`.
 
 ---
 
@@ -56,7 +56,7 @@ Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** �
 - **Status Convention:** Every architectural or product item is tracked as **Baseline**, **Proposed**, **Open**, **Deferred**, or **Verified**. Never treat blueprint text as verified implementation or legal approval.
 - **Getting Started (Current Phase 1 Workflow):**
   1. Review [docs/00-project-overview.md](docs/00-project-overview.md) and [project-management/PROJECT_ANALYSIS.md](project-management/PROJECT_ANALYSIS.md).
-  2. Complete remaining owner/legal sign-offs in [project-management/LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md](project-management/LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md) and resolve `ADR-004` in [project-management/decisions.md](project-management/decisions.md).
+  2. Complete remaining owner/legal sign-offs in [project-management/LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md](project-management/LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md), close `HM-004` conditions, and resolve `ADR-012` in [project-management/decisions.md](project-management/decisions.md).
   3. Proceed to Phase 2 only after the Phase 1 Exit Gate is explicitly approved.
 
 ---
