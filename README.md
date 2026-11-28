@@ -4,7 +4,7 @@ Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** â€
 
 > **Current Project Status (2026-11-28): Phase 1 â€” Discovery & Architecture (Exit Gate BLOCKED)**
 > - **Implemented Code:** **None yet** (0% frontend, backend, database migrations, Docker Compose, Terraform, or CI/CD workflows exist in the repository).
-> - **Governance Gate:** Technical decisions (`ODR-001`) are approved in principle where listed in [decisions.md](project-management/decisions.md), while `ADR-004` (scheduling provider), business/MARN verification (`HM-003`), and legal/subprocessor sign-off (`HM-005`) remain **open/blocked**.
+> - **Governance Gate:** Technical decisions (`ODR-001`) are approved in principle where listed in [decisions.md](project-management/decisions.md), `ADR-004` (Custom FastAPI Scheduling Module) and `HM-004` (33-table ERD/schema) are **approved**, while legal/business verifications (`LBV-01`â€“`LBV-14` / `HM-003` / `HM-005`) and `ADR-012` retention basis remain **open/blocked**.
 > - **Authorization Boundary:** AWS provisioning, deployments, and Phase 2+ implementation are **not authorized** until the Phase 1 Exit Gate is approved.
 
 ---
@@ -30,8 +30,9 @@ Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** â€
   - **Notifications (`ADR-007`):** Amazon SES (`ap-southeast-2`) email-only initially; WhatsApp excluded unless separately approved.
   - **Residency (`ADR-009` / `ODR-001`):** **Strict Australian Data Residency** architectural requirement (`ap-southeast-2` Sydney for compute, RDS, S3, KMS, and backups; minimize and legally assess all cross-border subprocessors).
   - **Phasing (`ADR-008`):** Sequential roadmap Phases 1 â†’ 8.
-- **Open Architecture Decision:**
-  - **Scheduling Provider (`ADR-004`):** Remains **OPEN** (no provider selected yet; options evaluated against strict Australian data residency).
+- **Approved Decisions (`ADR-004`, `HM-004`):**
+  - **Scheduling (`ADR-004`):** **Custom FastAPI Scheduling Module** (Admin-configured availability + Amazon SES `ap-southeast-2` `.ics` invites, 100% Australian data residency).
+  - **Data Model (`HM-004`):** 33-table PostgreSQL schema baseline approved ([04a-erd-and-schema-spec.md](docs/04a-erd-and-schema-spec.md)); automated retention jobs remain gated on `ADR-012`.
 
 ---
 

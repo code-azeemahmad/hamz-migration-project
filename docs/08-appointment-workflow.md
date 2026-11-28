@@ -3,11 +3,11 @@
 ## 1. Product intent
 Booking is a business workflow, not just a calendar embed. The platform must reconcile provider state with its own authoritative appointment record.
 
-## 2. Provider choice (`ADR-004` — OPEN)
-Cal.com (including self-hosted in `ap-southeast-2`) and Calendly have been identified as candidates, alongside a custom booking engine. **No provider is selected (`ADR-004` remains OPEN under `ODR-001`)** until features, pricing, reliability, webhook/API support, operational responsibility, and **strict Australian data residency (`ODR-001`)** are reviewed and approved. Do not introduce provider-specific implementation dependencies before `ADR-004` is decided.
+## 2. Provider choice (`ADR-004` — APPROVED)
+Per owner decision on 2026-11-28 (`ADR-004`), the platform adopts a **Custom FastAPI Scheduling Module** inside the modular monolith using Admin-configured availability and Amazon SES (`ap-southeast-2`) `.ics` calendar invites. No external scheduling SaaS (Cal.com Cloud, Calendly) is used, keeping 100% of booking PII inside `ap-southeast-2` per `ODR-001`.
 
-## 3. Hybrid architecture
-If an external scheduling provider is chosen, it manages calendar/slot coordination while FastAPI maintains the internal authoritative business record and reconciles signed webhooks. Payments are deferred from Release 1 in principle (`ADR-006` / `ODR-001`).
+## 3. Authoritative booking architecture
+FastAPI manages availability schedules, slot validation, transactional locking (`SELECT FOR UPDATE` / PostgreSQL exclusion constraint), and appointment history inside RDS PostgreSQL. Payments are deferred from Release 1 in principle (`ADR-006` / `ODR-001`).
 
 ## 4. Booking flow
 1. Applicant chooses consultation type.

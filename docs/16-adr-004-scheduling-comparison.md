@@ -1,6 +1,6 @@
 # ADR-004 Technical Comparison: Self-Hosted Cal.com (`ap-southeast-2`) vs. Custom FastAPI Scheduling Module
 
-**Status:** `ADR-004` remains **`OPEN`** (no provider selected; no Phase 6 implementation started)  
+**Status:** `ADR-004` **`APPROVED` (2026-11-28)** — **Custom FastAPI Scheduling Module** (Admin availability + Amazon SES `.ics` invites, 100% `ap-southeast-2`; Phase 6 implementation remains gated on Phase 1 Exit Gate & prior phases)  
 **Owner Constraints Applied (`ODR-001`):**
 - **Strict Australian Data Residency:** Prioritize `ap-southeast-2` (Sydney), minimize cross-border transfers, and review all subprocessors before adoption.
 - **Cost & Security:** EC2 + Docker Compose (`ADR-003` in principle), Amazon SES email-only (`ADR-007` in principle), payments deferred (`ADR-006` in principle), and zero unauthenticated public document uploads (`ADR-016` critical security control).

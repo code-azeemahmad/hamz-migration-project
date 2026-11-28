@@ -7,18 +7,18 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 ## Owner Decision Record Summary (`ODR-001` — 2026-11-28)
 - **Scope:** Phase 1 technical planning and documentation alignment only. **Not** authorization for AWS provisioning, deployment, or Phase 2+ implementation.
 - **Architectural Requirement:** **Strict Australian Data Residency** (`ap-southeast-2` Sydney primary hosting; minimize overseas processing; assess all subprocessors before adoption).
-- **Phase 1 Exit Gate:** **REMAINS BLOCKED** pending `ADR-004`, business/MARN verification (`HM-003`), and legal/subprocessor approval (`HM-005`, `ADR-012`).
+- **Phase 1 Exit Gate:** **REMAINS BLOCKED** pending legal/business verifications (`LBV-01`–`LBV-14` / `HM-003` / `HM-005`) and `ADR-012` retention basis.
 
-| ADR | Decision | Status (`ODR-001`) |
+| ADR | Decision | Status |
 |---|---|---|
-| `ADR-003` | Option A — EC2 + Docker Compose | `APPROVED IN PRINCIPLE` |
-| `ADR-004` | Scheduling provider | `OPEN` |
-| `ADR-005` | Option A — Focused applicant portal MVP | `APPROVED IN PRINCIPLE` |
-| `ADR-006` | Option A — Defer appointment payments | `APPROVED IN PRINCIPLE` |
-| `ADR-007` | Option A — Amazon SES (`ap-southeast-2`), email only | `APPROVED IN PRINCIPLE` |
-| `ADR-008` | Option A — Sequential implementation phases (1 → 8) | `APPROVED IN PRINCIPLE` |
-| `ADR-015` | AWS CloudFront + AWS WAF (Cloudflare not approved) | `APPROVED IN PRINCIPLE` |
-| `ADR-016` | Option A — Remove document upload from public booking | `APPROVED IN PRINCIPLE` (CRITICAL SECURITY) |
+| `ADR-003` | Option A — EC2 + Docker Compose | `APPROVED IN PRINCIPLE` (`ODR-001`) |
+| `ADR-004` | Custom FastAPI Scheduling Module (Admin availability + SES `.ics` invites, 100% `ap-southeast-2`) | `APPROVED` (2026-11-28) |
+| `ADR-005` | Option A — Focused applicant portal MVP | `APPROVED IN PRINCIPLE` (`ODR-001`) |
+| `ADR-006` | Option A — Defer appointment payments | `APPROVED IN PRINCIPLE` (`ODR-001`) |
+| `ADR-007` | Option A — Amazon SES (`ap-southeast-2`), email only | `APPROVED IN PRINCIPLE` (`ODR-001`) |
+| `ADR-008` | Option A — Sequential implementation phases (1 → 8) | `APPROVED IN PRINCIPLE` (`ODR-001`) |
+| `ADR-015` | AWS CloudFront + AWS WAF (Cloudflare not approved) | `APPROVED IN PRINCIPLE` (`ODR-001`) |
+| `ADR-016` | Option A — Remove document upload from public booking | `APPROVED IN PRINCIPLE` (`ODR-001` CRITICAL SECURITY) |
 
 ---
 
@@ -39,10 +39,9 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 **Conditions:** Keep application containers stateless where practical and avoid unnecessary infrastructure costs. **No EC2 instances or other AWS resources may be provisioned yet.**
 
 ## ADR-004 — Appointment provider
-**Status:** OPEN  
-**Options:** Self-hosted Cal.com (in `ap-southeast-2`); Cal.com Cloud; Calendly; custom booking engine in FastAPI.  
-**Constraints:** `ODR-001` requires strict Australian data residency priority and no provider-specific implementation dependencies until owner decision is recorded. Detailed comparison of **Self-Hosted Cal.com (`ap-southeast-2`) vs Custom FastAPI Scheduling Module** is in [16-adr-004-scheduling-comparison.md](../docs/16-adr-004-scheduling-comparison.md).  
-**Confirm:** Two-way personal calendar sync requirement, video meeting link generation mode, licensing tolerance, and residency/subprocessor compliance.
+**Status:** APPROVED (2026-11-28)  
+**Decision:** **Custom FastAPI Scheduling Module** inside the modular monolith, using Admin-configured consultant availability and Amazon SES (`ap-southeast-2`) `.ics` calendar invites.  
+**Reason:** Satisfies `ODR-001` strict Australian data residency (100% booking PII in Sydney RDS), eliminates external scheduling subprocessor exposure and AGPLv3/EE licensing risk, incurs \$0 extra AWS infrastructure cost, and prevents double-booking via PostgreSQL `EXCLUDE USING gist` / `SELECT FOR UPDATE` + `idempotency_key`. See [16-adr-004-scheduling-comparison.md](../docs/16-adr-004-scheduling-comparison.md).
 
 ## ADR-005 — Applicant portal scope
 **Status:** APPROVED IN PRINCIPLE (`ODR-001`)  

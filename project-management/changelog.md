@@ -2,6 +2,16 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-11-28 (Owner Approval — ADR-004, HM-004, Merged README)
+- Recorded owner approval of `ADR-004` (**Custom FastAPI Scheduling Module**, Admin-configured availability + Amazon SES `ap-southeast-2` `.ics` invites) in `decisions.md`, `docs/08-appointment-workflow.md`, `docs/10-data-residency-compliance.md`, and `docs/16-adr-004-scheduling-comparison.md`.
+- Marked `HM-004` (33-table ERD/schema in `docs/04a-erd-and-schema-spec.md`) as `DONE` in `tasks.md`; updated `README.md` with approved `ADR-004` and `HM-004` status (retaining `README copy.md` intact).
+- Kept `ADR-012` `OPEN`, `LBV-01`–`LBV-14` `PENDING`, and **Phase 1 Exit Gate `BLOCKED`**.
+
+## 2026-11-28 (Phase 1 Closure Readiness Review & Tracking Reconciliation)
+- Conducted full Phase 1 Closure Readiness Review across all governance, architecture, compliance, and frontend evidence; confirmed **Phase 1 Exit Gate remains `BLOCKED`**.
+- Reconciled `project-management/tasks.md` and `project-management/progress.md` to align `HM-001` (`DONE`), `HM-004` (`IN_REVIEW`), `HM-002`/`HM-003`/`HM-005` (`BLOCKED`), and `HM-008`/`HM-009` (`IN_PROGRESS` under explicit local UI prototype exception; Portal/Admin prototypes explicitly marked non-production).
+- Recorded Milestone 2 verification evidence (`vitest` 10/10, `next build` 19 static routes, local commit `4292777`, `origin/main` `0abe967`) and documented `PROJECT_ANALYSIS.md` checklist lag without altering frozen files.
+
 ## 2026-11-28 (Authorized Local Frontend Milestone 2 — HM-008 / HM-009 UI Prototypes)
 - Implemented interactive 5-step Smart Assessment UI (`/smart-assessment`), client-side validated Contact & Enquiry UI (`/contact`), provider-independent dual-timezone Consultation Booking UI (`/book-consultation`), Applicant Portal prototype (`/portal`, `/portal/dashboard`), and Admin Command Center prototype (`/admin`, `/admin/dashboard`) using fictional data only.
 - Removed actual MARN number (`2619642`) and unverified personal name from public-facing UI, replacing them with explicit `[Pending Verification]` placeholders; labeled `/privacy`, `/terms`, and `/disclaimer` as `UNVERIFIED LEGAL DRAFT`.
