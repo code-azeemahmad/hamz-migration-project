@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Bell,
@@ -17,6 +17,7 @@ import {
   User,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
+import { bffClient, type BffApplicantEnquiry, type BffCaseClientDetail } from "@/lib/bff-client";
 import { BrandLogo } from "@/components/public/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -53,6 +54,27 @@ export function ApplicantPortalPrototype() {
   const { user, isAuthenticated, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<PortalTab>("dashboard");
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [liveCases, setLiveCases] = useState<BffCaseClientDetail[] | null>(null);
+  const [liveEnquiries, setLiveEnquiries] = useState<BffApplicantEnquiry[] | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let isMounted = true;
+    void Promise.all([
+      bffClient.getApplicantCases(),
+      bffClient.getApplicantEnquiries(),
+    ]).then(([casesRes, enqRes]) => {
+      if (!isMounted) return;
+      if (casesRes.data) setLiveCases(casesRes.data);
+      if (enqRes.data) setLiveEnquiries(enqRes.data);
+    });
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated]);
+
+  const effectiveCases = isAuthenticated ? liveCases : null;
+  const effectiveEnquiries = isAuthenticated ? liveEnquiries : null;
 
   const nextAppt = formatDualTimezoneInstant(new Date("2026-12-14T06:30:00Z"));
   const displayName = isAuthenticated && user ? user.full_name : PORTAL_DEMO_APPLICANT.fullName;
@@ -247,34 +269,105 @@ export function ApplicantPortalPrototype() {
           )}
 
           {activeTab === "cases" && (
-            <Card className="bg-white">
-              <CardHeader>
-                <CardTitle className="text-lg">My Migration Cases (Demo)</CardTitle>
-                <p className="text-xs text-[var(--hm-ink-muted)]">
-                  Only client-approved statuses are visible here. Staff internal
-                  notes are stored separately and never serialized to applicant
-                  APIs (docs/06 §6).
-                </p>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {PORTAL_CASES_MOCK.map((c) => (
-                  <div
-                    key={c.id}
-                    className="rounded-lg border border-[var(--hm-border-subtle)] p-4"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-[var(--hm-navy)]">
-                        {c.caseReference} — {c.visaTitle}
-                      </span>
-                      <Badge variant="gold">{c.clientVisibleStatus}</Badge>
+            <div className="space-y-6">
+              <Card className="bg-white">
+                <CardHeader>
+                  <CardTitle className="text-lg">
+                    {isAuthenticated ? "My Active Cases (Live)" : "My Migration Cases (Demo)"}
+                  </CardTitle>
+                  <p className="text-xs text-[var(--hm-ink-muted)]">
+                    Only client-approved statuses are visible here. Staff internal
+                    notes are stored separately and never serialized to applicant
+                    APIs (docs/06 §6).
+                  </p>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {isAuthenticated && effectiveCases && effectiveCases.length > 0 ? (
+                    effectiveCases.map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-lg border border-[var(--hm-border-subtle)] p-4 space-y-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--hm-navy)]">
+                            {c.case_reference} — Subclass {c.visa_subclass_code}: {c.title}
+                          </span>
+                          <Badge variant="gold">{c.client_visible_status}</Badge>
+                        </div>
+                        {c.events && c.events.length > 0 && (
+                          <div className="mt-2 space-y-1.5 border-t border-[var(--hm-border-subtle)] pt-2">
+                            <p className="text-[11px] font-semibold text-[var(--hm-ink-muted)]">
+                              Activity History:
+                            </p>
+                            {c.events.map((ev) => (
+                              <div
+                                key={ev.id}
+                                className="flex items-center justify-between text-xs text-[var(--hm-ink-body)]"
+                              >
+                                <span>{ev.summary}</span>
+                                <span className="text-[10px] text-[var(--hm-ink-muted)]">
+                                  {new Date(ev.created_at).toLocaleDateString()}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  ) : isAuthenticated && effectiveCases && effectiveCases.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-[var(--hm-border-subtle)] p-8 text-center text-xs text-[var(--hm-ink-muted)]">
+                      No active cases registered yet. If you have submitted an enquiry or assessment, your case will appear here once processed by our team.
                     </div>
-                    <p className="mt-2 text-xs text-[var(--hm-ink-body)]">
-                      Updated {c.lastUpdated} · {c.nextMilestone}
-                    </p>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+                  ) : (
+                    PORTAL_CASES_MOCK.map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-lg border border-[var(--hm-border-subtle)] p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--hm-navy)]">
+                            {c.caseReference} — {c.visaTitle}
+                          </span>
+                          <Badge variant="gold">{c.clientVisibleStatus}</Badge>
+                        </div>
+                        <p className="mt-2 text-xs text-[var(--hm-ink-body)]">
+                          Updated {c.lastUpdated} · {c.nextMilestone}
+                        </p>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Live Enquiries Section for Authenticated Applicants */}
+              {isAuthenticated && effectiveEnquiries && effectiveEnquiries.length > 0 && (
+                <Card className="bg-white">
+                  <CardHeader>
+                    <CardTitle className="text-base text-[var(--hm-navy)]">
+                      My Submitted Enquiries
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    {effectiveEnquiries.map((enq) => (
+                      <div
+                        key={enq.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-xs"
+                      >
+                        <div>
+                          <span className="font-semibold text-[var(--hm-navy)]">
+                            {enq.category}
+                          </span>
+                          <p className="mt-0.5 text-xs text-[var(--hm-ink-muted)] line-clamp-1">
+                            {enq.message}
+                          </p>
+                        </div>
+                        <Badge variant="neutral">{enq.status}</Badge>
+                      </div>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           )}
 
           {activeTab === "documents" && (

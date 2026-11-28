@@ -56,6 +56,106 @@ export interface BffMfaConfirmResponse {
   recovery_codes: string[];
 }
 
+export interface BffEnquiry {
+  id: string;
+  applicant_id?: string | null;
+  assigned_to_user_id?: string | null;
+  enquiry_type: string;
+  status: string;
+  full_name: string;
+  email_normalized: string;
+  phone?: string | null;
+  preferred_contact_method: string;
+  category: string;
+  message?: string | null;
+  source_page?: string | null;
+  converted_at?: string | null;
+  converted_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BffApplicantEnquiry {
+  id: string;
+  enquiry_type: string;
+  status: string;
+  category: string;
+  message?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BffCaseEvent {
+  id: string;
+  case_id: string;
+  actor_user_id?: string | null;
+  event_type: string;
+  from_status?: string | null;
+  to_status?: string | null;
+  is_client_visible: boolean;
+  summary: string;
+  created_at: string;
+}
+
+export interface BffCaseClientDetail {
+  id: string;
+  case_reference: string;
+  visa_subclass_code: string;
+  title: string;
+  client_visible_status: string;
+  created_at: string;
+  updated_at: string;
+  events: BffCaseEvent[];
+}
+
+export interface BffCaseInternalDetail {
+  id: string;
+  case_reference: string;
+  applicant_id: string;
+  applicant_name?: string | null;
+  applicant_email?: string | null;
+  source_enquiry_id?: string | null;
+  assigned_consultant_id?: string | null;
+  consultant_name?: string | null;
+  visa_subclass_code: string;
+  title: string;
+  internal_status: string;
+  client_visible_status: string;
+  legal_hold: boolean;
+  closed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  events: BffCaseEvent[];
+}
+
+export interface BffInternalNote {
+  id: string;
+  case_id?: string | null;
+  applicant_id: string;
+  author_user_id: string;
+  author_name?: string | null;
+  body: string;
+  is_pinned: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BffTask {
+  id: string;
+  case_id?: string | null;
+  applicant_id?: string | null;
+  assigned_to_user_id?: string | null;
+  created_by_user_id: string;
+  title: string;
+  description?: string | null;
+  status: string;
+  priority: string;
+  due_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface BffError {
   detail: string;
   error?: string;
@@ -274,5 +374,192 @@ export const bffClient = {
     bffFetch<{ message: string }>("/api/auth/mfa/remove", {
       method: "POST",
       body: JSON.stringify({ current_password }),
+    }),
+
+  // =========================================================================
+  // WP10 Applicant Intake & Enquiries
+  // =========================================================================
+
+  submitApplicantEnquiry: (payload: {
+    full_name: string;
+    email: string;
+    phone?: string | null;
+    preferred_contact_method?: "EMAIL" | "PHONE";
+    category: string;
+    message: string;
+    source_page?: string | null;
+    consent_accepted: boolean;
+  }) =>
+    bffFetch<BffApplicantEnquiry>("/api/applicant/enquiries", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getApplicantEnquiries: () =>
+    bffFetch<BffApplicantEnquiry[]>("/api/applicant/enquiries", {
+      method: "GET",
+    }),
+
+  getAdminEnquiries: (params?: {
+    status?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set("status", params.status);
+    if (params?.search) query.set("search", params.search);
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
+    const qs = query.toString();
+    return bffFetch<BffEnquiry[]>(`/api/admin/enquiries${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  updateEnquiryStatus: (
+    enquiryId: string,
+    payload: { status: string; assigned_to_user_id?: string | null }
+  ) =>
+    bffFetch<BffEnquiry>(`/api/admin/enquiries/${enquiryId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  convertEnquiryToCase: (
+    enquiryId: string,
+    payload: {
+      visa_subclass_code: string;
+      title: string;
+      assigned_consultant_id?: string | null;
+      initial_notes?: string | null;
+    }
+  ) =>
+    bffFetch<BffCaseInternalDetail>(`/api/admin/enquiries/${enquiryId}/convert`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  // =========================================================================
+  // WP10 Cases Management
+  // =========================================================================
+
+  getApplicantCases: () =>
+    bffFetch<BffCaseClientDetail[]>("/api/applicant/cases", {
+      method: "GET",
+    }),
+
+  getApplicantCase: (caseId: string) =>
+    bffFetch<BffCaseClientDetail>(`/api/applicant/cases/${caseId}`, {
+      method: "GET",
+    }),
+
+  getAdminCases: (params?: {
+    internal_status?: string;
+    client_visible_status?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.internal_status) query.set("internal_status", params.internal_status);
+    if (params?.client_visible_status) query.set("client_visible_status", params.client_visible_status);
+    if (params?.search) query.set("search", params.search);
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
+    const qs = query.toString();
+    return bffFetch<BffCaseInternalDetail[]>(`/api/admin/cases${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  createCase: (payload: {
+    applicant_id: string;
+    visa_subclass_code: string;
+    title: string;
+    source_enquiry_id?: string | null;
+    assigned_consultant_id?: string | null;
+    initial_internal_status?: string;
+    initial_client_status?: string;
+  }) =>
+    bffFetch<BffCaseInternalDetail>("/api/admin/cases", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminCase: (caseId: string) =>
+    bffFetch<BffCaseInternalDetail>(`/api/admin/cases/${caseId}`, {
+      method: "GET",
+    }),
+
+  updateCaseStatus: (
+    caseId: string,
+    payload: {
+      internal_status?: string | null;
+      client_visible_status?: string | null;
+      summary: string;
+      is_client_visible?: boolean;
+    }
+  ) =>
+    bffFetch<BffCaseInternalDetail>(`/api/admin/cases/${caseId}/status`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+
+  assignConsultant: (caseId: string, consultantId: string | null) =>
+    bffFetch<BffCaseInternalDetail>(`/api/admin/cases/${caseId}/assign`, {
+      method: "POST",
+      body: JSON.stringify({ consultant_id: consultantId }),
+    }),
+
+  // =========================================================================
+  // WP10 Internal Notes & Tasks
+  // =========================================================================
+
+  getCaseNotes: (caseId: string) =>
+    bffFetch<BffInternalNote[]>(`/api/admin/cases/${caseId}/notes`, {
+      method: "GET",
+    }),
+
+  createCaseNote: (caseId: string, payload: { body: string; is_pinned?: boolean }) =>
+    bffFetch<BffInternalNote>(`/api/admin/cases/${caseId}/notes`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getCaseTasks: (caseId: string) =>
+    bffFetch<BffTask[]>(`/api/admin/cases/${caseId}/tasks`, {
+      method: "GET",
+    }),
+
+  createCaseTask: (
+    caseId: string,
+    payload: {
+      title: string;
+      description?: string | null;
+      priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+      assigned_to_user_id?: string | null;
+      due_at?: string | null;
+    }
+  ) =>
+    bffFetch<BffTask>(`/api/admin/cases/${caseId}/tasks`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  updateTask: (
+    taskId: string,
+    payload: {
+      title?: string | null;
+      description?: string | null;
+      status?: "OPEN" | "IN_PROGRESS" | "BLOCKED" | "DONE" | "CANCELLED" | null;
+      priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT" | null;
+      assigned_to_user_id?: string | null;
+      due_at?: string | null;
+    }
+  ) =>
+    bffFetch<BffTask>(`/api/admin/tasks/${taskId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
     }),
 };

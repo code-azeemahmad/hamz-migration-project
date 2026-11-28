@@ -35,23 +35,36 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `POST /auth/refresh` (rotate opaque session token, re-issue CSRF token and cookie)
 
 ### Applicant (`/api/v1/applicant/`)
+- `POST /applicant/enquiries` (submit public/applicant enquiry; validates payload, records APP 5 consent, prevents duplicates within 10-minute sliding window)
+- `GET /applicant/enquiries` (list authenticated applicant's own submitted enquiries; filtered strictly by caller's identity)
+- `GET /applicant/cases` (list caller's cases, exposing ONLY client-visible statuses; internal notes/statuses strictly excluded)
+- `GET /applicant/cases/{case_id}` (get client-visible case detail including client milestones & events; IDOR guarded via `assert_applicant_access`)
 - `GET /applicant/profile/{applicant_id}` (IDOR ownership guard: applicants may only access their own profile; staff with `applicant:read` may access any)
-- `/applicant/cases`
 - `/applicant/documents`
 - `/applicant/appointments`
 - `/applicant/messages`
 - `/applicant/notifications`
 
 ### Admin (`/api/v1/admin/`)
+- `GET /admin/enquiries` (list/search enquiries; requires `enquiry:read`)
+- `PATCH /admin/enquiries/{id}/status` (update enquiry lifecycle status; requires `enquiry:manage`)
+- `POST /admin/enquiries/{id}/convert` (convert enquiry to matter case + applicant profile; generates sequential reference `HM-YYYY-XXXX`; requires `enquiry:convert`)
+- `GET /admin/cases` (list all cases with staff internal status, applicant info, consultant assignments; requires `case:read`)
+- `POST /admin/cases` (create case directly; generates sequential reference `HM-YYYY-XXXX`; requires `case:create`)
+- `GET /admin/cases/{id}` (case internal detail; requires `case:read`; consultant scoped unless `super_admin`)
+- `PATCH /admin/cases/{id}/status` (update case internal and/or client-visible status; publishing client status requires `case:publish_client_status`)
+- `POST /admin/cases/{id}/assign` (assign consultant; validates consultant role; requires `applicant:assign` or `case:manage`)
+- `GET /admin/cases/{id}/notes` (list confidential internal notes; requires `internal_note:read`; operations_staff denied)
+- `POST /admin/cases/{id}/notes` (create confidential internal note; requires `internal_note:manage`; operations_staff denied)
+- `GET /admin/cases/{id}/tasks` (list case tasks; requires `task:read`)
+- `POST /admin/cases/{id}/tasks` (create case task; requires `task:manage`)
+- `PATCH /admin/tasks/{id}` (update task status; sets completed_at on DONE, clears on reopen; requires `task:manage`)
 - `GET /admin/audit-logs` (requires `audit:read` permission)
 - `/admin/applicants`
-- `/admin/enquiries`
 - `/admin/assessments`
-- `/admin/cases`
 - `/admin/documents`
 - `/admin/appointments`
 - `/admin/users`
-- `/admin/tasks`
 - `/admin/reports`
 - `/admin/settings`
 
@@ -95,9 +108,29 @@ The source brief recommends short-lived access, secure refresh handling, HttpOnl
 - **Protected Proxies:**
   - `GET /api/applicant/profile/[id]` → `GET /api/v1/applicant/profile/{id}` (ownership-scoped IDOR check)
   - `GET /api/admin/audit-logs` → `GET /api/v1/admin/audit-logs` (requires `audit:read` permission)
+- **Protected Intake & Case Management Proxies (WP10):**
+  - `GET, POST /api/applicant/enquiries` → `GET, POST /api/v1/applicant/enquiries`
+  - `GET /api/applicant/cases` → `GET /api/v1/applicant/cases`
+  - `GET /api/applicant/cases/[id]` → `GET /api/v1/applicant/cases/{id}`
+  - `GET /api/admin/enquiries` → `GET /api/v1/admin/enquiries`
+  - `PATCH /api/admin/enquiries/[id]/status` → `PATCH /api/v1/admin/enquiries/{id}/status`
+  - `POST /api/admin/enquiries/[id]/convert` → `POST /api/v1/admin/enquiries/{id}/convert`
+  - `GET, POST /api/admin/cases` → `GET, POST /api/v1/admin/cases`
+  - `GET /api/admin/cases/[id]` → `GET /api/v1/admin/cases/{id}`
+  - `PATCH /api/admin/cases/[id]/status` → `PATCH /api/v1/admin/cases/{id}/status`
+  - `POST /api/admin/cases/[id]/assign` → `POST /api/v1/admin/cases/{id}/assign`
+  - `GET, POST /api/admin/cases/[id]/notes` → `GET, POST /api/v1/admin/cases/{id}/notes`
+  - `GET, POST /api/admin/cases/[id]/tasks` → `GET, POST /api/admin/cases/{id}/tasks`
+  - `PATCH /api/admin/tasks/[id]` → `PATCH /api/v1/admin/tasks/{id}`
 - **Cookie Transport:** Next.js receives the HttpOnly `hamz_session` cookie from the browser and forwards it via `Cookie: hamz_session=...` to FastAPI. Fast-API `Set-Cookie` response headers are transparently returned to the browser.
 - **CSRF Token Lifecycle & Concurrency Hardening (`WP9.5B` & `WP9.5C`):** The backend issues an opaque CSRF token on login, refresh, challenge, password changes, and explicit bootstrap requests (`POST /api/v1/auth/csrf-bootstrap`). The frontend passes this token via the `X-CSRF-Token` header for state-changing operations. Next.js validates the request `Origin` before proxying to FastAPI. To prevent token invalidation across concurrent requests and multiple open tabs, the backend maintains a dual-hash sliding window in `sessions.csrf_token_hash` (`VARCHAR(128)`): one current 64-character SHA-256 hex digest and one previous 64-character SHA-256 hex digest concatenated into 128 characters. FastAPI row-locks the session record (`SELECT ... FOR UPDATE`) during rotation and compares candidate hashes in constant time without short-circuiting. The sliding window is strictly limited to two tokens (a 3rd rotation evicts the oldest). In addition, `bffClient` deduplicates concurrent in-flight bootstrap calls, tracks monotonic arrival timestamps to eliminate out-of-order regression, and transparently self-heals via a single retry in `bffClient.logout()` and `bffClient.refreshSession()` on `403 CSRF_INVALID`.
 - **Cache Invalidation:** Authenticated responses return `Cache-Control: no-store, no-cache, must-revalidate` to prevent intermediary or browser caching of sensitive data.
+
+### 4b. Concurrency Controls & Transaction Integrity (`WP10B`)
+- **Canonical Duplicate Identity Policy:** For intake enquiries (`POST /api/v1/applicant/enquiries` and `POST /public/enquiries`), duplicate detection strictly compares `(email_normalized, category)` within a 10-minute sliding window (`409 Conflict`). Telephone is an optional contact field that is intentionally excluded from the duplicate hash because family members or joint applicants applying under the same category may legitimately share a contact phone number.
+- **Intake Concurrency Advisory Locking:** To serialize concurrent duplicate submissions across distributed workers without table-level locking, FastAPI acquires a PostgreSQL transaction-level advisory lock (`pg_advisory_xact_lock`) on a deterministic 64-bit integer derived from `intake:{email_normalized}:{category}`. The lock is acquired inside the transaction before checking duplicates and is released automatically on `COMMIT` or `ROLLBACK`.
+- **Annual Case Sequence Advisory Locking:** Sequential case reference allocation (`HM-YYYY-XXXX`) acquires an annual sequence advisory lock (`pg_advisory_xact_lock`) on `case_seq:{year}` before querying the maximum sequence number. This serializes concurrent case creations for that calendar year, completely eliminating race conditions and `cases_case_reference_key` unique constraint collisions.
+- **Atomic Multi-Entity Transaction Boundaries:** Critical operations such as `convert_enquiry_to_case()` execute case creation, enquiry status update (`CONVERTED`), initial internal note creation, and audit logging within a single, unified database transaction using `commit=False` across repository calls. If any step fails—including audit logging or note creation—the entire transaction rolls back cleanly via `db.rollback()`, ensuring zero partial state persistence or orphan records.
 
 ## 5. Webhook contract
 - Verify provider signature against raw request body as required by provider.

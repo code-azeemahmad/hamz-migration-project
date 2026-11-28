@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Bell,
   Calendar,
+  CheckCircle2,
   FileText,
   FolderLock,
   Home,
@@ -12,6 +13,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Plus,
   Search,
   Settings,
   ShieldAlert,
@@ -30,6 +32,13 @@ import {
   ADMIN_UPCOMING_CONSULTATIONS_MOCK,
   type AdminApplicationMock,
 } from "@/lib/mock-data/prototype-data";
+import {
+  bffClient,
+  type BffCaseInternalDetail,
+  type BffEnquiry,
+  type BffInternalNote,
+  type BffTask,
+} from "@/lib/bff-client";
 import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
 import { cn } from "@/lib/utilities/cn";
 
@@ -64,6 +73,77 @@ export function AdminCommandCenterPrototype() {
   const [statusFilter, setStatusFilter] = useState<string>("All");
   const [selectedApplication, setSelectedApplication] =
     useState<AdminApplicationMock>(ADMIN_APPLICATIONS_MOCK[0]);
+
+  // Live WP10 State
+  const [liveEnquiries, setLiveEnquiries] = useState<BffEnquiry[] | null>(null);
+  const [liveCases, setLiveCases] = useState<BffCaseInternalDetail[] | null>(null);
+  const [selectedCase, setSelectedCase] = useState<BffCaseInternalDetail | null>(null);
+  const [caseNotes, setCaseNotes] = useState<BffInternalNote[]>([]);
+  const [caseTasks, setCaseTasks] = useState<BffTask[]>([]);
+  const [newNoteBody, setNewNoteBody] = useState("");
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  const loadLiveCases = useCallback(() => {
+    if (isAuthenticated && isStaff) {
+      bffClient.getAdminCases().then((res) => {
+        if (res.data) {
+          setLiveCases(res.data);
+          if (res.data.length > 0) {
+            setSelectedCase((prev) => prev ?? res.data![0]);
+          }
+        }
+      });
+    }
+  }, [isAuthenticated, isStaff]);
+
+  const loadLiveEnquiries = useCallback(() => {
+    if (isAuthenticated && isStaff) {
+      bffClient.getAdminEnquiries().then((res) => {
+        if (res.data) setLiveEnquiries(res.data);
+      });
+    }
+  }, [isAuthenticated, isStaff]);
+
+  useEffect(() => {
+    loadLiveCases();
+    loadLiveEnquiries();
+  }, [loadLiveCases, loadLiveEnquiries]);
+
+  useEffect(() => {
+    if (selectedCase) {
+      bffClient.getCaseNotes(selectedCase.id).then((res) => {
+        if (res.data) setCaseNotes(res.data);
+      });
+      bffClient.getCaseTasks(selectedCase.id).then((res) => {
+        if (res.data) setCaseTasks(res.data);
+      });
+    }
+  }, [selectedCase]);
+
+  const handleCreateNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase || !newNoteBody.trim()) return;
+    const res = await bffClient.createCaseNote(selectedCase.id, { body: newNoteBody });
+    if (res.data) {
+      setCaseNotes((prev) => [res.data!, ...prev]);
+      setNewNoteBody("");
+      setActionNotice("Internal note securely recorded.");
+      setTimeout(() => setActionNotice(null), 3000);
+    }
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCase || !newTaskTitle.trim()) return;
+    const res = await bffClient.createCaseTask(selectedCase.id, { title: newTaskTitle });
+    if (res.data) {
+      setCaseTasks((prev) => [res.data!, ...prev]);
+      setNewTaskTitle("");
+      setActionNotice("Task created.");
+      setTimeout(() => setActionNotice(null), 3000);
+    }
+  };
 
   const filteredApplications = useMemo(() => {
     return ADMIN_APPLICATIONS_MOCK.filter((app) => {
@@ -251,64 +331,308 @@ export function AdminCommandCenterPrototype() {
         </header>
 
         <main className="flex-1 space-y-6 p-4 sm:p-8">
+          {actionNotice && (
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <span>{actionNotice}</span>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-navy)] sm:text-3xl">
                 Consultant Command Center
               </h1>
               <p className="text-sm text-[var(--hm-ink-muted)]">
-                Visual prototype using fictional case, booking, and security
-                state (Section: {activeSection}).
+                Operational workspace: {activeSection.toUpperCase()}
+                {isAuthenticated && isStaff && ` · Signed in as ${user?.full_name}`}
               </p>
             </div>
           </div>
 
-          {/* 4 KPI Cards */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card className="bg-white p-5">
-              <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
-                Total Applications (Demo)
-              </p>
-              <p className="mt-2 font-editorial text-3xl font-semibold text-[var(--hm-navy)]">
-                142
-              </p>
-              <p className="mt-1 text-xs text-emerald-700">Fictional sample KPI</p>
-            </Card>
+          {activeSection === "enquiries" ? (
+            <div className="space-y-6">
+              <Card className="bg-white">
+                <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hm-border-subtle)]">
+                  <div>
+                    <CardTitle className="text-lg">
+                      {isAuthenticated ? "Live Enquiries Queue" : "Public Enquiries (Demo)"}
+                    </CardTitle>
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      Review incoming applicant inquiries, update intake workflow status, and convert verified inquiries into legal matter cases.
+                    </p>
+                  </div>
+                  <Button size="sm" variant="secondary" onClick={loadLiveEnquiries}>
+                    Refresh Queue
+                  </Button>
+                </CardHeader>
+                <CardContent className="overflow-x-auto p-0">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] text-[var(--hm-ink-muted)]">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">Contact Name</th>
+                        <th className="px-4 py-3 font-semibold">Email</th>
+                        <th className="px-4 py-3 font-semibold">Category</th>
+                        <th className="px-4 py-3 font-semibold">Status</th>
+                        <th className="px-4 py-3 font-semibold">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--hm-border-subtle)]">
+                      {liveEnquiries && liveEnquiries.length > 0 ? (
+                        liveEnquiries.map((enq) => (
+                          <tr key={enq.id} className="hover:bg-[var(--hm-bg-subtle)]/70">
+                            <td className="px-4 py-3 font-medium text-[var(--hm-navy)]">
+                              {enq.full_name}
+                            </td>
+                            <td className="px-4 py-3">{enq.email_normalized}</td>
+                            <td className="px-4 py-3">{enq.category}</td>
+                            <td className="px-4 py-3">
+                              <Badge variant={enq.status === "NEW" ? "gold" : "neutral"}>
+                                {enq.status}
+                              </Badge>
+                            </td>
+                            <td className="px-4 py-3 flex items-center gap-2">
+                              {enq.status === "NEW" && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={async () => {
+                                    await bffClient.updateEnquiryStatus(enq.id, {
+                                      status: "UNDER_REVIEW",
+                                    });
+                                    loadLiveEnquiries();
+                                    setActionNotice("Enquiry marked as UNDER_REVIEW.");
+                                    setTimeout(() => setActionNotice(null), 3000);
+                                  }}
+                                >
+                                  Review
+                                </Button>
+                              )}
+                              {enq.status !== "CONVERTED_TO_APPLICANT" && enq.status !== "CLOSED" && (
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  onClick={async () => {
+                                    await bffClient.convertEnquiryToCase(enq.id, {
+                                      visa_subclass_code: "189",
+                                      title: `Matter for ${enq.full_name}`,
+                                      initial_notes: `Converted from enquiry ${enq.category}.`,
+                                    });
+                                    loadLiveEnquiries();
+                                    loadLiveCases();
+                                    setActionNotice(`Enquiry converted to new Case.`);
+                                    setTimeout(() => setActionNotice(null), 3000);
+                                  }}
+                                >
+                                  Convert to Case
+                                </Button>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={5} className="p-8 text-center text-xs text-[var(--hm-ink-muted)]">
+                            {isAuthenticated
+                              ? "No live enquiries currently in queue."
+                              : "Sign in with staff credentials to view live applicant enquiries."}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <>
+              {/* 4 KPI Cards */}
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Card className="bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Total Applications (Demo)
+                  </p>
+                  <p className="mt-2 font-editorial text-3xl font-semibold text-[var(--hm-navy)]">
+                    {liveCases ? liveCases.length : 142}
+                  </p>
+                  <p className="mt-1 text-xs text-emerald-700">
+                    {liveCases ? "Live matter cases" : "Fictional sample KPI"}
+                  </p>
+                </Card>
 
-            <Card className="bg-white p-5">
-              <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
-                Pending Document Reviews
-              </p>
-              <p className="mt-2 font-editorial text-3xl font-semibold text-[var(--hm-navy)]">
-                28
-              </p>
-              <p className="mt-1 text-xs text-amber-700">Mock review queue</p>
-            </Card>
+                <Card className="bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Pending Document Reviews
+                  </p>
+                  <p className="mt-2 font-editorial text-3xl font-semibold text-[var(--hm-navy)]">
+                    28
+                  </p>
+                  <p className="mt-1 text-xs text-amber-700">Mock review queue</p>
+                </Card>
 
-            <Card className="bg-white p-5">
-              <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
-                Scheduled Consultations
-              </p>
-              <p className="mt-2 font-editorial text-3xl font-semibold text-[var(--hm-navy)]">
-                14 This Week
-              </p>
-              <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
-                PKT / AEST (ADR-004 OPEN)
-              </p>
-            </Card>
+                <Card className="bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Scheduled Consultations
+                  </p>
+                  <p className="mt-2 font-editorial text-3xl font-semibold text-[var(--hm-navy)]">
+                    14 This Week
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                    PKT / AEST (ADR-004 OPEN)
+                  </p>
+                </Card>
 
-            <Card className="border-[var(--hm-gold-soft)] bg-white p-5">
-              <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
-                Edge &amp; Security Target (ADR-015)
-              </p>
-              <p className="mt-2 font-editorial text-lg font-semibold text-emerald-800">
-                AWS CloudFront + WAF
-              </p>
-              <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
-                Planned in ap-southeast-2 (Not provisioned)
-              </p>
-            </Card>
-          </div>
+                <Card className="border-[var(--hm-gold-soft)] bg-white p-5">
+                  <p className="text-xs font-medium text-[var(--hm-ink-muted)]">
+                    Edge &amp; Security Target (ADR-015)
+                  </p>
+                  <p className="mt-2 font-editorial text-lg font-semibold text-emerald-800">
+                    AWS CloudFront + WAF
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                    Planned in ap-southeast-2 (Not provisioned)
+                  </p>
+                </Card>
+              </div>
+
+              {/* Live Cases Section if available */}
+              {isAuthenticated && liveCases && liveCases.length > 0 && (
+                <div className="space-y-4">
+                  <Card className="bg-white">
+                    <CardHeader className="flex flex-wrap items-center justify-between border-b border-[var(--hm-border-subtle)] pb-3">
+                      <div>
+                        <CardTitle className="text-base font-semibold text-[var(--hm-navy)]">
+                          Active Legal Matters (Live PostgreSQL)
+                        </CardTitle>
+                        <p className="text-xs text-[var(--hm-ink-muted)]">
+                          Full RBAC and Audit enforced. Internal notes and tasks are strictly partitioned.
+                        </p>
+                      </div>
+                      <Button size="sm" variant="secondary" onClick={loadLiveCases}>
+                        Refresh Matters
+                      </Button>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <div className="divide-y divide-[var(--hm-border-subtle)]">
+                        {liveCases.map((lc) => (
+                          <div
+                            key={lc.id}
+                            onClick={() => setSelectedCase(lc)}
+                            className={cn(
+                              "cursor-pointer p-4 transition-colors hover:bg-[var(--hm-bg-subtle)]/70",
+                              selectedCase?.id === lc.id && "bg-[var(--hm-gold-tint)]/40"
+                            )}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[var(--hm-navy)]">
+                                {lc.case_reference} — Subclass {lc.visa_subclass_code}: {lc.title}
+                              </span>
+                              <div className="flex gap-1.5">
+                                <Badge variant="neutral">Staff: {lc.internal_status}</Badge>
+                                <Badge variant="gold">Client: {lc.client_visible_status}</Badge>
+                              </div>
+                            </div>
+                            <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                              Applicant: {lc.applicant_name || lc.applicant_email} · Assigned:{" "}
+                              {lc.consultant_name || "Unassigned"}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  {/* Selected Live Case Inspector: Notes & Tasks */}
+                  {selectedCase && (
+                    <div className="grid gap-6 md:grid-cols-2">
+                      <Card className="bg-white">
+                        <CardHeader className="border-b border-[var(--hm-border-subtle)] pb-3">
+                          <CardTitle className="flex items-center gap-2 text-sm text-[var(--hm-navy)]">
+                            <Lock className="h-4 w-4 text-[var(--hm-gold-deep)]" />
+                            <span>Confidential Internal Notes ({selectedCase.case_reference})</span>
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3 pt-3">
+                          <form onSubmit={handleCreateNote} className="space-y-2">
+                            <textarea
+                              value={newNoteBody}
+                              onChange={(e) => setNewNoteBody(e.target.value)}
+                              placeholder="Write confidential internal note..."
+                              rows={2}
+                              className="w-full rounded-md border border-[var(--hm-border-subtle)] p-2 text-xs focus:outline-none"
+                            />
+                            <Button size="sm" variant="primary" type="submit">
+                              <Plus className="mr-1 h-3 w-3" /> Add Internal Note
+                            </Button>
+                          </form>
+                          <div className="max-h-60 overflow-y-auto space-y-2 pt-2">
+                            {caseNotes.length === 0 ? (
+                              <p className="text-xs text-[var(--hm-ink-muted)]">No internal notes yet.</p>
+                            ) : (
+                              caseNotes.map((n) => (
+                                <div
+                                  key={n.id}
+                                  className="rounded border border-amber-200 bg-amber-50/70 p-2 text-xs"
+                                >
+                                  <div className="flex items-center justify-between text-[10px] text-amber-900 font-medium">
+                                    <span>{n.author_name || "Staff"}</span>
+                                    <span>{new Date(n.created_at).toLocaleDateString()}</span>
+                                  </div>
+                                  <p className="mt-1 text-amber-950">{n.body}</p>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+
+                      <Card className="bg-white">
+                        <CardHeader className="border-b border-[var(--hm-border-subtle)] pb-3">
+                          <CardTitle className="text-sm text-[var(--hm-navy)]">
+                            Case Tasks ({selectedCase.case_reference})
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3 pt-3">
+                          <form onSubmit={handleCreateTask} className="flex gap-2">
+                            <input
+                              type="text"
+                              value={newTaskTitle}
+                              onChange={(e) => setNewTaskTitle(e.target.value)}
+                              placeholder="New task title..."
+                              className="flex-1 rounded-md border border-[var(--hm-border-subtle)] px-2 py-1 text-xs focus:outline-none"
+                            />
+                            <Button size="sm" variant="secondary" type="submit">
+                              Add Task
+                            </Button>
+                          </form>
+                          <div className="max-h-60 overflow-y-auto space-y-2 pt-2">
+                            {caseTasks.length === 0 ? (
+                              <p className="text-xs text-[var(--hm-ink-muted)]">No tasks created yet.</p>
+                            ) : (
+                              caseTasks.map((t) => (
+                                <div
+                                  key={t.id}
+                                  className="flex items-center justify-between rounded border border-[var(--hm-border-subtle)] p-2 text-xs"
+                                >
+                                  <div>
+                                    <p className="font-medium text-[var(--hm-navy)]">{t.title}</p>
+                                    <span className="text-[10px] text-[var(--hm-ink-muted)]">
+                                      Priority: {t.priority}
+                                    </span>
+                                  </div>
+                                  <Badge variant={t.status === "DONE" ? "gold" : "neutral"}>
+                                    {t.status}
+                                  </Badge>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  )}
+                </div>
+              )}
 
           <div className="grid gap-6 xl:grid-cols-12">
             {/* Applications Table + RBAC Internal Note vs Client Message Inspector */}
@@ -452,6 +776,8 @@ export function AdminCommandCenterPrototype() {
               </Card>
             </div>
           </div>
+            </>
+          )}
         </main>
 
         <footer className="border-t border-[var(--hm-border-subtle)] bg-white px-4 py-3 text-center text-xs text-[var(--hm-ink-muted)]">
