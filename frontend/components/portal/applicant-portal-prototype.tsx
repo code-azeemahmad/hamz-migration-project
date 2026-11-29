@@ -23,6 +23,7 @@ import {
   type BffAppointment,
   type BffCaseClientDetail,
   type BffDocument,
+  type BffNotification,
 } from "@/lib/bff-client";
 import { BrandLogo } from "@/components/public/brand-logo";
 import { Badge } from "@/components/ui/badge";
@@ -32,7 +33,6 @@ import {
   PORTAL_CASES_MOCK,
   PORTAL_DEMO_APPLICANT,
   PORTAL_DOCUMENTS_MOCK,
-  PORTAL_MESSAGES_MOCK,
 } from "@/lib/mock-data/prototype-data";
 import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
 import { cn } from "@/lib/utilities/cn";
@@ -64,6 +64,7 @@ export function ApplicantPortalPrototype() {
   const [liveEnquiries, setLiveEnquiries] = useState<BffApplicantEnquiry[] | null>(null);
   const [liveDocuments, setLiveDocuments] = useState<BffDocument[] | null>(null);
   const [liveAppointments, setLiveAppointments] = useState<BffAppointment[] | null>(null);
+  const [liveNotifications, setLiveNotifications] = useState<BffNotification[] | null>(null);
   const [apptActionError, setApptActionError] = useState<string | null>(null);
   const [apptActionSuccess, setApptActionSuccess] = useState<string | null>(null);
   const [uploadCategory, setUploadCategory] = useState<string>("IDENTITY");
@@ -101,6 +102,18 @@ export function ApplicantPortalPrototype() {
     }
   };
 
+  const loadLiveNotifications = async () => {
+    const res = await bffClient.getApplicantNotifications();
+    if (res.data) setLiveNotifications(res.data);
+  };
+
+  const handleMarkNotificationRead = async (notifId: string) => {
+    const res = await bffClient.markNotificationRead(notifId);
+    if (!res.error) {
+      loadLiveNotifications();
+    }
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
     let isMounted = true;
@@ -109,12 +122,14 @@ export function ApplicantPortalPrototype() {
       bffClient.getApplicantEnquiries(),
       bffClient.getApplicantDocuments(),
       bffClient.getApplicantAppointments(),
-    ]).then(([casesRes, enqRes, docsRes, apptRes]) => {
+      bffClient.getApplicantNotifications(),
+    ]).then(([casesRes, enqRes, docsRes, apptRes, notifRes]) => {
       if (!isMounted) return;
       if (casesRes.data) setLiveCases(casesRes.data);
       if (enqRes.data) setLiveEnquiries(enqRes.data);
       if (docsRes.data) setLiveDocuments(docsRes.data);
       if (apptRes.data) setLiveAppointments(apptRes.data);
+      if (notifRes.data) setLiveNotifications(notifRes.data);
     });
     return () => {
       isMounted = false;
@@ -770,37 +785,80 @@ export function ApplicantPortalPrototype() {
 
           {activeTab === "messages" && (
             <Card className="bg-white">
-              <CardHeader>
-                <CardTitle className="text-lg">
-                  Applicant-Visible Messages (Demo)
-                </CardTitle>
-                <p className="text-xs text-[var(--hm-ink-muted)]">
-                  Auditable portal message thread. Staff internal notes never
-                  appear here.
-                </p>
+              <CardHeader className="flex flex-row items-center justify-between pb-2">
+                <div>
+                  <CardTitle className="text-lg">
+                    Communications &amp; Notifications
+                  </CardTitle>
+                  <p className="text-xs text-[var(--hm-ink-muted)]">
+                    Official transactional notifications and verified practice correspondence.
+                  </p>
+                </div>
+                {liveNotifications && (
+                  <Badge variant="neutral" className="text-xs">
+                    {liveNotifications.filter((n) => !n.read_at).length} Unread
+                  </Badge>
+                )}
               </CardHeader>
-              <CardContent className="space-y-3">
-                {PORTAL_MESSAGES_MOCK.map((m) => (
-                  <div
-                    key={m.id}
-                    className={cn(
-                      "rounded-lg border p-4 text-sm",
-                      m.isFromStaff
-                        ? "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)]"
-                        : "border-[var(--hm-gold-soft)] bg-white"
-                    )}
-                  >
-                    <div className="flex justify-between text-xs text-[var(--hm-ink-muted)]">
-                      <span className="font-semibold text-[var(--hm-navy)]">
-                        {m.senderLabel}
-                      </span>
-                      <span>{m.sentAt}</span>
+              <CardContent className="space-y-3 pt-2">
+                {liveNotifications && liveNotifications.length > 0 ? (
+                  liveNotifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={cn(
+                        "rounded-lg border p-4 text-sm transition-colors",
+                        n.read_at
+                          ? "border-[var(--hm-border-subtle)] bg-white text-[var(--hm-ink-muted)]"
+                          : "border-[var(--hm-gold-soft)] bg-[var(--hm-gold-soft)]/10 text-[var(--hm-ink-body)]"
+                      )}
+                    >
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={n.status === "SENT" ? "gold" : "neutral"}
+                            className="text-[10px] px-1.5 py-0.5"
+                          >
+                            {n.status}
+                          </Badge>
+                          <span className="font-semibold text-[var(--hm-navy)]">
+                            {n.template_code.replace(/_/g, " ")}
+                          </span>
+                        </div>
+                        <span>
+                          {new Date(n.created_at).toLocaleDateString("en-AU", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-sm font-medium text-[var(--hm-ink-body)]">
+                        {n.subject || "Notification from HAMZ Migration"}
+                      </p>
+                      <div className="mt-3 flex items-center justify-between text-xs text-[var(--hm-ink-muted)]">
+                        <span>Channel: {n.channel}</span>
+                        {!n.read_at ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => handleMarkNotificationRead(n.id)}
+                          >
+                            Mark as Read
+                          </Button>
+                        ) : (
+                          <span className="text-[11px] text-emerald-700">Read</span>
+                        )}
+                      </div>
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[var(--hm-ink-body)]">
-                      {m.body}
-                    </p>
+                  ))
+                ) : (
+                  <div className="rounded-lg border border-dashed border-[var(--hm-border-subtle)] p-8 text-center text-xs text-[var(--hm-ink-muted)]">
+                    No notifications or messages in your inbox yet.
                   </div>
-                ))}
+                )}
               </CardContent>
             </Card>
           )}

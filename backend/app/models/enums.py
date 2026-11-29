@@ -142,6 +142,7 @@ class DeliveryStatus(enum.StrEnum):
     SENT = "SENT"
     FAILED = "FAILED"
     DEAD_LETTER = "DEAD_LETTER"
+    CANCELLED = "CANCELLED"
 
 
 class WebhookStatus(enum.StrEnum):

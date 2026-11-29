@@ -21,6 +21,7 @@ from app.scanner.base import ScannerProvider, ScanOutcome
 from app.scanner.factory import get_scanner
 from app.security.audit import AuditService
 from app.security.rbac import AuthenticatedPrincipal, assert_applicant_access
+from app.services.notification_service import NotificationService
 from app.storage.base import StorageProvider
 from app.storage.local import LocalFilesystemStorageProvider
 
@@ -34,6 +35,7 @@ class DocumentService:
         storage: StorageProvider | None = None,
         scanner: ScannerProvider | None = None,
         repo: DocumentRepository | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self._db = db
         settings = get_settings()
@@ -41,6 +43,7 @@ class DocumentService:
         self._scanner = scanner or get_scanner()
         self._repo = repo or DocumentRepository(db)
         self._audit = AuditService(db)
+        self._notification_service = notification_service or NotificationService(db)
 
     def _validate_filename(self, filename: str) -> str:
         """Sanitize and validate filename against path traversal and control chars."""
@@ -848,7 +851,7 @@ class DocumentService:
             case_id=case_id,
             instructions=instructions,
             due_at=due_at,
-            commit=True,
+            commit=False,
         )
 
         self._audit.record(
@@ -865,8 +868,27 @@ class DocumentService:
                 "category": category.value,
                 "applicant_id": str(applicant_id),
             },
-            commit=True,
+            commit=False,
         )
+
+        # Enqueue transactional outbox notification
+        self._notification_service.enqueue_email_notification(
+            recipient_email=applicant.email_normalized,
+            recipient_name=applicant.full_name,
+            template_code="DOCUMENT_REQUESTED",
+            template_context={
+                "document_title": title,
+                "applicant_name": applicant.full_name,
+                "category": category.value,
+                "instructions": instructions
+                or "Please upload the requested document via the portal.",
+                "portal_url": "http://localhost:3000/portal/documents",
+            },
+            user_id=applicant.user_id or principal.user.id,
+            applicant_id=applicant.id,
+        )
+
+        self._db.commit()
         return req
 
     def list_document_requests(

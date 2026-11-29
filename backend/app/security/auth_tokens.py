@@ -12,6 +12,7 @@ from app.models.identity import AuthToken, User
 from app.security.passwords import hash_password
 from app.security.sessions import SessionService
 from app.security.tokens import generate_opaque_token, hash_token
+from app.services.notification_service import NotificationService
 
 
 @dataclass(frozen=True)
@@ -34,9 +35,15 @@ class MockEmailOutbox:
 class AuthTokenService:
     """Single-use email verification and password reset token lifecycle."""
 
-    def __init__(self, db: Session, outbox: MockEmailOutbox | None = None) -> None:
+    def __init__(
+        self,
+        db: Session,
+        outbox: MockEmailOutbox | None = None,
+        notification_service: NotificationService | None = None,
+    ) -> None:
         self._db = db
         self._outbox = outbox or MockEmailOutbox()
+        self._notification_service = notification_service or NotificationService(db)
 
     def issue_verification_token(
         self,
@@ -47,6 +54,7 @@ class AuthTokenService:
     ) -> str:
         settings = get_settings()
         current = now or datetime.now(UTC)
+        user = self._db.get(User, user_id)
         raw_token = generate_opaque_token(32)
         token_row = AuthToken(
             user_id=user_id,
@@ -55,8 +63,20 @@ class AuthTokenService:
             expires_at=current + timedelta(minutes=settings.auth_token_ttl_minutes),
         )
         self._db.add(token_row)
-        self._db.commit()
         self._outbox.queue(recipient=email, template_code="EMAIL_VERIFICATION")
+
+        verify_url = f"http://localhost:3000/auth/verify?token={raw_token}"
+        self._notification_service.enqueue_email_notification(
+            recipient_email=email,
+            recipient_name=user.full_name if user and user.full_name else "User",
+            template_code="AUTH_VERIFICATION",
+            template_context={
+                "applicant_name": user.full_name if user and user.full_name else "User",
+                "verification_url": verify_url,
+            },
+            user_id=user_id,
+        )
+        self._db.commit()
         return raw_token
 
     def consume_verification_token(self, *, raw_token: str, now: datetime | None = None) -> UUID:
@@ -97,8 +117,20 @@ class AuthTokenService:
             expires_at=current + timedelta(minutes=settings.auth_token_ttl_minutes),
         )
         self._db.add(token_row)
-        self._db.commit()
         self._outbox.queue(recipient=normalized, template_code="PASSWORD_RESET")
+
+        reset_url = f"http://localhost:3000/auth/reset-password?token={raw_token}"
+        self._notification_service.enqueue_email_notification(
+            recipient_email=normalized,
+            recipient_name=user.full_name if user.full_name else "User",
+            template_code="AUTH_PASSWORD_RESET",
+            template_context={
+                "applicant_name": user.full_name if user.full_name else "User",
+                "reset_url": reset_url,
+            },
+            user_id=user.id,
+        )
+        self._db.commit()
         return raw_token
 
     def consume_password_reset_token(

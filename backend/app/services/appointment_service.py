@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -31,6 +32,7 @@ from app.security.audit import AuditService
 from app.security.encryption import LocalFernetEncryptor, SecretEncryptor
 from app.security.rbac import AuthenticatedPrincipal
 from app.services.availability_service import is_calendar_sync_fresh, validate_iana_timezone
+from app.services.notification_service import NotificationService
 
 
 class AppointmentService:
@@ -44,6 +46,7 @@ class AppointmentService:
         meet_provider: MeetingProvider | None = None,
         encryptor: SecretEncryptor | None = None,
         min_notice_hours: int | None = None,
+        notification_service: NotificationService | None = None,
     ) -> None:
         self._db = db
         self._repo = repo or AppointmentRepository(db)
@@ -51,6 +54,7 @@ class AppointmentService:
         self._meet_provider = meet_provider or default_mock_meet_provider
         self._encryptor = encryptor or LocalFernetEncryptor()
         self._audit = AuditService(db)
+        self._notification_service = notification_service or NotificationService(db)
         self._min_notice_hours = (
             min_notice_hours
             if min_notice_hours is not None
@@ -462,6 +466,58 @@ class AppointmentService:
             commit=False,
         )
 
+        # 11. Transactional Outbox: Confirmation Email & 24h Reminder
+        applicant = (
+            self._db.get(Applicant, appointment.applicant_id) if appointment.applicant_id else None
+        )
+        recipient_email = applicant.email_normalized if applicant else principal.user.email
+        recipient_name = (
+            applicant.full_name if applicant else (principal.user.full_name or "Applicant")
+        )
+
+        melbourne_tz = ZoneInfo("Australia/Melbourne")
+        karachi_tz = ZoneInfo("Asia/Karachi")
+        melbourne_str = appointment.starts_at.astimezone(melbourne_tz).strftime(
+            "%A, %d %B %Y at %I:%M %p %Z"
+        )
+        karachi_str = appointment.starts_at.astimezone(karachi_tz).strftime(
+            "%A, %d %B %Y at %I:%M %p %Z"
+        )
+        ref = f"HAMZ-APPT-{str(appointment.id)[:8].upper()}"
+
+        online_join_url: str | None = None
+        if meeting_detail and meeting_detail.join_url_ciphertext:
+            try:
+                online_join_url = self._encryptor.decrypt(meeting_detail.join_url_ciphertext)
+            except Exception:
+                online_join_url = None
+
+        context = {
+            "reference": ref,
+            "applicant_name": recipient_name,
+            "consultation_type_name": consultation_type.name,
+            "melbourne_time": melbourne_str,
+            "karachi_time": karachi_str,
+            "meeting_mode_label": appointment.meeting_mode.value,
+            "join_url": online_join_url,
+            "portal_url": "http://localhost:3000/portal/appointments",
+        }
+
+        self._notification_service.enqueue_email_notification(
+            recipient_email=recipient_email,
+            recipient_name=recipient_name,
+            template_code="APPOINTMENT_CONFIRMATION",
+            template_context=context,
+            user_id=applicant.user_id if (applicant and applicant.user_id) else principal.user.id,
+            applicant_id=appointment.applicant_id,
+        )
+
+        self._notification_service.schedule_appointment_24h_reminder(
+            appointment_id=appointment.id,
+            starts_at=appointment.starts_at,
+            now=current_time,
+        )
+
         self._db.commit()
         return self._to_appointment_response(appointment)
 
@@ -558,6 +614,41 @@ class AppointmentService:
             },
             commit=False,
         )
+
+        # Transactional Outbox: Cancellation Email & Cancel Reminders
+        applicant = self._db.get(Applicant, appt.applicant_id) if appt.applicant_id else None
+        recipient_email = applicant.email_normalized if applicant else principal.user.email
+        recipient_name = (
+            applicant.full_name if applicant else (principal.user.full_name or "Applicant")
+        )
+
+        melbourne_tz = ZoneInfo("Australia/Melbourne")
+        karachi_tz = ZoneInfo("Asia/Karachi")
+        melbourne_str = appt.starts_at.astimezone(melbourne_tz).strftime(
+            "%A, %d %B %Y at %I:%M %p %Z"
+        )
+        karachi_str = appt.starts_at.astimezone(karachi_tz).strftime("%A, %d %B %Y at %I:%M %p %Z")
+        ref = f"HAMZ-APPT-{str(appt.id)[:8].upper()}"
+
+        context = {
+            "reference": ref,
+            "applicant_name": recipient_name,
+            "melbourne_time": melbourne_str,
+            "karachi_time": karachi_str,
+            "reason": payload.reason,
+            "portal_url": "http://localhost:3000/portal/appointments",
+        }
+
+        self._notification_service.enqueue_email_notification(
+            recipient_email=recipient_email,
+            recipient_name=recipient_name,
+            template_code="APPOINTMENT_CANCELLED",
+            template_context=context,
+            user_id=applicant.user_id if (applicant and applicant.user_id) else principal.user.id,
+            applicant_id=appt.applicant_id,
+        )
+
+        self._notification_service.cancel_appointment_reminders(appt.id)
 
         self._db.commit()
         return self._to_appointment_response(appt)
@@ -706,6 +797,54 @@ class AppointmentService:
                 "staff_override": staff_override,
             },
             commit=False,
+        )
+
+        # Transactional Outbox: Reschedule Email & Update 24h Reminder
+        applicant = self._db.get(Applicant, appt.applicant_id) if appt.applicant_id else None
+        recipient_email = applicant.email_normalized if applicant else principal.user.email
+        recipient_name = (
+            applicant.full_name if applicant else (principal.user.full_name or "Applicant")
+        )
+
+        melbourne_tz = ZoneInfo("Australia/Melbourne")
+        karachi_tz = ZoneInfo("Asia/Karachi")
+        melbourne_str = appt.starts_at.astimezone(melbourne_tz).strftime(
+            "%A, %d %B %Y at %I:%M %p %Z"
+        )
+        karachi_str = appt.starts_at.astimezone(karachi_tz).strftime("%A, %d %B %Y at %I:%M %p %Z")
+        ref = f"HAMZ-APPT-{str(appt.id)[:8].upper()}"
+
+        meeting_detail = self._repo.get_meeting_detail(appt.id)
+        join_url = None
+        if meeting_detail and meeting_detail.join_url_ciphertext:
+            try:
+                join_url = self._encryptor.decrypt(meeting_detail.join_url_ciphertext)
+            except Exception:
+                join_url = None
+
+        context = {
+            "reference": ref,
+            "applicant_name": recipient_name,
+            "melbourne_time": melbourne_str,
+            "karachi_time": karachi_str,
+            "reason": payload.reason or "Rescheduled per request",
+            "join_url": join_url,
+            "portal_url": "http://localhost:3000/portal/appointments",
+        }
+
+        self._notification_service.enqueue_email_notification(
+            recipient_email=recipient_email,
+            recipient_name=recipient_name,
+            template_code="APPOINTMENT_RESCHEDULED",
+            template_context=context,
+            user_id=applicant.user_id if (applicant and applicant.user_id) else principal.user.id,
+            applicant_id=appt.applicant_id,
+        )
+
+        self._notification_service.schedule_appointment_24h_reminder(
+            appointment_id=appt.id,
+            starts_at=appt.starts_at,
+            now=current_time,
         )
 
         self._db.commit()

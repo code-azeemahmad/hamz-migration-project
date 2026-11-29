@@ -76,6 +76,16 @@ class Settings(BaseSettings):
     clamav_timeout_seconds: float = 5.0
     max_upload_size_bytes: int = Field(default=25 * 1024 * 1024, ge=1, le=100 * 1024 * 1024)
 
+    # WP13 Communications & Background Jobs settings
+    email_provider_mode: Literal["local", "ses", "mock"] = "local"
+    email_vault_path: str = Field(
+        default="storage/emails",
+        description="Private local filesystem email outbox root outside public web directories.",
+    )
+    background_worker_poll_interval_seconds: float = Field(default=2.0, ge=0.1, le=60.0)
+    background_worker_max_attempts: int = Field(default=3, ge=1, le=10)
+    background_worker_batch_size: int = Field(default=10, ge=1, le=100)
+
     @field_validator("database_url")
     @classmethod
     def validate_database_url(cls, value: str) -> str:

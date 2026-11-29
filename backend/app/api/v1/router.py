@@ -11,6 +11,8 @@ from app.api.v1.cases import admin_cases_router, applicant_cases_router
 from app.api.v1.documents import admin_documents_router, applicant_documents_router
 from app.api.v1.enquiries import admin_enquiries_router, applicant_enquiries_router
 from app.api.v1.health import router as health_router
+from app.api.v1.jobs import admin_jobs_router
+from app.api.v1.notifications import applicant_notifications_router
 from app.api.v1.protected import router as protected_router
 from app.api.v1.public import router as public_router
 
@@ -35,3 +37,7 @@ api_v1_router.include_router(public_booking_router)
 api_v1_router.include_router(applicant_appointments_router)
 api_v1_router.include_router(consultant_appointments_router)
 api_v1_router.include_router(admin_appointments_router)
+
+# WP13 Communications & Background Jobs Routers
+api_v1_router.include_router(applicant_notifications_router)
+api_v1_router.include_router(admin_jobs_router)

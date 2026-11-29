@@ -52,6 +52,8 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /applicant/appointments/{appointment_id}` (get appointment detail and meeting link; IDOR guarded: applicant owner, assigned consultant, or super_admin/operations_staff only; unassigned consultants rejected with 403)
 - `POST /applicant/appointments/{appointment_id}/reschedule` (reschedule appointment; 24h notice enforced for applicants; scoped to applicant owner, assigned consultant, or staff; unassigned rejected with 403)
 - `POST /applicant/appointments/{appointment_id}/cancel` (cancel appointment; 24h notice enforced for applicants; scoped to applicant owner, assigned consultant, or staff; unassigned rejected with 403)
+- `GET /applicant/notifications` (list caller's notifications and unread status; strictly scoped to authenticated applicant; IDOR guarded)
+- `PATCH /applicant/notifications/{id}/read` (mark notification as read; verifies applicant ownership and requires CSRF header)
 - `/applicant/messages`
 
 ### Public Booking (`/api/v1/public/booking/`)
@@ -92,6 +94,8 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /admin/documents/{document_id}/download` (staff document streaming download with access logging; requires `document:download`)
 - `POST /admin/documents/requests` (create formal document request for applicant; requires `document:request`)
 - `PATCH /admin/documents/requests/{request_id}` (update document request status [ACCEPTED, REJECTED, CANCELLED]; requires `document:review`)
+- `GET /admin/jobs/status` (query background worker queue metrics: backlog, sent, dead-letter, oldest queued; requires `audit:read` or admin privilege)
+- `POST /admin/jobs/sweep` (trigger on-demand background worker batch sweep of queued jobs & reminders; requires `task:manage` and CSRF header)
 - `/admin/applicants`
 - `/admin/assessments`
 - `/admin/appointments`
@@ -153,6 +157,11 @@ The source brief recommends short-lived access, secure refresh handling, HttpOnl
   - `GET, POST /api/admin/cases/[id]/notes` → `GET, POST /api/v1/admin/cases/{id}/notes`
   - `GET, POST /api/admin/cases/[id]/tasks` → `GET, POST /api/admin/cases/{id}/tasks`
   - `PATCH /api/admin/tasks/[id]` → `PATCH /api/v1/admin/tasks/{id}`
+- **Protected Notifications & Background Jobs Proxies (WP13):**
+  - `GET /api/applicant/notifications` → `GET /api/v1/applicant/notifications`
+  - `PATCH /api/applicant/notifications/[id]/read` → `PATCH /api/v1/applicant/notifications/{id}/read`
+  - `GET /api/admin/jobs/status` → `GET /api/v1/admin/jobs/status`
+  - `POST /api/admin/jobs/sweep` → `POST /api/v1/admin/jobs/sweep`
 - **Cookie Transport:** Next.js receives the HttpOnly `hamz_session` cookie from the browser and forwards it via `Cookie: hamz_session=...` to FastAPI. Fast-API `Set-Cookie` response headers are transparently returned to the browser.
 - **CSRF Token Lifecycle & Concurrency Hardening (`WP9.5B` & `WP9.5C`):** The backend issues an opaque CSRF token on login, refresh, challenge, password changes, and explicit bootstrap requests (`POST /api/v1/auth/csrf-bootstrap`). The frontend passes this token via the `X-CSRF-Token` header for state-changing operations. Next.js validates the request `Origin` before proxying to FastAPI. To prevent token invalidation across concurrent requests and multiple open tabs, the backend maintains a dual-hash sliding window in `sessions.csrf_token_hash` (`VARCHAR(128)`): one current 64-character SHA-256 hex digest and one previous 64-character SHA-256 hex digest concatenated into 128 characters. FastAPI row-locks the session record (`SELECT ... FOR UPDATE`) during rotation and compares candidate hashes in constant time without short-circuiting. The sliding window is strictly limited to two tokens (a 3rd rotation evicts the oldest). In addition, `bffClient` deduplicates concurrent in-flight bootstrap calls, tracks monotonic arrival timestamps to eliminate out-of-order regression, and transparently self-heals via a single retry in `bffClient.logout()` and `bffClient.refreshSession()` on `403 CSRF_INVALID`.
 - **Cache Invalidation:** Authenticated responses return `Cache-Control: no-store, no-cache, must-revalidate` to prevent intermediary or browser caching of sensitive data.

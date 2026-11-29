@@ -147,3 +147,25 @@ In response to the independent WP12A audit findings, the scheduling engine under
    - Integrated into `AvailabilityService` and `AppointmentService` for booking and rescheduling calculations.
    - Documented as an unratified technical default pending formal Project Owner ratification under `LBV-07`.
 
+## 13. Work Package 13 Outbox & Notification Integration Baseline (2026-11-29)
+
+As part of WP13 (`HM-017`), appointment scheduling is directly integrated with the transactional notification outbox and background worker:
+
+1. **Atomic Booking Outbox Enqueueing:**
+   - When `AppointmentService.book_appointment()` commits a booking, it atomically enqueues an `APPOINTMENT_CONFIRMATION` notification in the outbox (`status=QUEUED`) along with an immediate background delivery job.
+   - It also schedules an automated 24-hour appointment reminder (`24_HOUR_EMAIL`) in the outbox set to fire at `starts_at - 24 hours` (`status=QUEUED`).
+
+2. **Rescheduling Outbox Updates:**
+   - When an appointment is rescheduled via `reschedule_appointment()`, it atomically:
+     - Enqueues an `APPOINTMENT_RESCHEDULED` notification with updated Melbourne and Pakistan timestamps.
+     - Reschedules the existing pending 24-hour reminder job in `background_jobs` to the new `starts_at - 24 hours` time.
+
+3. **Cancellation Lifecycle & Reminder Annulment:**
+   - When an appointment is cancelled via `cancel_appointment()`, it atomically:
+     - Enqueues an `APPOINTMENT_CANCELLED` notification.
+     - Transitions any pending 24-hour reminder jobs in `background_jobs` from `QUEUED` to `CANCELLED` (leveraging Alembic migration `0009_delivery_status_cancelled`), guaranteeing that applicants do not receive reminders for cancelled consultations.
+
+4. **Zero-Spend Local Email Vault:**
+   - In local development, all confirmation, reminder, reschedule, and cancellation emails are formatted by `EmailTemplateEngine` and written to `backend/storage/emails/` with POSIX `0700`/`0600` permissions. No external SES calls or cloud spend are incurred.
+
+

@@ -197,3 +197,52 @@ sequenceDiagram
         Worker->>DB: Update scan_status=INFECTED/REJECTED, document_status=REJECTED + audit_log
     end
 ```
+
+### 12.3 Transactional Notification Outbox & Background Jobs Architecture (`WP13` / `HM-017`)
+To guarantee reliable delivery of notifications without coupling critical business operations to upstream email provider latency or outages, HAMZ Migration implements the **Transactional Outbox Pattern**:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Authenticated Applicant / Staff
+    participant BFF as Next.js BFF
+    participant API as FastAPI Backend Service
+    participant DB as RDS PostgreSQL (Atomic Tx)
+    participant Worker as BackgroundJobRunner Worker
+    participant Storage as Local Email Vault / SES
+
+    User->>BFF: Submit business action (e.g. book appointment)
+    BFF->>API: Forward request with session & CSRF
+    API->>API: Validate authorization & business constraints
+    rect rgb(240, 248, 255)
+        Note over API,DB: Single ACID Database Transaction
+        API->>DB: 1. Persist business record (Appointment / Case / User)
+        API->>DB: 2. Insert outbox Notification (status=QUEUED)
+        API->>DB: 3. Insert BackgroundJob (job_type=EMAIL_NOTIFICATION, status=QUEUED)
+        opt Scheduled Future Reminder (e.g. 24h prior)
+            API->>DB: 4. Insert 24h reminder BackgroundJob (scheduled_for = starts_at - 24h)
+        end
+    end
+    API-->>BFF: 200 OK / 201 Created (immediate response)
+    BFF-->>User: Immediate success confirmation
+
+    loop Worker Loop (Autonomous or On-Demand)
+        Worker->>DB: SELECT ... FOR UPDATE SKIP LOCKED (claim batch)
+        DB-->>Worker: Return claimed jobs (status -> IN_PROGRESS)
+        Worker->>Storage: Render template & deliver email
+        alt Delivery Succeeded
+            Worker->>DB: UPDATE BackgroundJob & Notification status=SENT, completed_at=now()
+        else Upstream Failure (attempts < 3)
+            Worker->>DB: UPDATE status=QUEUED, scheduled_for = now() + (30s * 2^attempts)
+        else Upstream Failure (attempts >= 3)
+            Worker->>DB: UPDATE BackgroundJob status=DEAD_LETTER, Notification status=FAILED
+        end
+    end
+```
+
+#### Outbox & Background Worker Principles:
+1. **Guaranteed Delivery without Two-Phase Commit:** Business entities, `notifications`, and `background_jobs` are committed in the same database transaction. An email provider outage never rolls back an appointment or document request.
+2. **PostgreSQL SKIP LOCKED Concurrency:** Workers query pending jobs using `SELECT ... FOR UPDATE SKIP LOCKED`. Multiple worker instances execute concurrently across pods without job collisions or race conditions.
+3. **Exponential Backoff & Dead-Letter Isolation:** Failed jobs retry up to 3 times with exponential backoff ($30 \times 2^{\text{attempts}}$ seconds). Jobs exceeding the retry limit transition to `DEAD_LETTER` with `last_error` recorded, preventing toxic jobs from blocking the queue.
+4. **Local Security & Zero Cloud Spend:** Under local development (`EMAIL_PROVIDER_MODE=local`), `LocalFilesystemEmailProvider` writes RFC 822 / HTML preview files to `backend/storage/emails/` with POSIX `0700` directory and `0600` file permissions. Amazon SES is stubbed and fails closed.
+5. **Anti-XSS & Dual-Timezone Templates:** `EmailTemplateEngine` strictly escapes all user-supplied context variables against HTML injection and formats appointment times in both Melbourne (`Australia/Melbourne`, AEDT/AEST) and Pakistan (`Asia/Karachi`, PKT).

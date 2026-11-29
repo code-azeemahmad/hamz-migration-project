@@ -39,7 +39,9 @@ import {
   type BffEnquiry,
   type BffExternalCalendarConnection,
   type BffInternalNote,
+  type BffQueueStats,
   type BffTask,
+  type BffWorkerSweepResponse,
 } from "@/lib/bff-client";
 import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
 import { cn } from "@/lib/utilities/cn";
@@ -87,6 +89,27 @@ export function AdminCommandCenterPrototype() {
   const [newNoteBody, setNewNoteBody] = useState("");
   const [newTaskTitle, setNewTaskTitle] = useState("");
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [queueStats, setQueueStats] = useState<BffQueueStats | null>(null);
+  const [sweepResult, setSweepResult] = useState<BffWorkerSweepResponse | null>(null);
+  const [sweepLoading, setSweepLoading] = useState(false);
+
+  const loadQueueStats = useCallback(() => {
+    if (isAuthenticated && isStaff) {
+      bffClient.getAdminJobStatus().then((res) => {
+        if (res.data) setQueueStats(res.data);
+      });
+    }
+  }, [isAuthenticated, isStaff]);
+
+  const handleTriggerSweep = async () => {
+    setSweepLoading(true);
+    const res = await bffClient.triggerAdminJobSweep(20);
+    setSweepLoading(false);
+    if (res.data) {
+      setSweepResult(res.data);
+      loadQueueStats();
+    }
+  };
 
   const loadLiveCases = useCallback(() => {
     if (isAuthenticated && isStaff) {
@@ -124,7 +147,8 @@ export function AdminCommandCenterPrototype() {
     loadLiveCases();
     loadLiveEnquiries();
     loadLiveAppointments();
-  }, [loadLiveCases, loadLiveEnquiries, loadLiveAppointments]);
+    loadQueueStats();
+  }, [loadLiveCases, loadLiveEnquiries, loadLiveAppointments, loadQueueStats]);
 
   useEffect(() => {
     if (selectedCase) {
@@ -639,6 +663,77 @@ export function AdminCommandCenterPrototype() {
                   </p>
                 </Card>
               </div>
+
+              {/* WP13: Transactional Notification Outbox & Background Worker */}
+              <Card className="bg-white">
+                <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hm-border-subtle)] pb-3">
+                  <div>
+                    <CardTitle className="text-base font-semibold text-[var(--hm-navy)]">
+                      Notification Outbox &amp; Background Worker Engine (HM-017)
+                    </CardTitle>
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      PostgreSQL transactional outbox queue with SKIP LOCKED concurrency, exponential backoff retries, and local filesystem email previews.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={loadQueueStats}
+                    >
+                      Refresh Queue
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={sweepLoading}
+                      onClick={handleTriggerSweep}
+                    >
+                      {sweepLoading ? "Running..." : "Trigger Worker Sweep"}
+                    </Button>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-5 space-y-4">
+                  {queueStats ? (
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-xs space-y-1">
+                        <span className="font-semibold text-[var(--hm-navy)]">Background Jobs</span>
+                        <div className="grid grid-cols-2 gap-1 pt-1 text-[var(--hm-ink-muted)]">
+                          <span>Queued: <strong className="text-[var(--hm-navy)]">{queueStats.jobs_queued}</strong></span>
+                          <span>Sending: <strong className="text-[var(--hm-navy)]">{queueStats.jobs_sending}</strong></span>
+                          <span>Sent: <strong className="text-emerald-700">{queueStats.jobs_sent}</strong></span>
+                          <span>Dead Letter: <strong className="text-rose-700">{queueStats.jobs_dead_letter}</strong></span>
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-xs space-y-1">
+                        <span className="font-semibold text-[var(--hm-navy)]">Notifications Outbox</span>
+                        <div className="grid grid-cols-2 gap-1 pt-1 text-[var(--hm-ink-muted)]">
+                          <span>Queued: <strong className="text-[var(--hm-navy)]">{queueStats.notifications_queued}</strong></span>
+                          <span>Sent: <strong className="text-emerald-700">{queueStats.notifications_sent}</strong></span>
+                          <span>Failed: <strong className="text-rose-700">{queueStats.notifications_failed}</strong></span>
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-xs space-y-1">
+                        <span className="font-semibold text-[var(--hm-navy)]">Appointment Reminders</span>
+                        <div className="grid grid-cols-2 gap-1 pt-1 text-[var(--hm-ink-muted)]">
+                          <span>Queued: <strong className="text-[var(--hm-navy)]">{queueStats.reminders_queued}</strong></span>
+                          <span>Sent: <strong className="text-emerald-700">{queueStats.reminders_sent}</strong></span>
+                          <span>Cancelled: <strong className="text-slate-500">{queueStats.reminders_cancelled}</strong></span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      {isAuthenticated && isStaff ? "Loading queue metrics..." : "Sign in as staff to monitor background jobs."}
+                    </p>
+                  )}
+                  {sweepResult && (
+                    <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded p-2">
+                      Sweep completed in {sweepResult.duration_seconds}s: {sweepResult.jobs_processed} email jobs and {sweepResult.reminders_processed} reminders processed.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
 
               {/* Live Cases Section if available */}
               {isAuthenticated && liveCases && liveCases.length > 0 && (

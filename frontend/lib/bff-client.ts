@@ -304,6 +304,41 @@ export interface BffCalendarSyncTriggerResponse {
   recreated_events: number;
 }
 
+export interface BffNotification {
+  id: string;
+  user_id: string;
+  applicant_id?: string | null;
+  channel: string;
+  template_code: string;
+  subject?: string | null;
+  status: string;
+  read_at?: string | null;
+  sent_at?: string | null;
+  created_at: string;
+}
+
+export interface BffQueueStats {
+  jobs_queued: number;
+  jobs_sending: number;
+  jobs_sent: number;
+  jobs_failed: number;
+  jobs_dead_letter: number;
+  notifications_queued: number;
+  notifications_sent: number;
+  notifications_failed: number;
+  reminders_queued: number;
+  reminders_sent: number;
+  reminders_cancelled: number;
+}
+
+export interface BffWorkerSweepResponse {
+  status: string;
+  jobs_processed: number;
+  reminders_processed: number;
+  errors_count: number;
+  duration_seconds: number;
+}
+
 export interface BffError {
   detail: string;
   error?: string;
@@ -914,4 +949,33 @@ export const bffClient = {
     bffFetch<BffCalendarSyncTriggerResponse>("/api/admin/appointments/sync-trigger", {
       method: "POST",
     }),
+
+  getApplicantNotifications: (params?: { limit?: number; offset?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.limit) query.set("limit", String(params.limit));
+    if (params?.offset) query.set("offset", String(params.offset));
+    const qs = query.toString();
+    return bffFetch<BffNotification[]>(`/api/applicant/notifications${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  markNotificationRead: (notificationId: string) =>
+    bffFetch<BffNotification>(`/api/applicant/notifications/${notificationId}/read`, {
+      method: "PATCH",
+    }),
+
+  getAdminJobStatus: () =>
+    bffFetch<BffQueueStats>("/api/admin/jobs/status", {
+      method: "GET",
+    }),
+
+  triggerAdminJobSweep: (batchSize?: number) => {
+    const query = new URLSearchParams();
+    if (batchSize) query.set("batch_size", String(batchSize));
+    const qs = query.toString();
+    return bffFetch<BffWorkerSweepResponse>(`/api/admin/jobs/sweep${qs ? `?${qs}` : ""}`, {
+      method: "POST",
+    });
+  },
 };

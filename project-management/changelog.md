@@ -2,6 +2,54 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-11-29 (WP13 — Communications, Queued Notifications & Background Jobs Engine)
+- Completed implementation of **WP13 (HM-017)**: Durable, local-first transactional notification outbox and background job engine.
+- **Alembic Database Migration (`0009_delivery_status_cancelled`):**
+  - Added `'CANCELLED'` status value to PostgreSQL `delivery_status_enum` to support clean annulment of scheduled 24-hour appointment reminders when an appointment is cancelled.
+  - Executed cleanly via `MIGRATION_DATABASE_URL` as database owner `hamz_migration`.
+- **Communications Package & Pluggable Email Providers (`backend/app/communications/`):**
+  - Defined `EmailMessage`, `EmailDeliveryResult`, and abstract `EmailProvider` protocol in `base.py`.
+  - Implemented `LocalFilesystemEmailProvider` in `local_email.py`: writes RFC 822 / HTML preview files to `backend/storage/emails/` with strict POSIX `0700` directory and `0600` file permissions; maintains zero cloud spend ($0.00 AWS).
+  - Implemented `AmazonSESEmailProvider` stub in `ses_email.py`: fails closed locally with HTTP 501 `AWS_SES_NOT_AUTHORIZED` until Phase 1 Exit Gate is passed.
+  - Implemented `EmailTemplateEngine` in `templates.py`: supports all 7 required notification templates (`APPOINTMENT_CONFIRMATION`, `APPOINTMENT_REMINDER_24H`, `APPOINTMENT_RESCHEDULED`, `APPOINTMENT_CANCELLED`, `DOCUMENT_REQUESTED`, `AUTH_VERIFICATION`, `AUTH_PASSWORD_RESET`).
+  - Integrated anti-XSS HTML escaping on all user-supplied template parameters and dual-timezone formatting for Melbourne (`Australia/Melbourne`, AEDT/AEST) and Pakistan (`Asia/Karachi`, PKT).
+  - Implemented `EmailProviderFactory` in `factory.py`.
+- **Transactional Outbox Repositories & Services (`backend/app/repositories/`, `backend/app/services/`):**
+  - Implemented `NotificationRepository`: handles `create_notification()`, `create_background_job()`, `claim_queued_jobs()` (with `SELECT ... FOR UPDATE SKIP LOCKED`), `claim_queued_reminders()` (with `SKIP LOCKED`), `list_for_applicant()`, `get_queue_stats()`, and reminder cancellation.
+  - Implemented `NotificationService`: provides `enqueue_email_notification()`, `schedule_appointment_24h_reminder()`, `cancel_appointment_reminders()`, `list_applicant_notifications()`, `mark_as_read()`, and `get_queue_stats()`.
+- **Business Event Transactional Outbox Wiring:**
+  - `AppointmentService.book_appointment()`: Atomically commits booking + `APPOINTMENT_CONFIRMATION` notification + immediate job + 24-hour reminder (`24_HOUR_EMAIL`) scheduled at `starts_at - 24 hours`.
+  - `AppointmentService.reschedule_appointment()`: Atomically commits reschedule + `APPOINTMENT_RESCHEDULED` notification + updates the pending 24-hour reminder schedule in `background_jobs`.
+  - `AppointmentService.cancel_appointment()`: Atomically commits cancellation + `APPOINTMENT_CANCELLED` notification + marks pending 24-hour reminder jobs as `CANCELLED`.
+  - `DocumentService.create_document_request()`: Atomically commits document request + `DOCUMENT_REQUESTED` notification.
+  - `AuthTokenService`: Atomically commits verification and password reset tokens + outbox notifications (`AUTH_VERIFICATION`, `AUTH_PASSWORD_RESET`).
+- **Background Worker Engine (`backend/app/jobs/worker.py`):**
+  - Implemented `BackgroundJobRunner`: processes batches of pending jobs and appointment reminders.
+  - Enforces concurrency safety across multiple workers using PostgreSQL `SELECT ... FOR UPDATE SKIP LOCKED`.
+  - Implemented exponential backoff retry policy ($30 \times 2^{\text{attempts}}$ seconds) up to a maximum of 3 attempts.
+  - Implemented dead-letter queue isolation: transitions failed jobs to `DEAD_LETTER` with `last_error` recorded, updating the corresponding `Notification` to `FAILED`.
+  - Implemented CLI runner `run_worker_loop()` supporting both `--once` single-sweep and continuous polling modes.
+- **REST API Endpoints (`backend/app/api/v1/`):**
+  - `GET /api/v1/applicant/notifications`: Lists applicant's notifications (ownership enforced; IDOR protected).
+  - `PATCH /api/v1/applicant/notifications/{id}/read`: Marks notification as read (ownership verified; CSRF enforced).
+  - `GET /api/v1/admin/jobs/status`: Returns queue backlog, sent, and dead-letter counts.
+  - `POST /api/v1/admin/jobs/sweep`: Triggers an on-demand worker sweep (requires `task:manage` permission and CSRF).
+  - Mounted routers in `backend/app/api/v1/router.py`. Rebuilt and restarted `hamz-local-backend` container.
+- **Next.js BFF Integration & UI Components (`frontend/`):**
+  - Created BFF Route Handlers:
+    - `/api/applicant/notifications`
+    - `/api/applicant/notifications/[id]/read`
+    - `/api/admin/jobs/status`
+    - `/api/admin/jobs/sweep`
+  - Extended typed SDK client `bffClient` (`frontend/lib/bff-client.ts`) with `listApplicantNotifications()`, `markNotificationRead()`, `getBackgroundJobsStatus()`, and `sweepBackgroundJobs()`.
+  - Integrated notifications into `ApplicantPortalPrototype` with unread badge counter and "Mark as Read" action.
+  - Integrated queue metrics cards and "Trigger Worker Sweep" button into `AdminCommandCenterPrototype`.
+- **Verification Evidence:**
+  - Backend: 70/70 pytest tests passing against PostgreSQL 16 (15 tests in `backend/tests/test_wp13_notifications.py`).
+  - Frontend: 67/67 Vitest tests passing across 8 test suites (including 5 new tests in `frontend/tests/bff-notifications.test.ts`).
+  - Code Quality: `ruff check` (clean), `ruff format` (91 files clean), `mypy` (94 source files in `app`, 0 errors), Next.js `typecheck` (clean), ESLint (0 errors, 0 warnings), Next.js production build passing (58 static/prerendered routes).
+  - Zero commits or pushes; Phase 1 Exit Gate remains `BLOCKED`; $0 AWS spend.
+
 ## 2026-11-29 (WP12B — Scheduling Security & Integration Remediation)
 - Resolved all 6 findings from the independent WP12A acceptance audit (`DEF-WP12-01` through `DEF-WP12-06`).
 - **DEF-WP12-01 & DEF-WP12-02 (Consultant Authorization & Meeting URL Decryption Gating):**
