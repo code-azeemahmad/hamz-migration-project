@@ -13,6 +13,7 @@ from app.core.exceptions import AppError
 from app.models.appointments import (
     Appointment,
     ConsultantAvailabilityRule,
+    ConsultantBlackout,
     ExternalCalendarConnection,
 )
 from app.models.enums import AppointmentStatus, MeetingMode, UserStatus
@@ -867,3 +868,410 @@ def test_appointment_rest_api_endpoints(client: TestClient) -> None:
         )
         assert sync_trigger_res.status_code == 200
         assert sync_trigger_res.json()["status"] == "OK"
+
+
+# ===========================================================================
+# 6. WP12B Targeted Remediation Tests
+# ===========================================================================
+def test_consultant_scoping_and_meeting_url_security() -> None:
+    """DEF-WP12-01 & DEF-WP12-02: Scoped consultant access and meeting URL protection."""
+    from app.security.rbac import AuthenticatedPrincipal
+
+    engine = create_engine(DB_URL, future=True)
+    with Session(engine) as db:
+        repo = AppointmentRepository(db)
+        service = AppointmentService(db, repo)
+
+        # 1. Create Consultant A and Consultant B
+        cid_a, _, _ = _create_user_with_session(
+            db, email=f"cons.a.{uuid4().hex[:8]}@example.com", role_code="consultant"
+        )
+        cid_b, _, _ = _create_user_with_session(
+            db, email=f"cons.b.{uuid4().hex[:8]}@example.com", role_code="consultant"
+        )
+
+        # Add daily availability rules for Consultant A
+        for dow in range(7):
+            repo.create_availability_rule(
+                ConsultantAvailabilityRule(
+                    consultant_user_id=cid_a,
+                    iana_timezone="Australia/Melbourne",
+                    day_of_week=dow,
+                    local_start_time=time(8, 0),
+                    local_end_time=time(18, 0),
+                    is_active=True,
+                )
+            )
+
+        # 2. Create Applicant 1 and Applicant 2
+        uid_app1, _, _ = _create_user_with_session(
+            db, email=f"app.1.{uuid4().hex[:8]}@example.com", role_code="applicant"
+        )
+        applicant1 = Applicant(
+            user_id=uid_app1,
+            email_normalized=f"app.1.{uid_app1.hex[:8]}@example.com",
+            full_name="Applicant One",
+        )
+        db.add(applicant1)
+
+        uid_app2, _, _ = _create_user_with_session(
+            db, email=f"app.2.{uuid4().hex[:8]}@example.com", role_code="applicant"
+        )
+        applicant2 = Applicant(
+            user_id=uid_app2,
+            email_normalized=f"app.2.{uid_app2.hex[:8]}@example.com",
+            full_name="Applicant Two",
+        )
+        db.add(applicant2)
+
+        # 3. Create Operations Staff
+        uid_ops, _, _ = _create_user_with_session(
+            db, email=f"ops.{uuid4().hex[:8]}@example.com", role_code="operations_staff"
+        )
+        db.flush()
+
+        # Build AuthenticatedPrincipal objects
+        user_ca = db.get(User, cid_a)
+        user_cb = db.get(User, cid_b)
+        user_a1 = db.get(User, uid_app1)
+        user_a2 = db.get(User, uid_app2)
+        user_ops = db.get(User, uid_ops)
+
+        sess_ca = db.scalar(select(SessionRecord).where(SessionRecord.user_id == cid_a))
+        sess_cb = db.scalar(select(SessionRecord).where(SessionRecord.user_id == cid_b))
+        sess_a1 = db.scalar(select(SessionRecord).where(SessionRecord.user_id == uid_app1))
+        sess_a2 = db.scalar(select(SessionRecord).where(SessionRecord.user_id == uid_app2))
+        sess_ops = db.scalar(select(SessionRecord).where(SessionRecord.user_id == uid_ops))
+
+        assert (
+            user_ca
+            and user_cb
+            and user_a1
+            and user_a2
+            and user_ops
+            and sess_ca
+            and sess_cb
+            and sess_a1
+            and sess_a2
+            and sess_ops
+        )
+
+        p_cons_a = AuthenticatedPrincipal(
+            user=user_ca,
+            session=sess_ca,
+            roles=frozenset({"consultant"}),
+            permissions=frozenset(
+                {"appointment:read", "appointment:manage", "appointment:reschedule"}
+            ),
+            applicant_id=None,
+            correlation_id=uuid4(),
+            ip_hash="ip-ca",
+        )
+        p_cons_b = AuthenticatedPrincipal(
+            user=user_cb,
+            session=sess_cb,
+            roles=frozenset({"consultant"}),
+            permissions=frozenset(
+                {"appointment:read", "appointment:manage", "appointment:reschedule"}
+            ),
+            applicant_id=None,
+            correlation_id=uuid4(),
+            ip_hash="ip-cb",
+        )
+        p_app1 = AuthenticatedPrincipal(
+            user=user_a1,
+            session=sess_a1,
+            roles=frozenset({"applicant"}),
+            permissions=frozenset(
+                {"appointment:read", "appointment:manage", "appointment:reschedule"}
+            ),
+            applicant_id=applicant1.id,
+            correlation_id=uuid4(),
+            ip_hash="ip-a1",
+        )
+        p_app2 = AuthenticatedPrincipal(
+            user=user_a2,
+            session=sess_a2,
+            roles=frozenset({"applicant"}),
+            permissions=frozenset(
+                {"appointment:read", "appointment:manage", "appointment:reschedule"}
+            ),
+            applicant_id=applicant2.id,
+            correlation_id=uuid4(),
+            ip_hash="ip-a2",
+        )
+        p_ops = AuthenticatedPrincipal(
+            user=user_ops,
+            session=sess_ops,
+            roles=frozenset({"operations_staff"}),
+            permissions=frozenset({"appointment:read", "appointment:manage"}),
+            applicant_id=None,
+            correlation_id=uuid4(),
+            ip_hash="ip-ops",
+        )
+
+        # 4. Book appointment assigned to Consultant A and Applicant 1
+        c_type = repo.get_consultation_type_by_code("INITIAL_30")
+        assert c_type is not None
+
+        start_time = datetime.now(UTC) + timedelta(days=3)
+        start_time = start_time.replace(hour=1, minute=0, second=0, microsecond=0)
+
+        booked = service.book_appointment(
+            AppointmentBookingRequest(
+                consultation_type_id=c_type.id,
+                consultant_user_id=cid_a,
+                starts_at=start_time,
+                applicant_timezone="Australia/Melbourne",
+                meeting_mode=MeetingMode.ONLINE_VIDEO,
+            ),
+            p_app1,
+        )
+        appt_id = booked.id
+
+        # Verification 1: Consultant A (assigned) views appointment -> decrypted join_url
+        res_ca = service.get_appointment(appt_id, p_cons_a)
+        assert res_ca.id == appt_id
+        assert res_ca.meeting_details is not None
+        assert res_ca.meeting_details.join_url is not None
+        assert "meet.google.com" in res_ca.meeting_details.join_url
+
+        # Verification 2: Consultant B (unassigned) views appointment -> 403 FORBIDDEN
+        with pytest.raises(AppError) as exc_cb:
+            service.get_appointment(appt_id, p_cons_b)
+        assert exc_cb.value.status_code == 403
+        assert exc_cb.value.code == "FORBIDDEN"
+
+        # Verification 3: Applicant 2 (cross-applicant) views appointment -> 403 FORBIDDEN
+        with pytest.raises(AppError) as exc_a2:
+            service.get_appointment(appt_id, p_app2)
+        assert exc_a2.value.status_code == 403
+
+        # Verification 4: Consultant B attempts cancellation -> 403 FORBIDDEN
+        with pytest.raises(AppError) as exc_cb_cancel:
+            service.cancel_appointment(
+                appt_id,
+                AppointmentCancelRequest(reason="Unauthorized cancellation attempt"),
+                p_cons_b,
+            )
+        assert exc_cb_cancel.value.status_code == 403
+
+        # Verification 5: Consultant B attempts reschedule -> 403 FORBIDDEN
+        new_slot = start_time + timedelta(hours=2)
+        with pytest.raises(AppError) as exc_cb_resched:
+            service.reschedule_appointment(
+                appt_id,
+                AppointmentRescheduleRequest(
+                    new_starts_at=new_slot, reason="Unassigned reschedule"
+                ),
+                p_cons_b,
+            )
+        assert exc_cb_resched.value.status_code == 403
+
+        # Verification 6: Operations staff has global view access -> 200 OK
+        res_ops = service.get_appointment(appt_id, p_ops)
+        assert res_ops.id == appt_id
+
+        # Verification 7: Consultant A (assigned) reschedules -> 200 OK
+        res_resched = service.reschedule_appointment(
+            appt_id,
+            AppointmentRescheduleRequest(
+                new_starts_at=new_slot, reason="Rescheduled by assigned consultant"
+            ),
+            p_cons_a,
+        )
+        assert res_resched.starts_at == new_slot
+
+        # Verification 8: Consultant A (assigned) cancels -> 200 OK
+        res_cancel = service.cancel_appointment(
+            appt_id,
+            AppointmentCancelRequest(reason="Cancelled by assigned consultant"),
+            p_cons_a,
+        )
+        assert res_cancel.status == AppointmentStatus.CANCELLED
+
+
+def test_safe_consultant_selection_and_validation() -> None:
+    """DEF-WP12-04: Deterministic, transaction-safe consultant selection and availability checks."""
+    from app.security.rbac import AuthenticatedPrincipal
+
+    engine = create_engine(DB_URL, future=True)
+    with Session(engine) as db:
+        repo = AppointmentRepository(db)
+        service = AppointmentService(db, repo)
+
+        cid_x, _, _ = _create_user_with_session(
+            db, email=f"cons.x.{uuid4().hex[:8]}@example.com", role_code="consultant"
+        )
+        cid_y, _, _ = _create_user_with_session(
+            db, email=f"cons.y.{uuid4().hex[:8]}@example.com", role_code="consultant"
+        )
+        app_uid, _, _ = _create_user_with_session(
+            db, email=f"app.select.{uuid4().hex[:8]}@example.com", role_code="applicant"
+        )
+        applicant = Applicant(
+            user_id=app_uid,
+            email_normalized=f"app.select.{app_uid.hex[:8]}@example.com",
+            full_name="Selection Applicant",
+        )
+        db.add(applicant)
+        db.flush()
+
+        user_app = db.get(User, app_uid)
+        sess_app = db.scalar(select(SessionRecord).where(SessionRecord.user_id == app_uid))
+        assert user_app and sess_app
+
+        principal = AuthenticatedPrincipal(
+            user=user_app,
+            session=sess_app,
+            roles=frozenset({"applicant"}),
+            permissions=frozenset({"appointment:manage", "appointment:read"}),
+            applicant_id=applicant.id,
+            correlation_id=uuid4(),
+            ip_hash="ip-select",
+        )
+
+        c_type = repo.get_consultation_type_by_code("INITIAL_30")
+        assert c_type is not None
+
+        target_time = datetime.now(UTC) + timedelta(days=4)
+        target_time = target_time.replace(hour=2, minute=0, second=0, microsecond=0)
+
+        # Add stale connection for Consultant Y
+        now = datetime.now(UTC)
+        stale_conn = ExternalCalendarConnection(
+            consultant_user_id=cid_y,
+            provider="GOOGLE_CALENDAR",
+            external_account_id="user.y@example.com",
+            external_calendar_id="primary",
+            access_token_ciphertext="cipher",
+            refresh_token_ciphertext="cipher",
+            kms_key_id="local",
+            token_expires_at=now + timedelta(hours=1),
+            sync_status="ACTIVE",
+            last_synced_at=now - timedelta(minutes=60),  # Stale > 15m
+            consecutive_failures=0,
+        )
+        repo.save_connection(stale_conn)
+        db.commit()
+
+        # 1. Booking explicit Consultant Y fails closed with 503 CALENDAR_SYNC_STALE
+        with pytest.raises(AppError) as exc_stale:
+            service.book_appointment(
+                AppointmentBookingRequest(
+                    consultation_type_id=c_type.id,
+                    consultant_user_id=cid_y,
+                    starts_at=target_time,
+                    applicant_timezone="Australia/Melbourne",
+                ),
+                principal,
+            )
+        assert exc_stale.value.status_code == 503
+        assert exc_stale.value.code == "CALENDAR_SYNC_STALE"
+
+        # 2. Booking non-consultant user fails with 404 CONSULTANT_NOT_FOUND
+        with pytest.raises(AppError) as exc_non_cons:
+            service.book_appointment(
+                AppointmentBookingRequest(
+                    consultation_type_id=c_type.id,
+                    consultant_user_id=app_uid,  # Applicant, not a consultant
+                    starts_at=target_time,
+                    applicant_timezone="Australia/Melbourne",
+                ),
+                principal,
+            )
+        assert exc_non_cons.value.status_code == 404
+        assert exc_non_cons.value.code == "CONSULTANT_NOT_FOUND"
+
+        # 3. Add blackout for Consultant X
+        repo.create_blackout(
+            ConsultantBlackout(
+                consultant_user_id=cid_x,
+                starts_at=target_time - timedelta(hours=1),
+                ends_at=target_time + timedelta(hours=2),
+                reason="Medical leave",
+            )
+        )
+        db.commit()
+
+        # Booking explicit Consultant X during blackout fails with 409 BOOKING_CONFLICT
+        with pytest.raises(AppError) as exc_bo:
+            service.book_appointment(
+                AppointmentBookingRequest(
+                    consultation_type_id=c_type.id,
+                    consultant_user_id=cid_x,
+                    starts_at=target_time,
+                    applicant_timezone="Australia/Melbourne",
+                ),
+                principal,
+            )
+        assert exc_bo.value.status_code == 409
+        assert exc_bo.value.code == "BOOKING_CONFLICT"
+
+
+def test_configurable_minimum_notice_enforcement() -> None:
+    """DEF-WP12-06: Configurable minimum booking notice rule enforcement."""
+    from app.security.rbac import AuthenticatedPrincipal
+
+    engine = create_engine(DB_URL, future=True)
+    with Session(engine) as db:
+        repo = AppointmentRepository(db)
+        # Instantiate service with 4 hours minimum notice
+        service = AppointmentService(db, repo, min_notice_hours=4)
+
+        cid, _, _ = _create_user_with_session(
+            db, email=f"cons.notice.{uuid4().hex[:8]}@example.com", role_code="consultant"
+        )
+        app_uid, _, _ = _create_user_with_session(
+            db, email=f"app.notice.{uuid4().hex[:8]}@example.com", role_code="applicant"
+        )
+
+        user_app = db.get(User, app_uid)
+        sess_app = db.scalar(select(SessionRecord).where(SessionRecord.user_id == app_uid))
+        assert user_app and sess_app
+
+        principal = AuthenticatedPrincipal(
+            user=user_app,
+            session=sess_app,
+            roles=frozenset({"applicant"}),
+            permissions=frozenset({"appointment:manage", "appointment:read"}),
+            applicant_id=None,
+            correlation_id=uuid4(),
+            ip_hash="ip-notice",
+        )
+
+        c_type = repo.get_consultation_type_by_code("INITIAL_30")
+        assert c_type is not None
+
+        now = datetime.now(UTC)
+
+        # 1. Attempt booking only 2 hours in advance (less than 4 hours notice) -> 400
+        too_soon = now + timedelta(hours=2)
+        with pytest.raises(AppError) as exc_notice:
+            service.book_appointment(
+                AppointmentBookingRequest(
+                    consultation_type_id=c_type.id,
+                    consultant_user_id=cid,
+                    starts_at=too_soon,
+                    applicant_timezone="Australia/Melbourne",
+                ),
+                principal,
+                now=now,
+            )
+        assert exc_notice.value.status_code == 400
+        assert exc_notice.value.code == "MINIMUM_NOTICE_REQUIRED"
+
+        # 2. Attempt booking 5 hours in advance (satisfies 4 hours notice) -> 200/201
+        valid_time = now + timedelta(hours=5)
+        booked = service.book_appointment(
+            AppointmentBookingRequest(
+                consultation_type_id=c_type.id,
+                consultant_user_id=cid,
+                starts_at=valid_time,
+                applicant_timezone="Australia/Melbourne",
+            ),
+            principal,
+            now=now,
+        )
+        assert booked.status == AppointmentStatus.CONFIRMED
+        assert booked.starts_at == valid_time

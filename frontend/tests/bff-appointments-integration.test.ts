@@ -77,18 +77,21 @@ describe("WP12 Appointment Scheduling & Calendar BFF Integration", () => {
   let adminCsrf = "";
 
   let consultationTypeId = "";
+  let consultantId = "";
   let bookedAppointmentId = "";
   let availableSlots: Array<{ starts_at: string; ends_at: string }> = [];
 
   beforeAll(async () => {
-    // 1. Provision pre-verified Applicant and Admin in DB using backend script
-    execSync(
+    // 1. Provision pre-verified Applicant, Admin, and Consultant in DB using backend script
+    const pyOutput = execSync(
       `cd ../backend && .venv/bin/python -c "
+from datetime import time
 from app.db.session import engine
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from app.models.identity import User, Role, UserRole, UserMfaMethod
 from app.models.intake import Applicant
+from app.models.appointments import ConsultantAvailabilityRule
 from app.models.enums import UserStatus, MfaType, ApplicantStatus
 from app.security.passwords import hash_password
 from app.security.encryption import LocalFernetEncryptor
@@ -137,10 +140,39 @@ with Session(engine) as db:
         secret_ciphertext=fernet.encrypt('${mfaSecret}'),
         is_active=True,
     ))
+
+    # 3. Dedicated Consultant with daily availability
+    cons_u = User(
+        email='cons.wp12.${testRunId}@example.com',
+        email_normalized='cons.wp12.${testRunId}@example.com',
+        password_hash=hash_password('Valid!Passw0rd#2026'),
+        full_name='WP12 BFF Consultant',
+        status=UserStatus.ACTIVE,
+    )
+    db.add(cons_u)
+    db.flush()
+    r_cons = db.scalar(select(Role).where(Role.code == 'consultant'))
+    if r_cons:
+        db.add(UserRole(user_id=cons_u.id, role_id=r_cons.id))
+    for dow in range(7):
+        db.add(ConsultantAvailabilityRule(
+            consultant_user_id=cons_u.id,
+            iana_timezone='Australia/Melbourne',
+            day_of_week=dow,
+            local_start_time=time(8, 0),
+            local_end_time=time(18, 0),
+            is_active=True,
+        ))
     db.commit()
+    print(f'CONSULTANT_ID:{cons_u.id}')
 "`,
       { encoding: "utf-8" }
     );
+
+    const match = pyOutput.match(/CONSULTANT_ID:([a-f0-9-]+)/);
+    if (match) {
+      consultantId = match[1];
+    }
 
     // 2. Login as applicant
     const appLoginReq = new NextRequest("http://localhost:3000/api/auth/login", {
@@ -198,10 +230,11 @@ with Session(engine) as db:
   });
 
   it("2. queries available slots in applicant timezone via BFF", async () => {
-    const today = new Date().toISOString().split("T")[0];
-    const future = new Date(Date.now() + 14 * 86400000).toISOString().split("T")[0];
+    // Hermetic future window: 3 to 7 days ahead to ensure >24h notice rule safety
+    const startDate = new Date(Date.now() + 3 * 86400000).toISOString().split("T")[0];
+    const endDate = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
     const req = new NextRequest(
-      `http://localhost:3000/api/public/booking/slots?consultation_type_id=${consultationTypeId}&start_date=${today}&end_date=${future}&timezone=Australia/Melbourne`,
+      `http://localhost:3000/api/public/booking/slots?consultation_type_id=${consultationTypeId}&start_date=${startDate}&end_date=${endDate}&timezone=Australia/Melbourne&consultant_user_id=${consultantId}`,
       { method: "GET" }
     );
     const res = await getSlotsHandler(req);
@@ -228,6 +261,7 @@ with Session(engine) as db:
         },
         body: JSON.stringify({
           consultation_type_id: consultationTypeId,
+          consultant_user_id: consultantId,
           starts_at: slotToBook,
           applicant_timezone: "Australia/Melbourne",
           meeting_mode: "ONLINE_VIDEO",

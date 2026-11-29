@@ -112,3 +112,38 @@ The core appointment scheduling and two-way calendar sync engine has been implem
    - Staleness threshold enforcement (15 minutes): fails closed by stopping new public bookings if consultant calendar sync is stale.
    - ODR-002 Option A external deletion policy: preserves confirmed HAMZ appointments upon external deletion, automatically recreates external event, increments `recreation_count`, and emits an audit event.
 
+## 12. Work Package 12B Targeted Remediation Baseline (2026-11-29)
+
+In response to the independent WP12A audit findings, the scheduling engine underwent targeted security and integration remediation:
+
+1. **Strict Consultant Scoping & Meeting URL Decryption Gating (`DEF-WP12-01` & `DEF-WP12-02`):**
+   - Remedied consultant authorization across `get_appointment`, `cancel_appointment`, and `reschedule_appointment`.
+   - Consultants are strictly scoped to their assigned appointments (`appt.consultant_user_id == principal.user.id`). Unassigned consultants attempting to inspect, cancel, or reschedule another consultant's appointment are rejected with HTTP 403 `FORBIDDEN`.
+   - Meeting URL decryption (`join_url_ciphertext`) occurs strictly inside `_to_appointment_response()` **after** authorization checks pass, preventing unauthorized access to Google Meet links.
+   - Global override privileges are preserved strictly for `super_admin` and `operations_staff`.
+
+2. **Live Public BFF Integration (`DEF-WP12-03`):**
+   - Wired `frontend/components/public/consultation-booking-flow.tsx` directly to `/api/public/booking/consultation-types` and `/api/public/booking/slots`.
+   - Implemented dynamic date selection, dual-timezone display (`Australia/Melbourne` / `Asia/Karachi`), loading skeletons, error states with retry mechanisms, and empty states.
+   - Preserves ADR-016 security enforcement: public document upload is removed, with booking confirmation completed through the authenticated Applicant Portal.
+
+3. **Safe Consultant Selection & Availability Validation (`DEF-WP12-04`):**
+   - Eliminated unsafe arbitrary fallback (`consultants[0]`).
+   - When consultant is omitted, `_find_eligible_consultant()` queries active consultants in deterministic order (`User.id.asc()`) and validates:
+     1. Calendar sync freshness (`is_calendar_sync_fresh`),
+     2. Configured availability rules (`ConsultantAvailabilityRule`),
+     3. Absence of blackouts (`ConsultantBlackout`),
+     4. Absence of external busy blocks (`ExternalCalendarBusyBlock`),
+     5. Absence of overlapping confirmed appointments.
+   - If no consultant meets all criteria, returns HTTP 409 `NO_CONSULTANTS_AVAILABLE`.
+   - Explicitly requested consultants undergo identical validation, returning HTTP 503 `CALENDAR_SYNC_STALE`, HTTP 409 `BOOKING_CONFLICT`, or HTTP 400 `CONSULTANT_NOT_AVAILABLE`.
+
+4. **Hermetic Integration Tests (`DEF-WP12-05`):**
+   - In `frontend/tests/bff-appointments-integration.test.ts`, tests provision dedicated synthetic consultant identities and book slots at least 48 hours in the future (`Date.now() + 3 * 86400000`).
+   - Eliminates slot collisions and false-positive 24-hour notice failures across repeated test executions.
+
+5. **Configurable Minimum Booking Notice (`DEF-WP12-06`):**
+   - Added `min_booking_notice_hours: int = Field(default=2, ge=0, le=168)` to `Settings` in `backend/app/core/config.py`.
+   - Integrated into `AvailabilityService` and `AppointmentService` for booking and rescheduling calculations.
+   - Documented as an unratified technical default pending formal Project Owner ratification under `LBV-07`.
+

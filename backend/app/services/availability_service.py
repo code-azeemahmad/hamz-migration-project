@@ -54,9 +54,19 @@ def is_calendar_sync_fresh(
 class AvailabilityService:
     """Calculates available appointment slots with timezone, buffer, and fail-closed sync."""
 
-    def __init__(self, db: Session, repo: AppointmentRepository | None = None) -> None:
+    def __init__(
+        self,
+        db: Session,
+        repo: AppointmentRepository | None = None,
+        min_notice_hours: int | None = None,
+    ) -> None:
         self._db = db
         self._repo = repo or AppointmentRepository(db)
+        self._min_notice_hours = (
+            min_notice_hours
+            if min_notice_hours is not None
+            else get_settings().min_booking_notice_hours
+        )
 
     def list_consultant_users(self) -> list[User]:
         """List active users who hold the consultant role."""
@@ -78,7 +88,7 @@ class AvailabilityService:
         applicant_timezone_str: str = "Australia/Melbourne",
         consultant_user_id: UUID | None = None,
         now: datetime | None = None,
-        min_notice_hours: int = 2,
+        min_notice_hours: int | None = None,
     ) -> SlotSearchResponse:
         current_time = now or datetime.now(UTC)
         app_tz = validate_iana_timezone(applicant_timezone_str)
@@ -122,7 +132,8 @@ class AvailabilityService:
         duration = timedelta(minutes=consultation_type.duration_minutes)
         buf_before = timedelta(minutes=consultation_type.buffer_before_minutes)
         buf_after = timedelta(minutes=consultation_type.buffer_after_minutes)
-        min_notice = timedelta(hours=min_notice_hours)
+        effective_notice = self._min_notice_hours if min_notice_hours is None else min_notice_hours
+        min_notice = timedelta(hours=effective_notice)
 
         all_slots: list[TimeSlot] = []
 

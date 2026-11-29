@@ -2,6 +2,35 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-11-29 (WP12B — Scheduling Security & Integration Remediation)
+- Resolved all 6 findings from the independent WP12A acceptance audit (`DEF-WP12-01` through `DEF-WP12-06`).
+- **DEF-WP12-01 & DEF-WP12-02 (Consultant Authorization & Meeting URL Decryption Gating):**
+  - Refactored `get_appointment()`, `cancel_appointment()`, and `reschedule_appointment()` in `backend/app/services/appointment_service.py`.
+  - Scoped consultant capabilities strictly to assigned appointments (`appt.consultant_user_id == principal.user.id`). Unassigned consultants attempting to inspect, cancel, or reschedule an appointment receive HTTP 403 `FORBIDDEN`.
+  - Decrypting meeting URL ciphertext (`join_url_ciphertext`) occurs strictly inside `_to_appointment_response()` **after** authorization checks pass, completely eliminating unauthorized exposure of Google Meet credentials.
+  - Global override privileges are preserved strictly for `super_admin` and `operations_staff`.
+- **DEF-WP12-03 (Live Public Consultation Booking BFF Integration):**
+  - Replaced prototype mock slot dictionary in `frontend/components/public/consultation-booking-flow.tsx` with live data fetching from Next.js Route Handlers `/api/public/booking/consultation-types` and `/api/public/booking/slots`.
+  - Added dynamic 14-day date picker, dual-timezone display (`Australia/Melbourne` / `Asia/Karachi`), loading skeleton states, error banners with retry buttons, and empty slot availability notices.
+  - Preserved ADR-016 compliance: public file upload removed; booking reservation completed via authenticated Applicant Portal.
+- **DEF-WP12-04 (Safe Consultant Selection & Availability Validation):**
+  - Removed unsafe arbitrary fallback (`consultants[0]`).
+  - Added `_find_eligible_consultant()` and `_validate_consultant_for_booking()` in `AppointmentService`.
+  - Validates consultant active status, Google calendar sync freshness (`is_calendar_sync_fresh`), active availability rules (`ConsultantAvailabilityRule`), absence of blackouts (`ConsultantBlackout`), external busy blocks (`ExternalCalendarBusyBlock`), and internal booking conflicts.
+  - Returns HTTP 503 `CALENDAR_SYNC_STALE` on stale external sync, HTTP 409 `BOOKING_CONFLICT` on blackouts/busy blocks, and HTTP 409 `NO_CONSULTANTS_AVAILABLE` when no eligible consultant exists.
+- **DEF-WP12-05 (Hermetic Frontend Integration Tests):**
+  - Updated `frontend/tests/bff-appointments-integration.test.ts` to provision dedicated synthetic consultant identities with weekly availability rules and select slots >= 48 hours in the future (`Date.now() + 3 * 86400000`).
+  - Completely eliminated non-deterministic slot collisions and false-positive 24-hour notice failures across repeated test executions (verified 3/3 consecutive passing runs).
+- **DEF-WP12-06 (Configurable Minimum Booking Notice):**
+  - Added `min_booking_notice_hours: int = Field(default=2, ge=0, le=168)` to `Settings` in `backend/app/core/config.py`.
+  - Wired into `AvailabilityService` and `AppointmentService` for booking and reschedule validations.
+  - Documented as an unratified technical default pending formal Project Owner ratification under `LBV-07`.
+- **Verification Evidence:**
+  - Backend: 55/55 pytest tests passing against PostgreSQL 16 (12 appointment tests in `backend/tests/test_wp12_appointments.py`).
+  - Frontend: 62/62 Vitest tests passing (3 consecutive runs), TypeScript typecheck clean, ESLint clean, Next.js production build passing (55 static/prerendered routes).
+  - Ruff check & format clean (100 files clean), Mypy clean (81 source files in `app`, 0 errors).
+  - Zero commits or pushes; Phase 1 Exit Gate remains `BLOCKED`; $0 AWS spend.
+
 ## 2026-11-28 (WP12 — Appointment Scheduling, Timezone-Safe Booking & Google Calendar Integration)
 - Implemented complete, local-first appointment scheduling engine and two-way Google Calendar integration (`HM-015`, `HM-016`).
 - **PostgreSQL Appointment Schema:** Leveraged existing PostgreSQL 16 schema (`appointments`, `consultation_types`, `consultant_availability_rules`, `consultant_blackouts`, `meeting_details`, `appointment_events`, `external_calendar_connections`, `external_calendar_busy_blocks`, `appointment_external_events`).

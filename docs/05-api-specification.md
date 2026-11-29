@@ -47,11 +47,11 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /applicant/documents/{document_id}/download` (authenticated binary streaming download with nosniff and no-store headers; records `document_access_logs`; requires `document:download`)
 - `GET /applicant/documents/requests` (list pending document requests for caller; requires `document:read`)
 - `/applicant/appointments`
-- `POST /applicant/appointments` (book appointment with idempotency, slot validation and GiST concurrency)
+- `POST /applicant/appointments/book` (book appointment with idempotency, slot validation, safe consultant allocation, and GiST concurrency)
 - `GET /applicant/appointments` (list authenticated applicant's appointments)
-- `GET /applicant/appointments/{appointment_id}` (get appointment detail and meeting link; IDOR guarded)
-- `POST /applicant/appointments/{appointment_id}/reschedule` (reschedule appointment; 24h notice enforced)
-- `POST /applicant/appointments/{appointment_id}/cancel` (cancel appointment; 24h notice enforced)
+- `GET /applicant/appointments/{appointment_id}` (get appointment detail and meeting link; IDOR guarded: applicant owner, assigned consultant, or super_admin/operations_staff only; unassigned consultants rejected with 403)
+- `POST /applicant/appointments/{appointment_id}/reschedule` (reschedule appointment; 24h notice enforced for applicants; scoped to applicant owner, assigned consultant, or staff; unassigned rejected with 403)
+- `POST /applicant/appointments/{appointment_id}/cancel` (cancel appointment; 24h notice enforced for applicants; scoped to applicant owner, assigned consultant, or staff; unassigned rejected with 403)
 - `/applicant/messages`
 
 ### Public Booking (`/api/v1/public/booking/`)

@@ -51,6 +51,15 @@ class Settings(BaseSettings):
 
     google_calendar_mode: Literal["mock"] = "mock"
     calendar_sync_stale_minutes: int = Field(default=15, ge=1, le=120)
+    min_booking_notice_hours: int = Field(
+        default=2,
+        ge=0,
+        le=168,
+        description=(
+            "Minimum notice hours required prior to booking an appointment "
+            "(unratified technical default)."
+        ),
+    )
     public_uploads_enabled: Literal[False] = False
     automated_deletion_enabled: Literal[False] = False
 

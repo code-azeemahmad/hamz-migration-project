@@ -168,6 +168,12 @@ Verify signatures, enforce idempotency, persist event identifiers, retry transie
 - **Data Minimization & Residency:** Never write visa, passport, or case details into Google Calendar titles/descriptions; disclose cross-border Google transfers (`APP 8`) rather than assuming `ap-southeast-2` hosting keeps external calendar data exclusively in Australia.
 - **Authorization:** Restrict calendar connection management, manual meeting-link overrides, and sync diagnostics to authorized consultants/administrators (`docs/06`). Microsoft integrations are excluded (`ODR-004`).
 
+### 10b. Appointment Scoping, IDOR Mitigation & Meeting URL Gating (`WP12B`)
+- **Strict Consultant Ownership (`DEF-WP12-01` & `DEF-WP12-02`):** `AppointmentService.get_appointment()`, `cancel_appointment()`, and `reschedule_appointment()` enforce resource-level authorization. A user with role `consultant` is granted access **only** if `appt.consultant_user_id == principal.user.id`. Any attempt by an unassigned consultant or non-owner applicant to access or mutate an appointment is rejected with HTTP 403 `FORBIDDEN`.
+- **Meeting URL Decryption Gating:** Meeting join URL ciphertext (`join_url_ciphertext`) is stored encrypted at rest via `LocalFernetEncryptor` and decrypted only within `_to_appointment_response()` **after** the principal's ownership/authorization check succeeds. Unauthorized callers cannot retrieve decrypted Google Meet links.
+- **Safe Consultant Allocation (`DEF-WP12-04`):** Public booking allocation validates candidate consultants against configured availability rules, blackouts, external busy blocks, and fail-closed calendar sync freshness. Auto-assignment deterministically chooses an eligible consultant rather than assigning an unvalidated fallback.
+- **Configurable Notice Threshold (`DEF-WP12-06`):** The minimum notice threshold (`min_booking_notice_hours: int = 2`) is managed via application configuration and enforced across booking and rescheduling requests.
+
 ## 11. Security verification
 Use OWASP ASVS as a verification reference and OWASP Top 10 as an awareness baseline. Perform dependency, secret, container and static analysis scans. Conduct independent security testing before production.
 

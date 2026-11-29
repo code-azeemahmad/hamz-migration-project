@@ -7,13 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.calendar.base import CalendarProvider, MeetingProvider
 from app.calendar.mock_google import default_mock_calendar_provider, default_mock_meet_provider
+from app.core.config import get_settings
 from app.core.exceptions import AppError
 from app.models.appointments import (
     Appointment,
     AppointmentEvent,
     MeetingDetail,
 )
-from app.models.enums import AppointmentStatus, MeetingMode
+from app.models.enums import AppointmentStatus, MeetingMode, UserStatus
 from app.models.identity import Role, User, UserRole
 from app.models.intake import Applicant
 from app.repositories.appointment_repo import AppointmentRepository
@@ -29,7 +30,7 @@ from app.schemas.appointments import (
 from app.security.audit import AuditService
 from app.security.encryption import LocalFernetEncryptor, SecretEncryptor
 from app.security.rbac import AuthenticatedPrincipal
-from app.services.availability_service import validate_iana_timezone
+from app.services.availability_service import is_calendar_sync_fresh, validate_iana_timezone
 
 
 class AppointmentService:
@@ -42,6 +43,7 @@ class AppointmentService:
         calendar_provider: CalendarProvider | None = None,
         meet_provider: MeetingProvider | None = None,
         encryptor: SecretEncryptor | None = None,
+        min_notice_hours: int | None = None,
     ) -> None:
         self._db = db
         self._repo = repo or AppointmentRepository(db)
@@ -49,6 +51,11 @@ class AppointmentService:
         self._meet_provider = meet_provider or default_mock_meet_provider
         self._encryptor = encryptor or LocalFernetEncryptor()
         self._audit = AuditService(db)
+        self._min_notice_hours = (
+            min_notice_hours
+            if min_notice_hours is not None
+            else get_settings().min_booking_notice_hours
+        )
 
     # -------------------------------------------------------------------------
     # Response Serialization Helper
@@ -114,6 +121,169 @@ class AppointmentService:
         )
 
     # -------------------------------------------------------------------------
+    # Consultant Eligibility & Selection Helpers
+    # -------------------------------------------------------------------------
+    def _validate_consultant_for_booking(
+        self,
+        consultant_id: UUID,
+        effective_starts_at: datetime,
+        effective_ends_at: datetime,
+        current_time: datetime,
+    ) -> None:
+        """Validate that a consultant is active, has fresh calendar sync, and is available."""
+        consultant_user = self._db.get(User, consultant_id)
+        if not consultant_user or consultant_user.status != UserStatus.ACTIVE:
+            raise AppError(
+                code="CONSULTANT_NOT_FOUND",
+                message="Specified consultant not found or inactive.",
+                status_code=404,
+            )
+
+        is_consultant = (
+            self._db.scalar(
+                select(UserRole.role_id)
+                .join(Role, Role.id == UserRole.role_id)
+                .where(UserRole.user_id == consultant_id, Role.code == "consultant")
+            )
+            is not None
+        )
+        if not is_consultant:
+            raise AppError(
+                code="CONSULTANT_NOT_FOUND",
+                message="Specified user does not have the consultant role.",
+                status_code=404,
+            )
+
+        # 1. Fail-closed external calendar sync freshness check
+        connections = self._repo.list_active_connections(consultant_id)
+        if connections and not is_calendar_sync_fresh(connections, now=current_time):
+            stale_msg = (
+                "Consultant calendar sync is stale or failing; booking is temporarily disabled."
+            )
+            raise AppError(
+                code="CALENDAR_SYNC_STALE",
+                message=stale_msg,
+                status_code=503,
+            )
+
+        # 2. Availability rules check (if configured)
+        rules = self._repo.list_rules_for_consultant(consultant_id, active_only=True)
+        if rules:
+            covered = False
+            for rule in rules:
+                rule_tz = validate_iana_timezone(rule.iana_timezone)
+                local_start = effective_starts_at.astimezone(rule_tz)
+                local_end = effective_ends_at.astimezone(rule_tz)
+                is_same_dow = (
+                    local_start.weekday() == rule.day_of_week
+                    and local_end.weekday() == rule.day_of_week
+                )
+                fits_hours = (
+                    local_start.time() >= rule.local_start_time
+                    and local_end.time() <= rule.local_end_time
+                )
+                if is_same_dow and fits_hours:
+                    covered = True
+                    break
+            if not covered:
+                raise AppError(
+                    code="CONSULTANT_NOT_AVAILABLE",
+                    message="The specified consultant is not available at the requested time.",
+                    status_code=400,
+                )
+
+        # 3. Consultant blackouts check
+        blackouts = self._repo.list_blackouts(
+            consultant_id,
+            starts_after=effective_starts_at - timedelta(days=1),
+            ends_before=effective_ends_at + timedelta(days=1),
+        )
+        for bo in blackouts:
+            if effective_starts_at < bo.ends_at and effective_ends_at > bo.starts_at:
+                raise AppError(
+                    code="BOOKING_CONFLICT",
+                    message="The consultant has a blackout period during the requested time.",
+                    status_code=409,
+                )
+
+        # 4. External busy blocks check
+        busy_blocks = self._repo.list_busy_blocks(
+            consultant_id,
+            effective_starts_at - timedelta(days=1),
+            effective_ends_at + timedelta(days=1),
+        )
+        for bb in busy_blocks:
+            if effective_starts_at < bb.ends_at and effective_ends_at > bb.starts_at:
+                raise AppError(
+                    code="BOOKING_CONFLICT",
+                    message="The consultant is busy on their synchronized external calendar.",
+                    status_code=409,
+                )
+
+    def _find_eligible_consultant(
+        self,
+        effective_starts_at: datetime,
+        effective_ends_at: datetime,
+        current_time: datetime,
+    ) -> UUID:
+        """Deterministically find the first eligible consultant available for the given slot."""
+        consultants = list(
+            self._db.scalars(
+                select(User)
+                .join(UserRole, UserRole.user_id == User.id)
+                .join(Role, Role.id == UserRole.role_id)
+                .where(Role.code == "consultant", User.status == UserStatus.ACTIVE)
+                .order_by(User.id.asc())
+            ).all()
+        )
+        if not consultants:
+            raise AppError(
+                code="NO_CONSULTANTS_AVAILABLE",
+                message="No registered migration consultants are configured in the system.",
+                status_code=503,
+            )
+
+        for consultant in consultants:
+            try:
+                self._validate_consultant_for_booking(
+                    consultant.id,
+                    effective_starts_at,
+                    effective_ends_at,
+                    current_time,
+                )
+            except AppError:
+                continue
+
+            # Check existing internal appointment conflicts
+            existing = self._repo.list_appointments_in_window(
+                consultant.id,
+                effective_starts_at - timedelta(days=1),
+                effective_ends_at + timedelta(days=1),
+                statuses=[AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED],
+            )
+            has_conflict = False
+            for ea in existing:
+                ea_start = ea.effective_starts_at or (
+                    ea.starts_at - timedelta(minutes=ea.buffer_before_minutes)
+                )
+                ea_end = ea.effective_ends_at or (
+                    ea.ends_at + timedelta(minutes=ea.buffer_after_minutes)
+                )
+                if effective_starts_at < ea_end and effective_ends_at > ea_start:
+                    has_conflict = True
+                    break
+            if has_conflict:
+                continue
+
+            return consultant.id
+
+        raise AppError(
+            code="NO_CONSULTANTS_AVAILABLE",
+            message="No eligible consultants are available at the requested time.",
+            status_code=409,
+        )
+
+    # -------------------------------------------------------------------------
     # Booking
     # -------------------------------------------------------------------------
     def book_appointment(
@@ -122,7 +292,7 @@ class AppointmentService:
         principal: AuthenticatedPrincipal,
         *,
         now: datetime | None = None,
-        min_notice_hours: int = 2,
+        min_notice_hours: int | None = None,
     ) -> AppointmentResponse:
         current_time = now or datetime.now(UTC)
 
@@ -144,10 +314,10 @@ class AppointmentService:
         # 3. Validate Timezone & Minimum Notice
         validate_iana_timezone(payload.applicant_timezone)
 
-        # Minimum notice check (starts_at must be at least min_notice_hours from now)
-        min_notice = timedelta(hours=min_notice_hours)
+        effective_notice = self._min_notice_hours if min_notice_hours is None else min_notice_hours
+        min_notice = timedelta(hours=effective_notice)
         if payload.starts_at < current_time + min_notice:
-            msg = f"Appointments must be booked at least {min_notice_hours} hours in advance."
+            msg = f"Appointments must be booked at least {effective_notice} hours in advance."
             raise AppError(
                 code="MINIMUM_NOTICE_REQUIRED",
                 message=msg,
@@ -171,39 +341,24 @@ class AppointmentService:
                 self._db.flush()
             applicant_id = app_record.id
 
-        # 5. Resolve Consultant ID
-        consultant_id = payload.consultant_user_id
-        if not consultant_id:
-            # Auto-assign first available consultant
-            consultants = self._db.scalars(
-                select(User)
-                .join(UserRole, UserRole.user_id == User.id)
-                .join(Role, Role.id == UserRole.role_id)
-                .where(Role.code == "consultant")
-            ).all()
-            if not consultants:
-                raise AppError(
-                    code="NO_CONSULTANTS_AVAILABLE",
-                    message="No registered migration consultants are configured in the system.",
-                    status_code=503,
-                )
-            consultant_id = consultants[0].id
-        else:
-            consultant_user = self._db.get(User, consultant_id)
-            if not consultant_user:
-                raise AppError(
-                    code="CONSULTANT_NOT_FOUND",
-                    message="Specified consultant not found.",
-                    status_code=404,
-                )
-
-        # 6. Calculate Time Windows
+        # 5. Calculate Time Windows
         duration = timedelta(minutes=consultation_type.duration_minutes)
         ends_at = payload.starts_at + duration
         buf_before = consultation_type.buffer_before_minutes
         buf_after = consultation_type.buffer_after_minutes
         effective_starts_at = payload.starts_at - timedelta(minutes=buf_before)
         effective_ends_at = ends_at + timedelta(minutes=buf_after)
+
+        # 6. Resolve & Validate Consultant ID
+        consultant_id = payload.consultant_user_id
+        if not consultant_id:
+            consultant_id = self._find_eligible_consultant(
+                effective_starts_at, effective_ends_at, current_time
+            )
+        else:
+            self._validate_consultant_for_booking(
+                consultant_id, effective_starts_at, effective_ends_at, current_time
+            )
 
         # 7. Create Appointment Record and Persist with PostgreSQL Exclusion Handling
         appointment = Appointment(
@@ -337,17 +492,26 @@ class AppointmentService:
                 status_code=400,
             )
 
-        # Ownership & 24h notice rule check
-        is_staff = bool(principal.roles & {"super_admin", "operations_staff", "consultant"})
-        if not is_staff:
-            # Enforce applicant ownership
-            if appt.applicant_id != principal.applicant_id:
+        # Ownership & authorization check
+        is_admin_or_ops = bool(principal.roles & {"super_admin", "operations_staff"})
+        is_assigned_consultant = (
+            "consultant" in principal.roles and appt.consultant_user_id == principal.user.id
+        )
+        applicant_id = principal.applicant_id
+        if not applicant_id:
+            applicant_id = self._db.scalar(
+                select(Applicant.id).where(Applicant.user_id == principal.user.id)
+            )
+        is_owner_applicant = appt.applicant_id is not None and appt.applicant_id == applicant_id
+
+        if not is_admin_or_ops and not is_assigned_consultant:
+            if not is_owner_applicant:
                 raise AppError(
                     code="FORBIDDEN",
                     message="You are not authorized to cancel this appointment.",
                     status_code=403,
                 )
-            # 24-Hour Notice Rule: Strict backend enforcement
+            # 24-Hour Notice Rule: Strict backend enforcement for applicant self-service
             if appt.starts_at - current_time < timedelta(hours=24):
                 late_cancel_msg = (
                     "Appointments cannot be cancelled within 24 hours of scheduled start time. "
@@ -363,6 +527,8 @@ class AppointmentService:
         appt.status = AppointmentStatus.CANCELLED
         self._repo.save_appointment(appt)
 
+        staff_override = is_admin_or_ops or is_assigned_consultant
+
         # Record event
         event = AppointmentEvent(
             appointment_id=appt.id,
@@ -371,7 +537,7 @@ class AppointmentService:
             reason=payload.reason,
             payload_json={
                 "cancelled_by": principal.user.email,
-                "staff_override": is_staff,
+                "staff_override": staff_override,
             },
         )
         self._repo.record_event(event)
@@ -388,7 +554,7 @@ class AppointmentService:
             ip_hash=principal.ip_hash,
             metadata={
                 "reason": payload.reason,
-                "staff_override": is_staff,
+                "staff_override": staff_override,
             },
             commit=False,
         )
@@ -406,7 +572,7 @@ class AppointmentService:
         principal: AuthenticatedPrincipal,
         *,
         now: datetime | None = None,
-        min_notice_hours: int = 2,
+        min_notice_hours: int | None = None,
     ) -> AppointmentResponse:
         current_time = now or datetime.now(UTC)
         appt = self._repo.get_appointment(appointment_id, for_update=True)
@@ -424,16 +590,26 @@ class AppointmentService:
                 status_code=400,
             )
 
-        # Ownership & 24h notice rule check
-        is_staff = bool(principal.roles & {"super_admin", "operations_staff", "consultant"})
-        if not is_staff:
-            if appt.applicant_id != principal.applicant_id:
+        # Ownership & authorization check
+        is_admin_or_ops = bool(principal.roles & {"super_admin", "operations_staff"})
+        is_assigned_consultant = (
+            "consultant" in principal.roles and appt.consultant_user_id == principal.user.id
+        )
+        applicant_id = principal.applicant_id
+        if not applicant_id:
+            applicant_id = self._db.scalar(
+                select(Applicant.id).where(Applicant.user_id == principal.user.id)
+            )
+        is_owner_applicant = appt.applicant_id is not None and appt.applicant_id == applicant_id
+
+        if not is_admin_or_ops and not is_assigned_consultant:
+            if not is_owner_applicant:
                 raise AppError(
                     code="FORBIDDEN",
                     message="You are not authorized to reschedule this appointment.",
                     status_code=403,
                 )
-            # 24-Hour Notice Rule on original appointment
+            # 24-Hour Notice Rule on original appointment for applicant self-service
             if appt.starts_at - current_time < timedelta(hours=24):
                 late_resched_msg = (
                     "Appointments cannot be rescheduled within 24 hours of scheduled start time. "
@@ -446,11 +622,12 @@ class AppointmentService:
                 )
 
         # Validate new time has minimum notice
-        min_notice = timedelta(hours=min_notice_hours)
+        effective_notice = self._min_notice_hours if min_notice_hours is None else min_notice_hours
+        min_notice = timedelta(hours=effective_notice)
         if payload.new_starts_at < current_time + min_notice:
             resched_notice_msg = (
                 f"Rescheduled appointments must be booked at least "
-                f"{min_notice_hours} hours in advance."
+                f"{effective_notice} hours in advance."
             )
             raise AppError(
                 code="MINIMUM_NOTICE_REQUIRED",
@@ -494,6 +671,8 @@ class AppointmentService:
                 ) from exc
             raise
 
+        staff_override = is_admin_or_ops or is_assigned_consultant
+
         # Record event
         event = AppointmentEvent(
             appointment_id=appt.id,
@@ -505,7 +684,7 @@ class AppointmentService:
                 "old_ends_at": old_ends_at.isoformat(),
                 "new_starts_at": payload.new_starts_at.isoformat(),
                 "new_ends_at": new_ends_at.isoformat(),
-                "staff_override": is_staff,
+                "staff_override": staff_override,
             },
         )
         self._repo.record_event(event)
@@ -524,7 +703,7 @@ class AppointmentService:
                 "old_starts_at": old_starts_at.isoformat(),
                 "new_starts_at": payload.new_starts_at.isoformat(),
                 "reason": payload.reason,
-                "staff_override": is_staff,
+                "staff_override": staff_override,
             },
             commit=False,
         )
@@ -657,13 +836,18 @@ class AppointmentService:
                 status_code=404,
             )
 
-        is_staff = bool(principal.roles & {"super_admin", "operations_staff", "consultant"})
+        is_admin_or_ops = bool(principal.roles & {"super_admin", "operations_staff"})
+        is_assigned_consultant = (
+            "consultant" in principal.roles and appt.consultant_user_id == principal.user.id
+        )
         applicant_id = principal.applicant_id
         if not applicant_id:
             applicant_id = self._db.scalar(
                 select(Applicant.id).where(Applicant.user_id == principal.user.id)
             )
-        if not is_staff and appt.applicant_id != applicant_id:
+        is_owner_applicant = appt.applicant_id is not None and appt.applicant_id == applicant_id
+
+        if not is_admin_or_ops and not is_assigned_consultant and not is_owner_applicant:
             raise AppError(
                 code="FORBIDDEN",
                 message="You are not authorized to view this appointment.",
