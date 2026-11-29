@@ -76,3 +76,39 @@ Keep appointment history: who changed what, when and why.
 ## 10. Remaining configuration / verification items (`HM-003` / `LBV-07`)
 - Consultation types, durations, buffers, and cancellation/rescheduling windows (`LBV-07` — pending owner approval)
 - Google Sensitive Scope Verification, Microsoft Entra ID Admin Consent, and APP 5 / APP 8 subprocessor disclosures (`LBV-11`, `LBV-12`, `LBV-14`)
+
+## 11. Work Package 12 Implementation Baseline (2026-11-28)
+
+The core appointment scheduling and two-way calendar sync engine has been implemented locally:
+1. **Schema & Tables:**
+   - `consultation_types`: Configurable durations (`INITIAL_30` = 30m, `STRATEGY_60` = 60m) and buffers (0m pre, 15m post).
+   - `consultant_availability_rules`: Weekly recurring availability windows per consultant with timezone awareness.
+   - `consultant_blackouts`: Ad-hoc consultant leave and holiday exclusions.
+   - `appointments`: Authoritative booking records with `effective_starts_at` and `effective_ends_at`.
+   - `meeting_details`: Secure encrypted meeting credentials (`join_url_ciphertext`) via `LocalFernetEncryptor`.
+   - `appointment_events`: State transitions, cancellations, reschedules, and audit trails.
+   - `external_calendar_connections`: Google Calendar OAuth connection tracking with status and `last_synced_at`.
+   - `external_calendar_busy_blocks`: Synchronized external calendar busy blocks preventing internal bookings.
+   - `appointment_external_events`: Outbox and external sync mappings with recreation count tracking.
+
+2. **Concurrency Control:**
+   - PostgreSQL `btree_gist` exclusion constraint `ex_appointments_no_buffered_overlap` enforcing `[effective_starts_at, effective_ends_at)` non-overlapping windows per consultant.
+   - Database error code `23P01` (`ExclusionViolation`) mapped to HTTP 409 `BOOKING_CONFLICT`.
+   - Database row locks (`SELECT ... FOR UPDATE`) during slot reservation and cancellation/rescheduling.
+   - Idempotency key tracking preventing duplicate double-submissions.
+
+3. **Timezone & Slot Engine:**
+   - Python standard library `zoneinfo.ZoneInfo` for daylight-saving transitions (AEDT/AEST in Melbourne, PKT in Karachi).
+   - Dynamic subtraction of working hours, blackout periods, existing appointments with buffers, and external calendar busy blocks.
+   - Minimum notice threshold (2 hours) preventing last-minute unworkable bookings.
+
+4. **Self-Service Notice Enforcement:**
+   - Strict 24-hour notice backend enforcement for applicant cancellations and reschedules (`starts_at - now < 24h` raises HTTP 422 `LATE_CANCELLATION_DISALLOWED` / `LATE_RESCHEDULE_DISALLOWED`).
+   - Staff/Admin override bypass for exceptional circumstances with mandatory audit reason logging.
+
+5. **Two-Way Calendar Sync & Provider Architecture:**
+   - Pluggable `CalendarProvider` and `MeetingProvider` protocols.
+   - Mock Google Calendar and Google Meet adapters for local engineering ($0 cloud spend).
+   - Staleness threshold enforcement (15 minutes): fails closed by stopping new public bookings if consultant calendar sync is stale.
+   - ODR-002 Option A external deletion policy: preserves confirmed HAMZ appointments upon external deletion, automatically recreates external event, increments `recreation_count`, and emits an audit event.
+

@@ -2,6 +2,22 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-11-28 (WP12 — Appointment Scheduling, Timezone-Safe Booking & Google Calendar Integration)
+- Implemented complete, local-first appointment scheduling engine and two-way Google Calendar integration (`HM-015`, `HM-016`).
+- **PostgreSQL Appointment Schema:** Leveraged existing PostgreSQL 16 schema (`appointments`, `consultation_types`, `consultant_availability_rules`, `consultant_blackouts`, `meeting_details`, `appointment_events`, `external_calendar_connections`, `external_calendar_busy_blocks`, `appointment_external_events`).
+- **Timezone-Safe Slot Generation:** Implemented `AvailabilityService` (`backend/app/services/availability_service.py`) using Python standard library `zoneinfo.ZoneInfo` for robust daylight-saving transitions (handling Melbourne AEDT/AEST and Karachi PKT). Subtracted consultant availability rules, blackouts, existing appointments with buffers (`INITIAL_30` = 30m, `STRATEGY_60` = 60m; 0m pre, 15m post), external busy blocks, minimum notice period (2 hours), and enforced fail-closed calendar sync staleness checks (15m SLA).
+- **Concurrency & GiST Exclusion Handling:** Implemented `AppointmentService.book_appointment()` (`backend/app/services/appointment_service.py`) with PostgreSQL `btree_gist` exclusion constraint `ex_appointments_no_buffered_overlap` (`23P01` / `ExclusionViolation` caught via nested transaction savepoint and mapped to HTTP 409 `BOOKING_CONFLICT`), `SELECT ... FOR UPDATE` row locks, and `idempotency_key` deduplication.
+- **Strict 24-Hour Notice Enforcement:** Enforced strict 24-hour backend notice cutoff for applicant self-service cancellations and reschedules (`starts_at - now < 24h` raises HTTP 422 `LATE_CANCELLATION_DISALLOWED` / `LATE_RESCHEDULE_DISALLOWED`), with staff/admin override bypass for exceptional cases.
+- **Mock Google Calendar & Meet Integration:** Built pluggable `CalendarProvider` and `MeetingProvider` protocols (`backend/app/calendar/base.py`), deterministic `MockGoogleMeetProvider` (`https://meet.google.com/xxx-yyyy-zzz`), and stateful `MockGoogleCalendarProvider` (`backend/app/calendar/mock_google.py`). Implemented `CalendarSyncService` (`backend/app/calendar/sync_service.py`) enforcing fail-closed sync status, ODR-002 Option A external deletion policy (detects external deletion, keeps appointment `CONFIRMED`, automatically recreates external event, increments `recreation_count`, and writes audit log), and meeting URL encryption via `LocalFernetEncryptor`.
+- **FastAPI Endpoints:** Created 4 routers (`backend/app/api/v1/appointments.py`): public discovery (`/public/booking/*`), applicant appointments (`/applicant/appointments/*`), consultant workspace (`/consultant/*`), and admin management (`/admin/appointments/*`).
+- **Next.js 14 BFF & UI:** Created 10 Next.js BFF Route Handlers, updated typed `bffClient` SDK, wired live appointments into `ApplicantPortalPrototype` (with dual timezone display, Google Meet links, and self-service cancellation), and updated `AdminCommandCenterPrototype` (with appointment queue and calendar sync status/manual trigger banner).
+- **Verification Evidence:**
+  - Backend: 52/52 pytest tests passing against PostgreSQL 16 (including 9 comprehensive appointment suites in `backend/tests/test_wp12_appointments.py`).
+  - Frontend: 62/62 Vitest tests passing (including 11 end-to-end BFF integration tests in `frontend/tests/bff-appointments-integration.test.ts`).
+  - Tooling: Ruff check clean, Ruff format clean, Mypy clean (81 source files in `app`, 0 errors), Next.js typecheck clean, ESLint clean, Next.js production build passing (55 static/prerendered routes).
+  - Preserved all prior security foundations; zero AWS spend; Phase 1 Exit Gate remains `BLOCKED`.
+
+
 ## 2026-11-28 (WP11B — Targeted Document Security & Concurrency Remediation)
 - Resolved defects from independent WP11A acceptance audit (`DEF-WP11-01`, `DEF-WP11-02`, `DEF-WP11-04`, `DEF-WP11-05`).
 - **DEF-WP11-01 (Consultant Document Listing Authorization Scoping):** Refactored `DocumentService.list_documents_for_admin()` (`backend/app/services/document_service.py`):

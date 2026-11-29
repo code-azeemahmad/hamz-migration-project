@@ -47,6 +47,11 @@ Protect identity documents, immigration information, contact details, financial 
 | Unsafe deserialisation | Strict validation |
 | Malicious uploads | Multi-stage upload lifecycle: quarantine partition, magic byte verification, MIME spoofing checks, EICAR detection, fail-closed ClamAV scanner provider, clean promotion to AVAILABLE |
 | Unauthorized downloads | Authenticated streaming endpoints, IDOR ownership check (`assert_applicant_access`), consultant assignment boundaries, append-only tamper-evident `document_access_logs` |
+| Double booking race conditions | PostgreSQL GiST exclusion constraint `ex_appointments_no_buffered_overlap`, `SELECT ... FOR UPDATE` row locks, idempotency key deduplication |
+| Stale calendar desynchronization | Fail-closed availability checks if calendar sync exceeds 15-minute staleness threshold |
+| Meeting URL tampering/exposure | Encrypted storage via `LocalFernetEncryptor`, HTTPS-only format validation, access limited to assigned parties and staff |
+| Late cancellation abuse | Strict backend 24-hour notice cutoff on self-service cancellation and reschedule requests |
+| Calendar data leakage | Data minimization on external provider events: zero visa subclass, case ID, passport, or PII exposed in calendar titles or descriptions |
 
 Use CSP, HSTS, X-Content-Type-Options: nosniff, Referrer-Policy, Cache-Control: no-store on sensitive streams, and appropriate frame restrictions.
 

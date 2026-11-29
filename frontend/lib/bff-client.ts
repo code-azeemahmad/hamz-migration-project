@@ -219,6 +219,91 @@ export interface BffDocumentRequest {
   updated_at: string;
 }
 
+export interface BffConsultationType {
+  id: string;
+  code: string;
+  name: string;
+  duration_minutes: number;
+  buffer_before_minutes: number;
+  buffer_after_minutes: number;
+  is_publicly_bookable: boolean;
+  is_active: boolean;
+}
+
+export interface BffTimeSlot {
+  consultant_user_id: string;
+  consultant_name?: string | null;
+  starts_at: string;
+  ends_at: string;
+  local_starts_at: string;
+  local_ends_at: string;
+  duration_minutes: number;
+}
+
+export interface BffSlotSearchResponse {
+  timezone: string;
+  consultation_type: BffConsultationType;
+  slots: BffTimeSlot[];
+}
+
+export interface BffMeetingDetail {
+  meeting_provider: string;
+  meeting_reference?: string | null;
+  join_url?: string | null;
+  office_location?: string | null;
+}
+
+export interface BffAppointmentEvent {
+  id: string;
+  event_type: string;
+  reason?: string | null;
+  occurred_at: string;
+  actor_user_id?: string | null;
+}
+
+export interface BffAppointment {
+  id: string;
+  applicant_id?: string | null;
+  applicant_name?: string | null;
+  applicant_email?: string | null;
+  consultant_user_id?: string | null;
+  consultant_name?: string | null;
+  consultation_type_id: string;
+  consultation_type_name?: string | null;
+  consultation_type_code?: string | null;
+  rescheduled_from_id?: string | null;
+  status: string;
+  starts_at: string;
+  ends_at: string;
+  effective_starts_at?: string | null;
+  effective_ends_at?: string | null;
+  applicant_timezone: string;
+  consultant_timezone: string;
+  meeting_mode: string;
+  meeting_details?: BffMeetingDetail | null;
+  created_at: string;
+  updated_at: string;
+  events?: BffAppointmentEvent[];
+}
+
+export interface BffExternalCalendarConnection {
+  id: string;
+  consultant_user_id: string;
+  provider: string;
+  external_account_id: string;
+  external_calendar_id: string;
+  sync_status: string;
+  consecutive_failures: number;
+  last_synced_at?: string | null;
+  last_error_code?: string | null;
+}
+
+export interface BffCalendarSyncTriggerResponse {
+  status: string;
+  synced_connections: number;
+  recreated_events: number;
+}
+
 export interface BffError {
   detail: string;
   error?: string;
@@ -714,4 +799,119 @@ export const bffClient = {
       method: "GET",
     });
   },
+
+  // WP12 Appointment Scheduling & Calendar
+  getPublicConsultationTypes: () =>
+    bffFetch<BffConsultationType[]>("/api/public/booking/consultation-types", {
+      method: "GET",
+    }),
+
+  getPublicBookingSlots: (params: {
+    consultationTypeId: string;
+    startDate: string;
+    endDate: string;
+    timezone?: string;
+    consultantUserId?: string;
+  }) => {
+    const query = new URLSearchParams();
+    query.set("consultation_type_id", params.consultationTypeId);
+    query.set("start_date", params.startDate);
+    query.set("end_date", params.endDate);
+    if (params.timezone) query.set("timezone", params.timezone);
+    if (params.consultantUserId) query.set("consultant_user_id", params.consultantUserId);
+    return bffFetch<BffSlotSearchResponse>(`/api/public/booking/slots?${query.toString()}`, {
+      method: "GET",
+    });
+  },
+
+  bookAppointment: (payload: {
+    consultation_type_id: string;
+    starts_at: string;
+    applicant_timezone: string;
+    consultant_user_id?: string | null;
+    meeting_mode?: string;
+    case_id?: string | null;
+    enquiry_id?: string | null;
+    notes?: string | null;
+    idempotency_key?: string | null;
+  }) =>
+    bffFetch<BffAppointment>("/api/applicant/appointments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getApplicantAppointments: () =>
+    bffFetch<BffAppointment[]>("/api/applicant/appointments", {
+      method: "GET",
+    }),
+
+  getApplicantAppointment: (appointmentId: string) =>
+    bffFetch<BffAppointment>(`/api/applicant/appointments/${appointmentId}`, {
+      method: "GET",
+    }),
+
+  rescheduleApplicantAppointment: (
+    appointmentId: string,
+    payload: {
+      new_starts_at: string;
+      reason?: string | null;
+      applicant_timezone?: string | null;
+    }
+  ) =>
+    bffFetch<BffAppointment>(`/api/applicant/appointments/${appointmentId}/reschedule`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  cancelApplicantAppointment: (
+    appointmentId: string,
+    payload: { reason: string }
+  ) =>
+    bffFetch<BffAppointment>(`/api/applicant/appointments/${appointmentId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminAppointments: (params?: {
+    status?: string;
+    consultantUserId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.set("status", params.status);
+    if (params?.consultantUserId) query.set("consultant_user_id", params.consultantUserId);
+    if (params?.fromDate) query.set("from_date", params.fromDate);
+    if (params?.toDate) query.set("to_date", params.toDate);
+    const qs = query.toString();
+    return bffFetch<BffAppointment[]>(`/api/admin/appointments${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  adminOverrideAppointment: (
+    appointmentId: string,
+    payload: {
+      starts_at?: string | null;
+      consultant_user_id?: string | null;
+      status?: string | null;
+      manual_meeting_url?: string | null;
+      office_location?: string | null;
+      reason: string;
+    }
+  ) =>
+    bffFetch<BffAppointment>(`/api/admin/appointments/${appointmentId}/override`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminCalendarSyncStatus: () =>
+    bffFetch<BffExternalCalendarConnection[]>("/api/admin/appointments/sync-status", {
+      method: "GET",
+    }),
+
+  triggerAdminCalendarSync: () =>
+    bffFetch<BffCalendarSyncTriggerResponse>("/api/admin/appointments/sync-trigger", {
+      method: "POST",
+    }),
 };

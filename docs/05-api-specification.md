@@ -47,7 +47,29 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /applicant/documents/{document_id}/download` (authenticated binary streaming download with nosniff and no-store headers; records `document_access_logs`; requires `document:download`)
 - `GET /applicant/documents/requests` (list pending document requests for caller; requires `document:read`)
 - `/applicant/appointments`
+- `POST /applicant/appointments` (book appointment with idempotency, slot validation and GiST concurrency)
+- `GET /applicant/appointments` (list authenticated applicant's appointments)
+- `GET /applicant/appointments/{appointment_id}` (get appointment detail and meeting link; IDOR guarded)
+- `POST /applicant/appointments/{appointment_id}/reschedule` (reschedule appointment; 24h notice enforced)
+- `POST /applicant/appointments/{appointment_id}/cancel` (cancel appointment; 24h notice enforced)
 - `/applicant/messages`
+
+### Public Booking (`/api/v1/public/booking/`)
+- `GET /public/booking/consultation-types` (list active bookable consultation types)
+- `GET /public/booking/slots` (query available slots by type, date range, and IANA timezone)
+
+### Consultant Workspace (`/api/v1/consultant/`)
+- `GET /consultant/appointments` (list consultant's scheduled appointments)
+- `GET /consultant/availability` (list availability rules)
+- `POST /consultant/availability` (create availability rule)
+- `GET /consultant/blackouts` (list blackout periods)
+- `POST /consultant/blackouts` (create blackout period)
+
+### Admin Appointments & Calendar (`/api/v1/admin/appointments/`)
+- `GET /admin/appointments` (list all appointments with filter by status/consultant/dates)
+- `POST /admin/appointments/{appointment_id}/override` (override meeting link, reschedule, or cancel)
+- `GET /admin/appointments/sync-status` (list external calendar connection sync statuses)
+- `POST /admin/appointments/sync-trigger` (manually trigger full calendar sync sweep)
 - `/applicant/notifications`
 
 ### Admin (`/api/v1/admin/`)

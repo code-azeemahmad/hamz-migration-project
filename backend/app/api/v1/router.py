@@ -1,5 +1,11 @@
 from fastapi import APIRouter
 
+from app.api.v1.appointments import (
+    admin_appointments_router,
+    applicant_appointments_router,
+    consultant_appointments_router,
+    public_booking_router,
+)
 from app.api.v1.auth import router as auth_router
 from app.api.v1.cases import admin_cases_router, applicant_cases_router
 from app.api.v1.documents import admin_documents_router, applicant_documents_router
@@ -23,3 +29,9 @@ api_v1_router.include_router(admin_cases_router)
 # WP11 Document Management Routers
 api_v1_router.include_router(applicant_documents_router)
 api_v1_router.include_router(admin_documents_router)
+
+# WP12 Appointment Scheduling & Calendar Routers
+api_v1_router.include_router(public_booking_router)
+api_v1_router.include_router(applicant_appointments_router)
+api_v1_router.include_router(consultant_appointments_router)
+api_v1_router.include_router(admin_appointments_router)

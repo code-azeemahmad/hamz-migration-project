@@ -20,6 +20,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import {
   bffClient,
   type BffApplicantEnquiry,
+  type BffAppointment,
   type BffCaseClientDetail,
   type BffDocument,
 } from "@/lib/bff-client";
@@ -62,6 +63,9 @@ export function ApplicantPortalPrototype() {
   const [liveCases, setLiveCases] = useState<BffCaseClientDetail[] | null>(null);
   const [liveEnquiries, setLiveEnquiries] = useState<BffApplicantEnquiry[] | null>(null);
   const [liveDocuments, setLiveDocuments] = useState<BffDocument[] | null>(null);
+  const [liveAppointments, setLiveAppointments] = useState<BffAppointment[] | null>(null);
+  const [apptActionError, setApptActionError] = useState<string | null>(null);
+  const [apptActionSuccess, setApptActionSuccess] = useState<string | null>(null);
   const [uploadCategory, setUploadCategory] = useState<string>("IDENTITY");
   const [uploadCaseId, setUploadCaseId] = useState<string>("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -76,6 +80,27 @@ export function ApplicantPortalPrototype() {
     });
   };
 
+  const loadLiveAppointments = () => {
+    if (!isAuthenticated) return;
+    bffClient.getApplicantAppointments().then((res) => {
+      if (res.data) setLiveAppointments(res.data);
+    });
+  };
+
+  const handleCancelAppointment = async (appointmentId: string) => {
+    setApptActionError(null);
+    setApptActionSuccess(null);
+    const res = await bffClient.cancelApplicantAppointment(appointmentId, {
+      reason: "Cancelled by applicant via portal",
+    });
+    if (res.error) {
+      setApptActionError(res.error.detail || "Unable to cancel appointment.");
+    } else {
+      setApptActionSuccess("Appointment cancelled successfully.");
+      loadLiveAppointments();
+    }
+  };
+
   useEffect(() => {
     if (!isAuthenticated) return;
     let isMounted = true;
@@ -83,11 +108,13 @@ export function ApplicantPortalPrototype() {
       bffClient.getApplicantCases(),
       bffClient.getApplicantEnquiries(),
       bffClient.getApplicantDocuments(),
-    ]).then(([casesRes, enqRes, docsRes]) => {
+      bffClient.getApplicantAppointments(),
+    ]).then(([casesRes, enqRes, docsRes, apptRes]) => {
       if (!isMounted) return;
       if (casesRes.data) setLiveCases(casesRes.data);
       if (enqRes.data) setLiveEnquiries(enqRes.data);
       if (docsRes.data) setLiveDocuments(docsRes.data);
+      if (apptRes.data) setLiveAppointments(apptRes.data);
     });
     return () => {
       isMounted = false;
@@ -625,29 +652,118 @@ export function ApplicantPortalPrototype() {
 
           {activeTab === "appointments" && (
             <Card className="bg-white">
-              <CardHeader>
-                <CardTitle className="text-lg">
-                  Scheduled Consultations (Mock)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-[var(--hm-ink-body)]">
-                <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--hm-navy)]">
-                      Initial Strategy Follow-Up (Demo)
-                    </span>
-                    <Badge variant="gold">CONFIRMED (MOCK)</Badge>
-                  </div>
-                  <p className="mt-2 text-xs">
-                    {nextAppt.karachiTime} PKT / {nextAppt.melbourneTime}{" "}
-                    {nextAppt.melbourneZone} ({nextAppt.dayShiftLabel}) · Online
-                    Video
-                  </p>
-                  <p className="mt-2 text-xs text-[var(--hm-ink-muted)]">
-                    ADR-004 remains OPEN — no external calendar integration is
-                    connected.
+              <CardHeader className="flex flex-row items-center justify-between border-b border-[var(--hm-border-subtle)] pb-4">
+                <div>
+                  <CardTitle className="text-lg">
+                    {isAuthenticated ? "My Consultations" : "Scheduled Consultations (Mock)"}
+                  </CardTitle>
+                  <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                    Authoritative PostgreSQL appointment scheduling with dual timezone conversion and Meet links.
                   </p>
                 </div>
+                {isAuthenticated && (
+                  <Button size="sm" variant="secondary" onClick={loadLiveAppointments}>
+                    Refresh
+                  </Button>
+                )}
+              </CardHeader>
+              <CardContent className="space-y-4 pt-4 text-sm text-[var(--hm-ink-body)]">
+                {apptActionError && (
+                  <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                    {apptActionError}
+                  </div>
+                )}
+                {apptActionSuccess && (
+                  <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                    {apptActionSuccess}
+                  </div>
+                )}
+
+                {isAuthenticated && liveAppointments ? (
+                  liveAppointments.length === 0 ? (
+                    <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-6 text-center text-xs text-[var(--hm-ink-muted)]">
+                      No appointments booked yet. Use the consultation booking flow to schedule your session.
+                    </div>
+                  ) : (
+                    liveAppointments.map((appt) => (
+                      <div
+                        key={appt.id}
+                        className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[var(--hm-navy)]">
+                            {appt.consultation_type_name || "Migration Consultation"}
+                          </span>
+                          <Badge
+                            variant={
+                              appt.status === "CONFIRMED" ? "gold" : "neutral"
+                            }
+                          >
+                            {appt.status}
+                          </Badge>
+                        </div>
+                        <div className="mt-2 text-xs space-y-1">
+                          <p>
+                            <strong>Scheduled:</strong> {new Date(appt.starts_at).toUTCString()} (UTC)
+                          </p>
+                          <p className="text-[var(--hm-ink-muted)]">
+                            Applicant TZ: {appt.applicant_timezone} · Consultant TZ: {appt.consultant_timezone}
+                          </p>
+                          {appt.consultant_name && (
+                            <p className="text-[var(--hm-ink-muted)]">
+                              Assigned Consultant: {appt.consultant_name}
+                            </p>
+                          )}
+                          <p className="text-[var(--hm-ink-muted)]">
+                            Mode: {appt.meeting_mode.replace("_", " ")}
+                          </p>
+                          {appt.meeting_details?.join_url && (
+                            <p className="pt-1">
+                              <a
+                                href={appt.meeting_details.join_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:underline"
+                              >
+                                Join Google Meet Conference &rarr;
+                              </a>
+                            </p>
+                          )}
+                        </div>
+                        {appt.status === "CONFIRMED" && (
+                          <div className="mt-4 flex items-center gap-2 border-t border-[var(--hm-border-subtle)] pt-3">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="border-rose-300 text-rose-700 hover:bg-rose-50"
+                              onClick={() => handleCancelAppointment(appt.id)}
+                            >
+                              Cancel Appointment
+                            </Button>
+                            <span className="text-[11px] text-[var(--hm-ink-muted)]">
+                              (Subject to 24h notice rule)
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )
+                ) : (
+                  <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--hm-navy)]">
+                        Initial Strategy Follow-Up (Demo)
+                      </span>
+                      <Badge variant="gold">CONFIRMED (MOCK)</Badge>
+                    </div>
+                    <p className="mt-2 text-xs">
+                      {nextAppt.karachiTime} PKT / {nextAppt.melbourneTime} {nextAppt.melbourneZone} ({nextAppt.dayShiftLabel}) · Online Video
+                    </p>
+                    <p className="mt-2 text-xs text-[var(--hm-ink-muted)]">
+                      Dual timezone scheduling engine ready.
+                    </p>
+                  </div>
+                )}
               </CardContent>
             </Card>
           )}

@@ -34,8 +34,10 @@ import {
 } from "@/lib/mock-data/prototype-data";
 import {
   bffClient,
+  type BffAppointment,
   type BffCaseInternalDetail,
   type BffEnquiry,
+  type BffExternalCalendarConnection,
   type BffInternalNote,
   type BffTask,
 } from "@/lib/bff-client";
@@ -77,6 +79,8 @@ export function AdminCommandCenterPrototype() {
   // Live WP10 State
   const [liveEnquiries, setLiveEnquiries] = useState<BffEnquiry[] | null>(null);
   const [liveCases, setLiveCases] = useState<BffCaseInternalDetail[] | null>(null);
+  const [liveAppointments, setLiveAppointments] = useState<BffAppointment[] | null>(null);
+  const [calendarConnections, setCalendarConnections] = useState<BffExternalCalendarConnection[] | null>(null);
   const [selectedCase, setSelectedCase] = useState<BffCaseInternalDetail | null>(null);
   const [caseNotes, setCaseNotes] = useState<BffInternalNote[]>([]);
   const [caseTasks, setCaseTasks] = useState<BffTask[]>([]);
@@ -105,10 +109,22 @@ export function AdminCommandCenterPrototype() {
     }
   }, [isAuthenticated, isStaff]);
 
+  const loadLiveAppointments = useCallback(() => {
+    if (isAuthenticated && isStaff) {
+      bffClient.getAdminAppointments().then((res) => {
+        if (res.data) setLiveAppointments(res.data);
+      });
+      bffClient.getAdminCalendarSyncStatus().then((res) => {
+        if (res.data) setCalendarConnections(res.data);
+      });
+    }
+  }, [isAuthenticated, isStaff]);
+
   useEffect(() => {
     loadLiveCases();
     loadLiveEnquiries();
-  }, [loadLiveCases, loadLiveEnquiries]);
+    loadLiveAppointments();
+  }, [loadLiveCases, loadLiveEnquiries, loadLiveAppointments]);
 
   useEffect(() => {
     if (selectedCase) {
@@ -436,6 +452,135 @@ export function AdminCommandCenterPrototype() {
                             {isAuthenticated
                               ? "No live enquiries currently in queue."
                               : "Sign in with staff credentials to view live applicant enquiries."}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </CardContent>
+              </Card>
+            </div>
+          ) : activeSection === "appointments" ? (
+            <div className="space-y-6">
+              {/* Calendar Sync Status Card */}
+              <Card className="bg-white">
+                <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hm-border-subtle)]">
+                  <div>
+                    <CardTitle className="text-lg">Two-Way Calendar Sync & Outbox (ODR-002)</CardTitle>
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      Monitors external Google Calendar synchronization, fail-closed staleness checks, and automatic recreation on external deletion.
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={async () => {
+                      const res = await bffClient.triggerAdminCalendarSync();
+                      if (res.data) {
+                        setActionNotice(`Sync complete: ${res.data.synced_connections} connections synced, ${res.data.recreated_events} external events recreated.`);
+                        setTimeout(() => setActionNotice(null), 4000);
+                        loadLiveAppointments();
+                      }
+                    }}
+                  >
+                    Trigger Sync Sweep
+                  </Button>
+                </CardHeader>
+                <CardContent className="p-5">
+                  {calendarConnections && calendarConnections.length > 0 ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {calendarConnections.map((conn) => (
+                        <div
+                          key={conn.id}
+                          className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-xs space-y-1"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-semibold text-[var(--hm-navy)]">{conn.provider}</span>
+                            <Badge variant={conn.sync_status === "ACTIVE" ? "gold" : "neutral"}>
+                              {conn.sync_status}
+                            </Badge>
+                          </div>
+                          <p className="text-[var(--hm-ink-muted)]">Account: {conn.external_account_id}</p>
+                          <p className="text-[var(--hm-ink-muted)]">Calendar: {conn.external_calendar_id}</p>
+                          <p className="text-[var(--hm-ink-muted)]">
+                            Last Synced: {conn.last_synced_at ? new Date(conn.last_synced_at).toUTCString() : "Never"}
+                          </p>
+                          {conn.consecutive_failures > 0 && (
+                            <p className="font-medium text-rose-700">
+                              Failures: {conn.consecutive_failures} · Error: {conn.last_error_code}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      No external calendar connections registered. In local test mode, mock calendar adapter is active.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Appointments List */}
+              <Card className="bg-white">
+                <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hm-border-subtle)]">
+                  <div>
+                    <CardTitle className="text-lg">Authoritative Appointments Queue</CardTitle>
+                    <p className="text-xs text-[var(--hm-ink-muted)]">
+                      PostgreSQL-backed appointment engine with GiST exclusion double-booking prevention.
+                    </p>
+                  </div>
+                  <Button size="sm" variant="secondary" onClick={loadLiveAppointments}>
+                    Refresh Appointments
+                  </Button>
+                </CardHeader>
+                <CardContent className="overflow-x-auto p-0">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] text-[var(--hm-ink-muted)]">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">Applicant</th>
+                        <th className="px-4 py-3 font-semibold">Consultant</th>
+                        <th className="px-4 py-3 font-semibold">Type</th>
+                        <th className="px-4 py-3 font-semibold">Scheduled Time (UTC)</th>
+                        <th className="px-4 py-3 font-semibold">Mode</th>
+                        <th className="px-4 py-3 font-semibold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--hm-border-subtle)]">
+                      {liveAppointments && liveAppointments.length > 0 ? (
+                        liveAppointments.map((appt) => (
+                          <tr key={appt.id} className="hover:bg-[var(--hm-bg-subtle)]">
+                            <td className="px-4 py-3">
+                              <p className="font-medium text-[var(--hm-navy)]">{appt.applicant_name || "Applicant"}</p>
+                              <p className="text-[10px] text-[var(--hm-ink-muted)]">{appt.applicant_email}</p>
+                            </td>
+                            <td className="px-4 py-3 text-[var(--hm-ink-body)]">
+                              {appt.consultant_name || "Assigned Consultant"}
+                            </td>
+                            <td className="px-4 py-3 text-[var(--hm-ink-body)]">
+                              {appt.consultation_type_name || appt.consultation_type_code}
+                            </td>
+                            <td className="px-4 py-3 text-[var(--hm-ink-body)]">
+                              {new Date(appt.starts_at).toUTCString()}
+                            </td>
+                            <td className="px-4 py-3 text-[var(--hm-ink-body)]">
+                              {appt.meeting_mode.replace("_", " ")}
+                            </td>
+                            <td className="px-4 py-3">
+                              <Badge
+                                variant={
+                                  appt.status === "CONFIRMED" ? "gold" : "neutral"
+                                }
+                              >
+                                {appt.status}
+                              </Badge>
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={6} className="p-8 text-center text-xs text-[var(--hm-ink-muted)]">
+                            {isAuthenticated ? "No appointments found in database." : "Sign in to inspect appointments."}
                           </td>
                         </tr>
                       )}

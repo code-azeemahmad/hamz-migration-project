@@ -169,3 +169,14 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 ## ADR-017 — AWS cost-efficient infrastructure baseline
 **Status:** PROPOSED  
 **Recommendation:** Single `ap-southeast-2` VPC with free S3 Gateway VPC Endpoint, Redis inside Docker Compose initially, Secrets Manager + SSM Parameter Store split, CloudWatch log retention caps, and single-AZ NAT optimization in staging (`docs/14-aws-architecture-and-cost-analysis.md`). No AWS provisioning authorized yet.
+
+## ADR-018 — Appointment Scheduling Concurrency, Timezone Handling & Fail-Closed Calendar Sync
+**Status:** APPROVED (`ODR-002`, `ODR-004`, `ODR-005` & WP12 engineering)  
+**Context:** Booking consultations is a core business workflow requiring absolute protection against double bookings, timezone errors across Australia and Pakistan, and desynchronization with external Google Calendars.  
+**Decisions:**
+1. **PostgreSQL GiST Concurrency Control:** Concurrency is enforced at the database level using PostgreSQL `btree_gist` `EXCLUDE USING gist` (`ex_appointments_no_buffered_overlap`) on `tstzrange(effective_starts_at, effective_ends_at, '[)')` per consultant for `PENDING` and `CONFIRMED` statuses. Concurrency collisions (`23P01`) are trapped in a nested savepoint and returned as HTTP 409 Conflict (`BOOKING_CONFLICT`).
+2. **Timezone Safety via `zoneinfo`:** Standard library `zoneinfo.ZoneInfo` governs all slot calculations and conversions. The system explicitly supports `Australia/Melbourne` (with AEDT/AEST transitions) and `Asia/Karachi` (PKT).
+3. **Fail-Closed Calendar Sync Policy:** If a consultant's connected external calendar sync is older than 15 minutes, public booking availability queries for that consultant immediately fail closed and stop accepting new appointments until synchronization is restored and verified.
+4. **ODR-002 Option A External Event Deletion Policy:** If an externally synchronized calendar event is manually deleted in Google Calendar while the HAMZ appointment is `CONFIRMED`, HAMZ detects the deletion, keeps the HAMZ appointment confirmed, automatically recreates the external event, increments `recreation_count`, and emits an audit event.
+5. **Strict 24-Hour Notice Policy:** Applicants may not self-service cancel or reschedule appointments within 24 hours of start time (`starts_at - now < 24h` raises HTTP 422 `LATE_CANCELLATION_DISALLOWED` / `LATE_RESCHEDULE_DISALLOWED`). Authorized consultants and administrators may override this limitation with a mandatory reason for audit logging.
+6. **Encrypted Meeting Credentials:** Meeting join URLs are validated as HTTPS-only and stored encrypted at rest via `LocalFernetEncryptor` (`join_url_ciphertext`) in `meeting_details`. Private meeting links are never exposed to unauthenticated callers.
