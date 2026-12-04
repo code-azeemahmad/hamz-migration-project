@@ -2,6 +2,24 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-04 (Owner acceptance of the local build stage)
+- Re-verified current `main` before acceptance:
+
+  | Check | Result |
+  |---|---|
+  | Backend tests (`hamz_test`) | 139/139 |
+  | ruff, ruff format, mypy | clean |
+  | Frontend tsc, ESLint | clean |
+  | Vitest | 58/58 |
+  | BFF integration tests (live backend) | 57/57 |
+  | Playwright | 8/8 |
+  | GitHub CI on `main` | green |
+
+  Each task's deliverables were spot-checked as present.
+- **Owner accepted** `HM-022` (WP14B), `HM-027` (WP15), `HM-028` (WP16) and `HM-029` (WP-AWS-01L) → **DONE**. `HM-022` was accepted without the separate independent audit (WP14C) its record called for (owner waiver).
+- Follow-ups recorded as new tasks: `HM-030` (applicant MFA enrolment UI, P1) and `HM-031` (public rate limiting/bot protection, `SEC-08`, P0 before launch).
+- `progress.md`: "Current state" rewritten. The old text still said Phase 1 was blocked, nothing was committed, and staging was planned. It now has a per-phase status table and new next actions.
+
 ## 2026-12-04 (Local environment: migration 0012, backend rebuild, storage volume)
 - `hamz_local` backed up (`pg_dump -Fc`, outside the repo) and migrated `0011` → `0012` with the migration role. `hamz-local-backend` rebuilt on the hardened Dockerfile (non-root UID 10001); health OK.
 - **Defect found (DEF-LOCAL-01):** the local `docker-compose.yml` mounted no volume for `/app/storage`. Uploaded documents and email previews lived in the container's writable layer and were lost whenever the container was recreated. As a result, 30 `documents` rows in `hamz_local` (all synthetic; 18 created on 2026-12-04) now point at missing files, and downloading them fails. The rows are left in place: audit and access logs are append-only and versions are `RESTRICT`.
