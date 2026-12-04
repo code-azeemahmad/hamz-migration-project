@@ -121,6 +121,12 @@ class ApplicantProfileResponse(BaseModel):
     status: str
 
 
+class StaffMemberResponse(BaseModel):
+    id: UUID
+    full_name: str
+    roles: list[str]
+
+
 class AuditLogItemResponse(BaseModel):
     id: UUID
     action: str

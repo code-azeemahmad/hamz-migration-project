@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -69,6 +70,37 @@ class CaseInternalDetailResponse(BaseModel):
     events: list[CaseEventResponse] = []
 
 
+class CaseClientEventResponse(BaseModel):
+    """Applicant-facing case event: no staff identifiers, client statuses only."""
+
+    id: UUID
+    case_id: UUID
+    event_type: str
+    from_status: CaseClientStatus | None = None
+    to_status: CaseClientStatus | None = None
+    is_client_visible: bool
+    summary: str
+    created_at: datetime
+
+    @classmethod
+    def from_event(cls, event: Any) -> "CaseClientEventResponse":
+        client_values = {s.value for s in CaseClientStatus}
+
+        def _client(value: str | None) -> CaseClientStatus | None:
+            return CaseClientStatus(value) if value in client_values else None
+
+        return cls(
+            id=event.id,
+            case_id=event.case_id,
+            event_type=event.event_type,
+            from_status=_client(event.from_status),
+            to_status=_client(event.to_status),
+            is_client_visible=event.is_client_visible,
+            summary=event.summary,
+            created_at=event.created_at,
+        )
+
+
 class CaseClientDetailResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -79,7 +111,7 @@ class CaseClientDetailResponse(BaseModel):
     client_visible_status: CaseClientStatus
     created_at: datetime
     updated_at: datetime
-    events: list[CaseEventResponse] = []
+    events: list[CaseClientEventResponse] = []
 
 
 class InternalNoteCreateRequest(BaseModel):

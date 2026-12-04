@@ -14,8 +14,12 @@ Enforces data minimization and strict HTML escaping to mitigate injection risks.
 
 import html
 from typing import Any
+from urllib.parse import urlsplit
 
+from app.core.business import BUSINESS_OFFICE_ADDRESS
+from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.core.urls import build_public_url
 
 BRAND_NAVY = "#0f172a"
 BRAND_GOLD = "#b45309"
@@ -23,10 +27,74 @@ BRAND_BG = "#f8fafc"
 BRAND_BORDER = "#e2e8f0"
 FOOTER_DISCLAIMER = (
     "This is an automated operational notification from HAMZ Migration "
-    "(Level 14, 333 Collins St, Melbourne VIC 3000). "
+    f"({BUSINESS_OFFICE_ADDRESS}). "
     "This message is for operational communication and does not constitute formal legal or "
     "migration advice. Please do not reply directly to this automated email."
 )
+
+ALLOWED_URL_SCHEMES = frozenset({"http", "https"})
+
+
+def validate_email_url(url: Any, field_name: str = "url") -> str:
+    """Validate that a URL is an absolute HTTP/HTTPS URL and free of malicious schemes.
+
+    Raises AppError(code="INVALID_URL_SCHEME") if invalid, malformed, or using an unauthorized scheme.
+    """
+    if not isinstance(url, str):
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"URL for '{field_name}' must be a string, got {type(url).__name__}.",
+            status_code=400,
+        )
+
+    stripped = url.strip()
+    if not stripped:
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"URL for '{field_name}' cannot be empty.",
+            status_code=400,
+        )
+
+    if any(ord(c) < 32 or ord(c) == 127 for c in stripped):
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"URL for '{field_name}' contains illegal control characters.",
+            status_code=400,
+        )
+
+    try:
+        parts = urlsplit(stripped)
+    except Exception as exc:
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"Malformed URL for '{field_name}': {exc}",
+            status_code=400,
+        ) from exc
+
+    scheme = parts.scheme.lower()
+    if scheme not in ALLOWED_URL_SCHEMES:
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"Unauthorized URL scheme '{scheme}' for '{field_name}'. Only HTTP and HTTPS are permitted.",
+            status_code=400,
+        )
+
+    if not parts.netloc:
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"URL for '{field_name}' must be an absolute URL with a host/domain.",
+            status_code=400,
+        )
+
+    # WP14B SEC-02: plain HTTP links are tolerated only for local/test development.
+    if scheme != "https" and get_settings().is_deployed_environment:
+        raise AppError(
+            code="INVALID_URL_SCHEME",
+            message=f"URL for '{field_name}' must use HTTPS outside local/test environments.",
+            status_code=400,
+        )
+
+    return stripped
 
 
 def _escape_context(context: dict[str, Any]) -> dict[str, Any]:
@@ -209,7 +277,11 @@ class EmailTemplateEngine:
         k_time = ctx.get("karachi_time", "Scheduled Time")
         m_mode = ctx.get("meeting_mode_label", "Online Video")
         join_url = ctx.get("join_url")
-        portal_url = ctx.get("portal_url", "http://localhost:3000/portal/appointments")
+        if join_url:
+            join_url = validate_email_url(join_url, "join_url")
+        portal_url = validate_email_url(
+            ctx.get("portal_url", build_public_url("portal")), "portal_url"
+        )
 
         text = (
             f"Dear {applicant},\n\n"
@@ -231,9 +303,9 @@ class EmailTemplateEngine:
 
         join_snippet = ""
         if join_url:
+            esc_join = html.escape(join_url)
             join_snippet = (
-                f"<p><strong>Video Link:</strong> "
-                f"<a href='{ctx_esc.get('join_url')}'>{ctx_esc.get('join_url')}</a></p>"
+                f"<p><strong>Video Link:</strong> <a href='{esc_join}'>{esc_join}</a></p>"
             )
 
         body_html = f"""
@@ -248,7 +320,7 @@ class EmailTemplateEngine:
             {join_snippet}
           </div>
           <p>
-            <a href="{ctx_esc.get("portal_url", "http://localhost:3000/portal/appointments")}" class="btn">
+            <a href="{html.escape(portal_url)}" class="btn">
               View Appointment in Portal
             </a>
           </p>
@@ -273,7 +345,11 @@ class EmailTemplateEngine:
         k_time = ctx.get("karachi_time", "New Time")
         reason = ctx.get("reason", "Rescheduled per request")
         join_url = ctx.get("join_url")
-        portal_url = ctx.get("portal_url", "http://localhost:3000/portal/appointments")
+        if join_url:
+            join_url = validate_email_url(join_url, "join_url")
+        portal_url = validate_email_url(
+            ctx.get("portal_url", build_public_url("portal")), "portal_url"
+        )
 
         text = (
             f"Dear {applicant},\n\n"
@@ -291,9 +367,9 @@ class EmailTemplateEngine:
 
         join_snippet = ""
         if join_url:
+            esc_join = html.escape(join_url)
             join_snippet = (
-                f"<p><strong>Updated Video Link:</strong> "
-                f"<a href='{ctx_esc.get('join_url')}'>{ctx_esc.get('join_url')}</a></p>"
+                f"<p><strong>Updated Video Link:</strong> <a href='{esc_join}'>{esc_join}</a></p>"
             )
 
         body_html = f"""
@@ -307,7 +383,7 @@ class EmailTemplateEngine:
             {join_snippet}
           </div>
           <p>
-            <a href="{ctx_esc.get("portal_url", "http://localhost:3000/portal/appointments")}" class="btn">
+            <a href="{html.escape(portal_url)}" class="btn">
               View Updated Appointment
             </a>
           </p>
@@ -326,7 +402,9 @@ class EmailTemplateEngine:
 
         applicant = ctx.get("applicant_name", "Applicant")
         reason = ctx.get("reason", "Cancelled per request")
-        booking_url = ctx.get("booking_url", "http://localhost:3000/book-consultation")
+        booking_url = validate_email_url(
+            ctx.get("booking_url", build_public_url("book_consultation")), "booking_url"
+        )
 
         text = (
             f"Dear {applicant},\n\n"
@@ -345,7 +423,7 @@ class EmailTemplateEngine:
           </div>
           <p>If you wish to schedule an alternative appointment, you may do so at any time.</p>
           <p>
-            <a href="{ctx_esc.get("booking_url", "http://localhost:3000/book-consultation")}" class="btn">
+            <a href="{html.escape(booking_url)}" class="btn">
               Book New Consultation
             </a>
           </p>
@@ -367,7 +445,11 @@ class EmailTemplateEngine:
         k_time = ctx.get("karachi_time", "Scheduled Time")
         m_mode = ctx.get("meeting_mode_label", "Online Video")
         join_url = ctx.get("join_url")
-        portal_url = ctx.get("portal_url", "http://localhost:3000/portal/appointments")
+        if join_url:
+            join_url = validate_email_url(join_url, "join_url")
+        portal_url = validate_email_url(
+            ctx.get("portal_url", build_public_url("portal")), "portal_url"
+        )
 
         text = (
             f"Dear {applicant},\n\n"
@@ -386,9 +468,9 @@ class EmailTemplateEngine:
 
         join_snippet = ""
         if join_url:
+            esc_join = html.escape(join_url)
             join_snippet = (
-                f"<p><strong>Video Link:</strong> "
-                f"<a href='{ctx_esc.get('join_url')}'>{ctx_esc.get('join_url')}</a></p>"
+                f"<p><strong>Video Link:</strong> <a href='{esc_join}'>{esc_join}</a></p>"
             )
 
         body_html = f"""
@@ -402,7 +484,7 @@ class EmailTemplateEngine:
             {join_snippet}
           </div>
           <p>
-            <a href="{ctx_esc.get("portal_url", "http://localhost:3000/portal/appointments")}" class="btn">
+            <a href="{html.escape(portal_url)}" class="btn">
               View Appointment Details
             </a>
           </p>
@@ -418,8 +500,9 @@ class EmailTemplateEngine:
     ) -> tuple[str, str, str]:
         subject = "Verify your email address — HAMZ Migration"
         applicant = ctx.get("applicant_name", "Applicant")
-        verification_url = ctx.get(
-            "verification_url", "http://localhost:3000/auth/verify-email?token=placeholder"
+        verification_url = validate_email_url(
+            ctx.get("verification_url", build_public_url("verify_email")),
+            "verification_url",
         )
 
         text = (
@@ -437,7 +520,7 @@ class EmailTemplateEngine:
           <p>Thank you for creating an account with HAMZ Migration.</p>
           <p>Please click the button below to verify your email address and activate your account:</p>
           <p>
-            <a href="{ctx_esc.get("verification_url")}" class="btn">
+            <a href="{html.escape(verification_url)}" class="btn">
               Verify Email Address
             </a>
           </p>
@@ -456,8 +539,9 @@ class EmailTemplateEngine:
     ) -> tuple[str, str, str]:
         subject = "Reset your password — HAMZ Migration"
         applicant = ctx.get("applicant_name", "User")
-        reset_url = ctx.get(
-            "reset_url", "http://localhost:3000/auth/reset-password?token=placeholder"
+        reset_url = validate_email_url(
+            ctx.get("reset_url", build_public_url("reset_password")),
+            "reset_url",
         )
 
         text = (
@@ -475,7 +559,7 @@ class EmailTemplateEngine:
           <p>We received a request to reset the password for your HAMZ Migration account.</p>
           <p>Please click the button below to set a new password:</p>
           <p>
-            <a href="{ctx_esc.get("reset_url")}" class="btn">
+            <a href="{html.escape(reset_url)}" class="btn">
               Reset Password
             </a>
           </p>
@@ -498,7 +582,9 @@ class EmailTemplateEngine:
         applicant = ctx.get("applicant_name", "Applicant")
         category = ctx.get("category", "IDENTITY")
         instructions = ctx.get("instructions", "Please upload the requested document.")
-        portal_url = ctx.get("portal_url", "http://localhost:3000/portal/documents")
+        portal_url = validate_email_url(
+            ctx.get("portal_url", build_public_url("portal")), "portal_url"
+        )
 
         text = (
             f"Dear {applicant},\n\n"
@@ -522,7 +608,7 @@ class EmailTemplateEngine:
             <p><strong>Instructions:</strong> {ctx_esc.get("instructions", "Please upload the requested document.")}</p>
           </div>
           <p>
-            <a href="{ctx_esc.get("portal_url", "http://localhost:3000/portal/documents")}" class="btn">
+            <a href="{html.escape(portal_url)}" class="btn">
               Upload Document in Portal
             </a>
           </p>

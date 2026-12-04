@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.core.urls import build_public_url
 from app.models.enums import AuthTokenType, UserStatus
 from app.models.identity import AuthToken, User
 from app.security.passwords import hash_password
@@ -65,7 +66,7 @@ class AuthTokenService:
         self._db.add(token_row)
         self._outbox.queue(recipient=email, template_code="EMAIL_VERIFICATION")
 
-        verify_url = f"http://localhost:3000/auth/verify?token={raw_token}"
+        verify_url = build_public_url("verify_email", {"token": raw_token})
         self._notification_service.enqueue_email_notification(
             recipient_email=email,
             recipient_name=user.full_name if user and user.full_name else "User",
@@ -119,7 +120,7 @@ class AuthTokenService:
         self._db.add(token_row)
         self._outbox.queue(recipient=normalized, template_code="PASSWORD_RESET")
 
-        reset_url = f"http://localhost:3000/auth/reset-password?token={raw_token}"
+        reset_url = build_public_url("reset_password", {"token": raw_token})
         self._notification_service.enqueue_email_notification(
             recipient_email=normalized,
             recipient_name=user.full_name if user.full_name else "User",

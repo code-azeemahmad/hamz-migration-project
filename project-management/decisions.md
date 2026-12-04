@@ -82,14 +82,34 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 
 ---
 
+## Owner Decision Record (`ODR-006` — 2026-12-04: Phase 1 Exit Gate Owner Sign-Off with Deferred Legal Items)
+- **Approval Date:** 4 December 2026
+- **Approval Authority:** Project owner
+- **Decision Status:** APPROVED (owner sign-off **with conditions**)
+- **Scope:** Closes Phase 1 for engineering purposes so the web application can be completed. Records owner-supplied business identity (`LBV-01`–`LBV-06`), ratifies the `HM-002` technical ADRs, approves the README merge review, and **defers** the legal/professional items `LBV-08`–`LBV-14` and `ADR-012` as placeholders.
+- **Recorded Decisions:**
+  1. **Business identity (owner-confirmed, `HM-003`):** trading name `HAMZ Migration`, tagline "Australian Migration & Study Services" (`LBV-01`; legal entity name and ABN/ACN still to be supplied); consultant Hamza Asghar, title "Migration Practitioner", owner-supplied portrait for website use (`LBV-02`); MARN `2619642` as displayed on the existing website (`LBV-03`; owner assertion, independent OMARA register check recommended); office Level 26, 360 Collins St, Melbourne VIC 3000 (`LBV-04`); phone/WhatsApp +61 404 440 440, hello@hamzmigration.com, domain hamzmigration.com (`LBV-05`); office hours Mon–Wed 10am–4pm Melbourne time, closed Thu–Sun (`LBV-06`).
+  2. **Technical ADRs (`HM-002`):** `ADR-001`, `ADR-002`, `ADR-011` ratified as built; `ADR-009` Sydney `ap-southeast-2` confirmed; `ADR-013` RPO 1 hour / RTO 4 hours approved; `ADR-010` Nginx dropped; `ADR-017` cost baseline accepted (figures subject to AWS Pricing Calculator verification before any spend). README merge review approved.
+  3. **Deferred legal items:** `LBV-08`–`LBV-14` and `ADR-012` are recorded as `DEFERRED — PLACEHOLDER`. Owner-supplied first drafts are stored, unapproved, in `PHASE_1_LEGAL_COMPLIANCE_DRAFTS.md`. Owner sign-off does **not** approve them; each still requires a registered migration agent or lawyer.
+  4. **Phase 1 Exit Gate:** `SIGNED OFF BY OWNER WITH CONDITIONS`. Engineering may proceed through Phases 2–7.
+- **Binding conditions (remain in force until `LBV-08`–`LBV-14` are professionally approved):**
+  - No real applicant personal information or documents may be collected or stored; synthetic data only.
+  - No public launch / production go-live (`HM-020`, Phase 8) and no public publication of the draft Privacy Policy, Terms or collection notices as final.
+  - No live Google OAuth with real client data (`LBV-12`).
+  - Automated deletion remains disabled (`ADR-012`).
+  - AWS provisioning still requires separate approval (see `GOVERNANCE_DECISION_PROPOSAL_ODR-006.md`, renumbered `ODR-007`, `PROPOSED`).
+- **Supersedes:** the "Phase 1 Exit Gate REMAINS BLOCKED" statements in `ODR-001` and `ODR-005` item 6, **for engineering progression only**. Their legal conditions are carried forward above. Historical records preserved verbatim.
+
+---
+
 ## ADR-001 — Modular monolith
-**Status:** PROPOSED  
+**Status:** APPROVED (`ODR-006`, 2026-12-04; ratified as built — previously PROPOSED)  
 **Recommendation:** One FastAPI application, one PostgreSQL database, modular business domains and independent background workers.  
 **Reason:** Appropriate initial complexity; avoid premature microservices.  
 **Revisit when:** scale/team boundaries justify independent services.
 
 ## ADR-002 — Frontend/backend separation
-**Status:** PROPOSED  
+**Status:** APPROVED (`ODR-006`, 2026-12-04; ratified as built — previously PROPOSED)  
 **Decision:** Next.js for presentation; FastAPI for business API.  
 **Reason:** Clear presentation/business boundary.
 
@@ -130,27 +150,27 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 **Decision:** Option A — Sequential roadmap Phases 1 → 8. Do not skip approval gates or begin later phases prematurely.
 
 ## ADR-009 — AWS region & Australian data residency
-**Status:** PROPOSED (`ODR-001` Strict Residency Requirement)  
+**Status:** APPROVED (`ODR-006`, 2026-12-04: Sydney `ap-southeast-2` confirmed — previously PROPOSED under `ODR-001` Strict Residency Requirement)  
 **Requirement:** Prioritize AWS resources in `ap-southeast-2` (Sydney); keep primary data, RDS, S3, KMS, and backups in Australia where supported; minimize international transfers and document/review all subprocessors before adoption.  
 **Note:** Architectural requirement, not a completed legal compliance determination (`HM-005`).
 
 ## ADR-010 — Reverse proxy
-**Status:** PROPOSED  
+**Status:** APPROVED — **Nginx dropped** (`ODR-006`, 2026-12-04; ALB/CloudFront + Next.js routing replace it). Previously PROPOSED with the recommendation below, now superseded  
 **Recommendation:** Nginx only initially; TLS at ALB/ACM.  
 **Reason:** Avoid overlapping Nginx/Caddy responsibilities.
 
 ## ADR-011 — Authentication browser pattern
-**Status:** PROPOSED  
+**Status:** APPROVED (`ODR-006`, 2026-12-04; ratified as built in WP9.x — previously PROPOSED)  
 **Recommendation:** same-origin Next.js BFF with secure HttpOnly cookies and backend session/token controls.  
 **Confirm:** detailed session, CSRF and refresh-token design in security review.
 
 ## ADR-012 — Retention policy
-**Status:** OPEN  
+**Status:** OPEN — `DEFERRED — PLACEHOLDER` (`ODR-006`; draft rules in `PHASE_1_LEGAL_COMPLIANCE_DRAFTS.md` §5, not approved; automated deletion stays disabled)  
 **Source note:** design for seven-year record-retention capability after last action was suggested, subject to applicable requirements and professional advice.  
 **Action:** obtain legal/professional confirmation before encoding retention rules (`LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md`).
 
 ## ADR-013 — Recovery objectives
-**Status:** PROPOSED  
+**Status:** APPROVED (`ODR-006`, 2026-12-04: RPO 1 hour, RTO 4 hours — previously PROPOSED; single-Region only, validate through restore drills)  
 **Source targets:** RPO 1 hour; RTO 4 hours.  
 **Action:** validate cost and achievable recovery through drills.
 
@@ -167,7 +187,7 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 **Decision:** Option A — Unauthenticated public document uploads are **prohibited**. Remove Step 3 upload from the public booking flow (`reference_ui/schedule.jpeg`) and require all document uploads to occur inside the authenticated applicant portal with ownership validation, malware scanning, quarantine, and access controls.
 
 ## ADR-017 — AWS cost-efficient infrastructure baseline
-**Status:** PROPOSED  
+**Status:** APPROVED (`ODR-006`, 2026-12-04; figures to be verified in the AWS Pricing Calculator before spend; no provisioning authorised by this approval — previously PROPOSED)  
 **Recommendation:** Single `ap-southeast-2` VPC with free S3 Gateway VPC Endpoint, Redis inside Docker Compose initially, Secrets Manager + SSM Parameter Store split, CloudWatch log retention caps, and single-AZ NAT optimization in staging (`docs/14-aws-architecture-and-cost-analysis.md`). No AWS provisioning authorized yet.
 
 ## ADR-018 — Appointment Scheduling Concurrency, Timezone Handling & Fail-Closed Calendar Sync

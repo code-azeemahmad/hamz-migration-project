@@ -2,11 +2,10 @@
 
 Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** — combining a conversion-oriented public website with an authenticated applicant portal, consultant/admin workspace, and private document management.
 
-> **Current Project Status (2026-11-28): Phase 1 — Discovery & Architecture (Exit Gate BLOCKED)**
-> - **Implemented Code:** **None yet** (0% frontend, backend, database migrations, Docker Compose, Terraform, or CI/CD workflows exist in the repository).
-> - **Governance Gate:** Technical decisions (`ODR-001`) are approved in principle where listed in [decisions.md](project-management/decisions.md), `ADR-004` (Option A — Custom FastAPI Scheduling Engine with direct Google Calendar Day-1 two-way sync; Microsoft excluded per `ODR-004`) is **approved** via `ODR-002` / `ODR-004` (2026-11-28), and `HM-004` (database schema/design baseline) is **approved** (2026-11-28), while legal/business verifications (`LBV-01`–`LBV-06`, `LBV-09`–`LBV-14` / `HM-003` / `HM-005`) remain **`PENDING`** and `ADR-012` remains **`OPEN`**. Phase 1 Exit Gate remains **`BLOCKED`**.
-> - **Authorization Boundary:** **WP8 Local-Only Engineering Exception (`ODR-004`)** authorizes local backend/PostgreSQL/CI engineering (`$0` AWS budget, synthetic data only). AWS provisioning, production deployments, public launch, live Google OAuth, and real PII remain **not authorized**.
-
+> **Current Project Status (2026-12-04): Phase 1 Exit Gate SIGNED OFF BY OWNER WITH CONDITIONS (`ODR-006`)**
+> - **Implemented Code (local only):** Next.js 16 frontend (public site, booking flow, portal/admin prototypes) and FastAPI + PostgreSQL backend (auth/RBAC, intake, cases, documents, appointments, notifications/worker, Alembic migrations `0001`–`0010`), with local CI. AWS infrastructure: **0% implemented**.
+> - **Governance:** `ADR-001`, `002`, `009`, `010` (no Nginx), `011`, `013`, `017` approved via `ODR-006`; business identity `LBV-01`–`LBV-06` owner-confirmed. Legal items `LBV-08`–`LBV-14` and `ADR-012` are **DEFERRED placeholders** — see [decisions.md](project-management/decisions.md).
+> - **Authorization Boundary:** synthetic data only. Real applicant PII, live Google OAuth with client data, automated deletion, public launch and AWS provisioning remain **not authorized** until the deferred legal items are professionally approved and separately authorised.
 ---
 
 ## 1. Product Overview & Four Surfaces

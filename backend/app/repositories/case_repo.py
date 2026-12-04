@@ -167,12 +167,21 @@ class CaseRepository:
 
         case.updated_at = datetime.now(UTC)
 
+        # Client-visible events must only ever carry client-facing statuses, never
+        # internal workflow states (WP15: internal/applicant separation).
+        if is_client_visible:
+            event_from = from_client
+            event_to = case.client_visible_status.value
+        else:
+            event_from = from_internal
+            event_to = to_status_val
+
         event = CaseEvent(
             case_id=case.id,
             actor_user_id=actor_user_id,
             event_type="STATUS_CHANGED",
-            from_status=from_client if is_client_visible else from_internal,
-            to_status=to_status_val,
+            from_status=event_from,
+            to_status=event_to,
             is_client_visible=is_client_visible,
             summary=summary,
         )

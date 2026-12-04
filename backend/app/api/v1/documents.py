@@ -20,6 +20,7 @@ from app.schemas.documents import (
     DocumentDetailResponse,
     DocumentRequestCreateRequest,
     DocumentRequestResponse,
+    DocumentRequestReviewRequest,
     DocumentResponse,
     DocumentScanResultResponse,
     DocumentVersionResponse,
@@ -28,11 +29,16 @@ from app.security.rbac import (
     AuthenticatedPrincipal,
     require_csrf,
     require_permission,
+    require_staff_role,
 )
 from app.services.document_service import DocumentService
 
 applicant_documents_router = APIRouter(prefix="/applicant/documents", tags=["Applicant Documents"])
-admin_documents_router = APIRouter(prefix="/admin/documents", tags=["Admin Documents"])
+admin_documents_router = APIRouter(
+    prefix="/admin/documents",
+    tags=["Admin Documents"],
+    dependencies=[Depends(require_staff_role)],
+)
 
 
 async def _read_bounded_upload_file(file: UploadFile, max_bytes: int) -> bytes:
@@ -242,6 +248,27 @@ def list_admin_documents(
 
 
 @admin_documents_router.get(
+    "/requests",
+    response_model=list[DocumentRequestResponse],
+    summary="List document requests (admin)",
+)
+def list_admin_document_requests(
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permission("document:read"))],
+    db: Annotated[Session, Depends(get_db)],
+    applicant_id: Annotated[UUID | None, Query()] = None,
+    case_id: Annotated[UUID | None, Query()] = None,
+) -> list[DocumentRequestResponse]:
+    service = DocumentService(db)
+    reqs = service.list_document_requests(
+        principal=principal,
+        applicant_id=applicant_id,
+        case_id=case_id,
+    )
+    return [DocumentRequestResponse.model_validate(r) for r in reqs]
+
+
+# Static '/requests' routes must be registered before '/{document_id}'.
+@admin_documents_router.get(
     "/{document_id}",
     response_model=DocumentDetailResponse,
     summary="Get internal document details (admin)",
@@ -316,21 +343,23 @@ def create_admin_document_request(
     return DocumentRequestResponse.model_validate(req)
 
 
-@admin_documents_router.get(
-    "/requests",
-    response_model=list[DocumentRequestResponse],
-    summary="List document requests (admin)",
+@admin_documents_router.post(
+    "/requests/{request_id}/review",
+    response_model=DocumentRequestResponse,
+    summary="Accept or reject a received document request (admin)",
 )
-def list_admin_document_requests(
-    principal: Annotated[AuthenticatedPrincipal, Depends(require_permission("document:read"))],
+def review_admin_document_request(
+    request_id: UUID,
+    payload: DocumentRequestReviewRequest,
+    principal: Annotated[AuthenticatedPrincipal, Depends(require_permission("document:review"))],
+    _: Annotated[AuthenticatedPrincipal, Depends(require_csrf)],
     db: Annotated[Session, Depends(get_db)],
-    applicant_id: Annotated[UUID | None, Query()] = None,
-    case_id: Annotated[UUID | None, Query()] = None,
-) -> list[DocumentRequestResponse]:
+) -> DocumentRequestResponse:
     service = DocumentService(db)
-    reqs = service.list_document_requests(
+    req = service.review_document_request(
+        request_id,
+        decision=payload.decision,
+        rejection_reason=payload.rejection_reason,
         principal=principal,
-        applicant_id=applicant_id,
-        case_id=case_id,
     )
-    return [DocumentRequestResponse.model_validate(r) for r in reqs]
+    return DocumentRequestResponse.model_validate(req)

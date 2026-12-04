@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.calendar.base import CalendarProvider, MeetingProvider
 from app.calendar.mock_google import default_mock_calendar_provider, default_mock_meet_provider
+from app.core.business import BUSINESS_OFFICE_ADDRESS
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.core.urls import build_public_url
 from app.models.appointments import (
     Appointment,
     AppointmentEvent,
@@ -33,6 +35,13 @@ from app.security.encryption import LocalFernetEncryptor, SecretEncryptor
 from app.security.rbac import AuthenticatedPrincipal
 from app.services.availability_service import is_calendar_sync_fresh, validate_iana_timezone
 from app.services.notification_service import NotificationService
+
+
+def is_consultant_scoped(principal: AuthenticatedPrincipal) -> bool:
+    """Consultants without a broader staff role see and manage only their own appointments."""
+    return "consultant" in principal.roles and not (
+        principal.roles & {"super_admin", "operations_staff"}
+    )
 
 
 class AppointmentService:
@@ -423,7 +432,7 @@ class AppointmentService:
             meeting_detail = MeetingDetail(
                 appointment_id=appointment.id,
                 meeting_provider="IN_PERSON",
-                office_location="Level 14, 333 Collins St, Melbourne VIC 3000",
+                office_location=BUSINESS_OFFICE_ADDRESS,
             )
             self._repo.save_meeting_detail(meeting_detail)
         else:
@@ -500,7 +509,7 @@ class AppointmentService:
             "karachi_time": karachi_str,
             "meeting_mode_label": appointment.meeting_mode.value,
             "join_url": online_join_url,
-            "portal_url": "http://localhost:3000/portal/appointments",
+            "portal_url": build_public_url("portal"),
         }
 
         self._notification_service.enqueue_email_notification(
@@ -636,7 +645,7 @@ class AppointmentService:
             "melbourne_time": melbourne_str,
             "karachi_time": karachi_str,
             "reason": payload.reason,
-            "portal_url": "http://localhost:3000/portal/appointments",
+            "portal_url": build_public_url("portal"),
         }
 
         self._notification_service.enqueue_email_notification(
@@ -829,7 +838,7 @@ class AppointmentService:
             "karachi_time": karachi_str,
             "reason": payload.reason or "Rescheduled per request",
             "join_url": join_url,
-            "portal_url": "http://localhost:3000/portal/appointments",
+            "portal_url": build_public_url("portal"),
         }
 
         self._notification_service.enqueue_email_notification(
@@ -865,6 +874,14 @@ class AppointmentService:
                 code="APPOINTMENT_NOT_FOUND",
                 message="Appointment not found.",
                 status_code=404,
+            )
+
+        # Consultants may only override their own appointments (WP15 assignment scope).
+        if is_consultant_scoped(principal) and appt.consultant_user_id != principal.user.id:
+            raise AppError(
+                code="FORBIDDEN",
+                message="You can only change your own appointments.",
+                status_code=403,
             )
 
         if payload.consultant_user_id:

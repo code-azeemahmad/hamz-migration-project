@@ -19,12 +19,17 @@ from app.security.rbac import (
     get_current_user,
     require_csrf,
     require_permission,
+    require_staff_role,
 )
 from app.services.case_service import CaseService
 from app.services.enquiry_service import EnquiryService
 
 applicant_enquiries_router = APIRouter(prefix="/applicant/enquiries", tags=["Applicant Enquiries"])
-admin_enquiries_router = APIRouter(prefix="/admin/enquiries", tags=["Admin Enquiries"])
+admin_enquiries_router = APIRouter(
+    prefix="/admin/enquiries",
+    tags=["Admin Enquiries"],
+    dependencies=[Depends(require_staff_role)],
+)
 
 
 # ---------------------------------------------------------------------------

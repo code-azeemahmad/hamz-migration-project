@@ -17,13 +17,13 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: hamz_local
+          POSTGRES_DB: hamz_test
           POSTGRES_USER: hamz_migration
           POSTGRES_PASSWORD: hamz_migration_local_only
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U hamz_migration -d hamz_local"
+          --health-cmd="pg_isready -U hamz_migration -d hamz_test"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -45,14 +45,14 @@ jobs:
         run: mypy app
       - name: Bootstrap hamz_app role and run Alembic migrations + pytest
         env:
-          MIGRATION_DATABASE_URL: postgresql+psycopg://hamz_migration:hamz_migration_local_only@localhost:5432/hamz_local
-          DATABASE_URL: postgresql+psycopg://hamz_app:hamz_app_local_only@localhost:5432/hamz_local
+          MIGRATION_DATABASE_URL: postgresql+psycopg://hamz_migration:hamz_migration_local_only@localhost:5432/hamz_test
+          DATABASE_URL: postgresql+psycopg://hamz_app:hamz_app_local_only@localhost:5432/hamz_test
         run: |
           python -c "
           import os, psycopg
           with psycopg.connect(os.environ['MIGRATION_DATABASE_URL'].replace('+psycopg', ''), autocommit=True) as conn:
               conn.execute(\"DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hamz_app') THEN CREATE ROLE hamz_app LOGIN PASSWORD 'hamz_app_local_only'; END IF; END \$\$;\")
-              conn.execute('GRANT CONNECT ON DATABASE hamz_local TO hamz_app;')
+              conn.execute('GRANT CONNECT ON DATABASE hamz_test TO hamz_app;')
               conn.execute('GRANT USAGE ON SCHEMA public TO hamz_app;')
           "
           alembic upgrade head

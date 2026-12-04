@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.core.urls import build_public_url
 from app.models.cases import Case
 from app.models.documents import Document, DocumentRequest, DocumentVersion
 from app.models.enums import DocCategory, DocRequestStatus, DocScanStatus, DocStatus
@@ -843,6 +844,9 @@ class DocumentService:
                     "INVALID_CASE_ASSOCIATION", "Case does not belong to applicant.", 400
                 )
 
+        # Consultants may only request documents for applicants on their assigned cases.
+        self._assert_request_scope(principal, applicant_id=applicant_id, case_id=case_id)
+
         req = self._repo.create_document_request(
             applicant_id=applicant_id,
             requested_by_user_id=principal.user.id,
@@ -882,7 +886,7 @@ class DocumentService:
                 "category": category.value,
                 "instructions": instructions
                 or "Please upload the requested document via the portal.",
-                "portal_url": "http://localhost:3000/portal/documents",
+                "portal_url": build_public_url("portal"),
             },
             user_id=applicant.user_id or principal.user.id,
             applicant_id=applicant.id,
@@ -890,6 +894,49 @@ class DocumentService:
 
         self._db.commit()
         return req
+
+    def _consultant_assigned_cases(
+        self, principal: AuthenticatedPrincipal
+    ) -> list[tuple[UUID, UUID]]:
+        """Return (case_id, applicant_id) pairs assigned to a consultant principal."""
+        rows = self._db.execute(
+            select(Case.id, Case.applicant_id).where(
+                Case.assigned_consultant_id == principal.user.id
+            )
+        ).all()
+        return [(row[0], row[1]) for row in rows]
+
+    @staticmethod
+    def _is_scoped_consultant(principal: AuthenticatedPrincipal) -> bool:
+        return "consultant" in principal.roles and "super_admin" not in principal.roles
+
+    def _assert_request_scope(
+        self,
+        principal: AuthenticatedPrincipal,
+        *,
+        applicant_id: UUID,
+        case_id: UUID | None,
+    ) -> None:
+        """Enforce applicant ownership / consultant case assignment for document requests."""
+        assigned_consultant_id: UUID | None = None
+        if self._is_scoped_consultant(principal):
+            assigned = self._consultant_assigned_cases(principal)
+            if case_id is not None:
+                in_scope = any(cid == case_id for cid, _ in assigned)
+            else:
+                in_scope = any(aid == applicant_id for _, aid in assigned)
+            if in_scope:
+                assigned_consultant_id = principal.user.id
+        elif case_id is not None:
+            case = self._db.get(Case, case_id)
+            assigned_consultant_id = case.assigned_consultant_id if case else None
+
+        assert_applicant_access(
+            self._db,
+            principal,
+            applicant_id,
+            assigned_consultant_id=assigned_consultant_id,
+        )
 
     def list_document_requests(
         self,
@@ -902,7 +949,70 @@ class DocumentService:
         if "applicant" in principal.roles:
             target_applicant_id = principal.applicant_id
 
-        return self._repo.list_document_requests(
+        requests = self._repo.list_document_requests(
             applicant_id=target_applicant_id,
             case_id=case_id,
         )
+
+        if self._is_scoped_consultant(principal):
+            assigned = self._consultant_assigned_cases(principal)
+            case_ids = {cid for cid, _ in assigned}
+            applicant_ids = {aid for _, aid in assigned}
+            requests = [
+                r
+                for r in requests
+                if (r.case_id in case_ids)
+                or (r.case_id is None and r.applicant_id in applicant_ids)
+            ]
+        return requests
+
+    def review_document_request(
+        self,
+        request_id: UUID,
+        *,
+        decision: DocRequestStatus,
+        principal: AuthenticatedPrincipal,
+        rejection_reason: str | None = None,
+    ) -> DocumentRequest:
+        """Accept or reject a received document request (staff only, assignment-scoped)."""
+        if decision not in (DocRequestStatus.ACCEPTED, DocRequestStatus.REJECTED):
+            raise AppError("INVALID_DECISION", "Decision must be ACCEPTED or REJECTED.", 400)
+
+        req = self._repo.get_document_request(request_id)
+        if req is None:
+            raise AppError("DOCUMENT_REQUEST_NOT_FOUND", "Document request not found.", 404)
+
+        self._assert_request_scope(principal, applicant_id=req.applicant_id, case_id=req.case_id)
+
+        if req.status != DocRequestStatus.RECEIVED:
+            raise AppError(
+                "INVALID_REQUEST_STATE",
+                "Only requests with a received upload can be reviewed.",
+                409,
+            )
+
+        reason = (rejection_reason or "").strip() or None
+        if decision == DocRequestStatus.REJECTED and reason is None:
+            raise AppError("REJECTION_REASON_REQUIRED", "A reason is required when rejecting.", 400)
+
+        self._repo.update_document_request_status(
+            req,
+            status=decision,
+            rejection_reason=reason if decision == DocRequestStatus.REJECTED else None,
+            commit=False,
+        )
+        self._audit.record(
+            action="DOCUMENT_REQUEST_REVIEWED",
+            resource_type="DOCUMENT_REQUEST",
+            resource_id=req.id,
+            outcome="SUCCESS",
+            actor_user_id=principal.user.id,
+            actor_role=",".join(sorted(principal.roles)) or None,
+            correlation_id=principal.correlation_id,
+            ip_hash=principal.ip_hash,
+            metadata={"decision": decision.value, "applicant_id": str(req.applicant_id)},
+            commit=False,
+        )
+        self._db.commit()
+        self._db.refresh(req)
+        return req

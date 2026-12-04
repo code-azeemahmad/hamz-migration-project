@@ -30,10 +30,8 @@ from app.security.sessions import SessionService
 from app.services.appointment_service import AppointmentService
 from app.services.availability_service import AvailabilityService
 
-DB_URL = os.getenv(
-    "MIGRATION_DATABASE_URL",
-    "postgresql+psycopg://hamz_app:hamz_app_local_only@localhost:5432/hamz_local",
-)
+# Falls back to the guarded disposable test database configured in conftest.py.
+DB_URL = os.getenv("MIGRATION_DATABASE_URL") or os.environ["DATABASE_URL"]
 
 
 def _create_user_with_session(
@@ -846,7 +844,7 @@ def test_appointment_rest_api_endpoints(client: TestClient) -> None:
             f"/api/v1/admin/appointments/{appt_id}/override",
             json={
                 "manual_meeting_url": "https://meet.google.com/xyz-abcd-efg",
-                "office_location": "Level 14, 333 Collins St, Melbourne VIC 3000",
+                "office_location": "Level 26, 360 Collins St, Melbourne VIC 3000",
                 "reason": "Administrative link override for VIP client",
             },
             headers=admin_headers,

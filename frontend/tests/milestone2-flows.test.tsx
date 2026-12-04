@@ -1,7 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { AdminCommandCenterPrototype } from "@/components/admin/admin-command-center-prototype";
-import { ApplicantPortalPrototype } from "@/components/portal/applicant-portal-prototype";
 import { ConsultationBookingFlow } from "@/components/public/consultation-booking-flow";
 import { ContactEnquirySection } from "@/components/public/contact-enquiry-form";
 import { SmartAssessmentWizard } from "@/components/public/smart-assessment-wizard";
@@ -130,31 +128,5 @@ describe("ConsultationBookingFlow", () => {
     expect(
       screen.getByText(/Consultation Slot Preview Selected \(MOCK-BOOK-2026-019\)/i)
     ).toBeInTheDocument();
-  });
-});
-
-describe("ApplicantPortalPrototype & AdminCommandCenterPrototype", () => {
-  it("keeps internal staff notes out of the Applicant Portal prototype", () => {
-    render(<ApplicantPortalPrototype />);
-    expect(screen.queryByText(/INTERNAL STAFF NOTE/i)).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /Document Vault/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Upload Preview/i }));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      /Authenticated S3 presigned uploads and ClamAV scanning are disabled/i
-    );
-  });
-
-  it("displays AWS CloudFront + WAF (ADR-015), separates internal notes, and filters applications in Admin prototype", () => {
-    render(<AdminCommandCenterPrototype />);
-    expect(screen.getByText(/AWS CloudFront \+ WAF/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Cloudflare/i)).toBeNull();
-    expect(screen.queryByText(/2619642/)).toBeNull();
-
-    fireEvent.change(screen.getByLabelText(/Filter demo applications/i), {
-      target: { value: "David Mercer" },
-    });
-    expect(screen.getAllByText(/David Mercer/i).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/Bilal Mahmood/i)).toBeNull();
   });
 });

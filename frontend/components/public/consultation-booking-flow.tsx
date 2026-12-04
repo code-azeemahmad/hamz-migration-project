@@ -356,7 +356,7 @@ export function ConsultationBookingFlow() {
                   )}
                   <div className="mt-6 flex flex-wrap gap-3">
                     <Link
-                      href="/auth/login?redirect=/portal/appointments"
+                      href="/login?redirect=/portal"
                       className={buttonVariants({ variant: "primary" })}
                     >
                       Sign In to Complete Booking <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
@@ -449,7 +449,7 @@ export function ConsultationBookingFlow() {
                           {[
                             { id: "ONLINE_VIDEO" as const, label: "Online Video (Google Meet)" },
                             { id: "PHONE" as const, label: "Phone Consultation" },
-                            { id: "IN_PERSON_MELBOURNE" as const, label: "Melbourne Office (333 Collins St)" },
+                            { id: "IN_PERSON_MELBOURNE" as const, label: "Melbourne Office (360 Collins St)" },
                           ].map((fmt) => (
                             <button
                               key={fmt.id}

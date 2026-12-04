@@ -12,11 +12,13 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging(settings.log_level)
 
+    docs_enabled = settings.effective_api_docs_enabled
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        docs_url="/api/docs",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if docs_enabled else None,
+        redoc_url="/api/redoc" if docs_enabled else None,
+        openapi_url="/api/openapi.json" if docs_enabled else None,
     )
 
     app.add_middleware(

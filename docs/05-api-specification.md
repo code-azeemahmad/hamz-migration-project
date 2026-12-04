@@ -39,6 +39,7 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /applicant/enquiries` (list authenticated applicant's own submitted enquiries; filtered strictly by caller's identity)
 - `GET /applicant/cases` (list caller's cases, exposing ONLY client-visible statuses; internal notes/statuses strictly excluded)
 - `GET /applicant/cases/{case_id}` (get client-visible case detail including client milestones & events; IDOR guarded via `assert_applicant_access`)
+- `GET /applicant/profile` (WP15: the signed-in applicant's own profile, resolved from the session; staff receive 404)
 - `GET /applicant/profile/{applicant_id}` (IDOR ownership guard: applicants may only access their own profile; staff with `applicant:read` may access any)
 - `POST /applicant/documents/upload` (multipart/form-data upload; quarantines, scans magic bytes & signatures, promotes clean file to AVAILABLE; requires `document:upload` and CSRF)
 - `POST /applicant/documents/{document_id}/versions` (upload new document version; updates master pointer; requires `document:upload` and CSRF)
@@ -61,6 +62,7 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /public/booking/slots` (query available slots by type, date range, and IANA timezone)
 
 ### Consultant Workspace (`/api/v1/consultant/`)
+All routes require a staff role (router-level `require_staff_role`, WP15).
 - `GET /consultant/appointments` (list consultant's scheduled appointments)
 - `GET /consultant/availability` (list availability rules)
 - `POST /consultant/availability` (create availability rule)
@@ -68,13 +70,16 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `POST /consultant/blackouts` (create blackout period)
 
 ### Admin Appointments & Calendar (`/api/v1/admin/appointments/`)
-- `GET /admin/appointments` (list all appointments with filter by status/consultant/dates)
-- `POST /admin/appointments/{appointment_id}/override` (override meeting link, reschedule, or cancel)
+All routes require a staff role (WP15).
+- `GET /admin/appointments` (list appointments with filter by status/consultant/dates; consultants are limited to their own appointments, WP15)
+- `POST /admin/appointments/{appointment_id}/override` (override meeting link, reschedule, cancel or record outcome; consultants may only override their own appointments, WP15)
 - `GET /admin/appointments/sync-status` (list external calendar connection sync statuses)
 - `POST /admin/appointments/sync-trigger` (manually trigger full calendar sync sweep)
 - `/applicant/notifications`
 
 ### Admin (`/api/v1/admin/`)
+Every `/admin/*` router requires a staff role in addition to the listed permission (WP15, `SEC-24`).
+- `GET /admin/staff` (WP15: minimal staff directory `id`, `full_name`, `roles` for assignment pickers; staff roles only)
 - `GET /admin/enquiries` (list/search enquiries; requires `enquiry:read`)
 - `PATCH /admin/enquiries/{id}/status` (update enquiry lifecycle status; requires `enquiry:manage`)
 - `POST /admin/enquiries/{id}/convert` (convert enquiry to matter case + applicant profile; generates sequential reference `HM-YYYY-XXXX`; requires `enquiry:convert`)
@@ -93,7 +98,8 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `GET /admin/documents/{document_id}` (get internal document detail including all version history and malware scan results; requires `document:read`)
 - `GET /admin/documents/{document_id}/download` (staff document streaming download with access logging; requires `document:download`)
 - `POST /admin/documents/requests` (create formal document request for applicant; requires `document:request`)
-- `PATCH /admin/documents/requests/{request_id}` (update document request status [ACCEPTED, REJECTED, CANCELLED]; requires `document:review`)
+- `GET /admin/documents/requests` (list document requests; consultants limited to their assigned cases, WP15)
+- `POST /admin/documents/requests/{request_id}/review` (WP15: accept or reject a `RECEIVED` request; body `{decision: ACCEPTED|REJECTED, rejection_reason}`; reason required on rejection; requires `document:review`, assignment scope and CSRF). *Doc/code drift corrected:* earlier versions of this spec listed a `PATCH /admin/documents/requests/{request_id}` route that was never implemented.
 - `GET /admin/jobs/status` (query background worker queue metrics: backlog, sent, dead-letter, oldest queued; requires `audit:read` or admin privilege)
 - `POST /admin/jobs/sweep` (trigger on-demand background worker batch sweep of queued jobs & reminders; requires `task:manage` and CSRF header)
 - `/admin/applicants`
@@ -143,6 +149,10 @@ The source brief recommends short-lived access, secure refresh handling, HttpOnl
 - **Protected Proxies:**
   - `GET /api/applicant/profile/[id]` → `GET /api/v1/applicant/profile/{id}` (ownership-scoped IDOR check)
   - `GET /api/admin/audit-logs` → `GET /api/v1/admin/audit-logs` (requires `audit:read` permission)
+  - `GET /api/applicant/profile` → `GET /api/v1/applicant/profile` (WP15)
+  - `GET /api/admin/staff` → `GET /api/v1/admin/staff` (WP15)
+  - `POST /api/admin/documents/requests/[id]/review` → `POST /api/v1/admin/documents/requests/{id}/review` (WP15)
+  - `POST /api/applicant/documents/[id]/versions` → `POST /api/v1/applicant/documents/{id}/versions` (WP15: previously missing BFF route)
 - **Protected Intake & Case Management Proxies (WP10):**
   - `GET, POST /api/applicant/enquiries` → `GET, POST /api/v1/applicant/enquiries`
   - `GET /api/applicant/cases` → `GET /api/v1/applicant/cases`

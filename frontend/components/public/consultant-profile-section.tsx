@@ -1,5 +1,5 @@
+import Image from "next/image";
 import Link from "next/link";
-import { UserCheck } from "lucide-react";
 import { MarnBadge } from "@/components/public/marn-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,8 +14,15 @@ export function ConsultantProfileSection() {
         <Card className="overflow-hidden border-[var(--hm-border-strong)] bg-white">
           <CardContent className="grid items-center gap-8 p-6 sm:p-10 lg:grid-cols-12">
             <div className="flex flex-col items-center justify-center rounded-xl border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-8 text-center lg:col-span-4">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[var(--hm-gold-soft)] bg-[var(--hm-navy)] text-white">
-                <UserCheck className="h-9 w-9 text-[var(--hm-gold-soft)]" aria-hidden="true" />
+              <div className="relative h-40 w-40 overflow-hidden rounded-full border-2 border-[var(--hm-gold-soft)] bg-[var(--hm-navy)]">
+                <Image
+                  src={BUSINESS_PLACEHOLDER.leadConsultantPhoto.src}
+                  alt={BUSINESS_PLACEHOLDER.leadConsultantPhoto.alt}
+                  width={BUSINESS_PLACEHOLDER.leadConsultantPhoto.width}
+                  height={BUSINESS_PLACEHOLDER.leadConsultantPhoto.height}
+                  sizes="160px"
+                  className="h-full w-full object-cover object-top"
+                />
               </div>
               <p className="mt-4 font-editorial text-xl font-semibold text-[var(--hm-navy)]">
                 {BUSINESS_PLACEHOLDER.leadConsultantName}

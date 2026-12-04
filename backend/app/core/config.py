@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -32,6 +33,20 @@ class Settings(BaseSettings):
     )
     allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+    )
+    public_base_url: str = Field(
+        default="http://localhost:3000",
+        description=(
+            "Public origin of the Next.js site used to build links in emails "
+            "(scheme + host only). Must be https:// outside local/test (WP14B SEC-02)."
+        ),
+    )
+    api_docs_enabled: bool | None = Field(
+        default=None,
+        description=(
+            "Expose /api/docs and /api/openapi.json. Defaults to enabled only in "
+            "local/test; prohibited in staging/production (WP14B SEC-20)."
+        ),
     )
 
     # WP9.2 Security & Session Core settings
@@ -93,11 +108,42 @@ class Settings(BaseSettings):
             raise ValueError("database_url must target PostgreSQL")
         return value
 
+    @field_validator("public_base_url")
+    @classmethod
+    def validate_public_base_url(cls, value: str) -> str:
+        stripped = value.strip().rstrip("/")
+        parts = urlsplit(stripped)
+        if parts.scheme not in {"http", "https"} or not parts.netloc:
+            raise ValueError("public_base_url must be an absolute http(s) origin.")
+        if parts.path or parts.query or parts.fragment:
+            raise ValueError("public_base_url must not contain a path, query or fragment.")
+        return stripped
+
+    @property
+    def is_deployed_environment(self) -> bool:
+        """True for staging/production, where local-only conveniences are prohibited."""
+        return self.environment in {"staging", "production"}
+
+    @property
+    def effective_api_docs_enabled(self) -> bool:
+        if self.api_docs_enabled is None:
+            return not self.is_deployed_environment
+        return self.api_docs_enabled
+
     @model_validator(mode="after")
     def validate_non_local_security_defaults(self) -> "Settings":
         if "*" in self.allowed_origins:
             raise ValueError("Wildcard CORS origin '*' is prohibited when credentials are enabled.")
         if self.environment in {"staging", "production"}:
+            if not self.public_base_url.startswith("https://"):
+                raise ValueError("public_base_url must use https:// outside local/test.")
+            if self.api_docs_enabled:
+                raise ValueError("API docs must not be enabled outside local/test.")
+            if self.email_provider_mode != "ses":
+                raise ValueError(
+                    "email_provider_mode must be 'ses' outside local/test; local/mock "
+                    "providers persist or discard message bodies."
+                )
             if "hamz_app_local_only" in self.database_url:
                 raise ValueError(
                     "Default local database password is prohibited outside local/test."

@@ -13,6 +13,7 @@ from app.repositories.enquiry_repo import EnquiryRepository
 from app.schemas.cases import (
     CaseAssignConsultantRequest,
     CaseClientDetailResponse,
+    CaseClientEventResponse,
     CaseCreateRequest,
     CaseEventResponse,
     CaseInternalDetailResponse,
@@ -296,7 +297,7 @@ class CaseService:
             client_visible_status=case.client_visible_status,
             created_at=case.created_at,
             updated_at=case.updated_at,
-            events=[CaseEventResponse.model_validate(ev) for ev in events],
+            events=[CaseClientEventResponse.from_event(ev) for ev in events],
         )
 
     def list_cases_for_applicant(
@@ -324,7 +325,7 @@ class CaseService:
                     client_visible_status=case.client_visible_status,
                     created_at=case.created_at,
                     updated_at=case.updated_at,
-                    events=[CaseEventResponse.model_validate(ev) for ev in events],
+                    events=[CaseClientEventResponse.from_event(ev) for ev in events],
                 )
             )
         return results

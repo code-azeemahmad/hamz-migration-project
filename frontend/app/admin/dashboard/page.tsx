@@ -1,5 +1,5 @@
-import { AdminCommandCenterPrototype } from "@/components/admin/admin-command-center-prototype";
+import { StaffWorkspace } from "@/components/admin/staff-workspace";
 
-export default function AdminDashboardPage() {
-  return <AdminCommandCenterPrototype />;
+export default function Page() {
+  return <StaffWorkspace />;
 }

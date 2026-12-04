@@ -289,3 +289,11 @@ def assert_applicant_access(
         message="Access to this applicant resource is denied.",
         status_code=403,
     )
+
+
+# Router-level gate for every staff-only surface (/admin/*, /consultant/*).
+# Applicants legitimately hold permissions such as appointment:read and
+# document:read for their own records, so permission checks alone must never be
+# the only barrier on staff endpoints (SEC-24 / WP15).
+STAFF_ROLE_CODES: tuple[str, ...] = tuple(sorted(STAFF_MFA_ROLES))
+require_staff_role = require_roles(*STAFF_ROLE_CODES)

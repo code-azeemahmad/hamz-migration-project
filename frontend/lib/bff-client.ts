@@ -339,6 +339,28 @@ export interface BffWorkerSweepResponse {
   duration_seconds: number;
 }
 
+export interface BffApplicantProfile {
+  id: string;
+  full_name: string;
+  email: string;
+  preferred_timezone: string;
+  status: string;
+}
+
+export interface BffStaffMember {
+  id: string;
+  full_name: string;
+  roles: string[];
+}
+
+export interface BffAuditLogItem {
+  id: string;
+  action: string;
+  resource_type: string;
+  outcome: string;
+  occurred_at: string;
+}
+
 export interface BffError {
   detail: string;
   error?: string;
@@ -964,6 +986,27 @@ export const bffClient = {
     bffFetch<BffNotification>(`/api/applicant/notifications/${notificationId}/read`, {
       method: "PATCH",
     }),
+
+  // =========================================================================
+  // WP15 Portal & Staff Workspace
+  // =========================================================================
+
+  getApplicantProfile: () =>
+    bffFetch<BffApplicantProfile>("/api/applicant/profile", { method: "GET" }),
+
+  getAdminStaff: () => bffFetch<BffStaffMember[]>("/api/admin/staff", { method: "GET" }),
+
+  getAdminAuditLogs: () =>
+    bffFetch<BffAuditLogItem[]>("/api/admin/audit-logs", { method: "GET" }),
+
+  reviewDocumentRequest: (
+    requestId: string,
+    payload: { decision: "ACCEPTED" | "REJECTED"; rejection_reason?: string | null }
+  ) =>
+    bffFetch<BffDocumentRequest>(
+      `/api/admin/documents/requests/${encodeURIComponent(requestId)}/review`,
+      { method: "POST", body: JSON.stringify(payload) }
+    ),
 
   getAdminJobStatus: () =>
     bffFetch<BffQueueStats>("/api/admin/jobs/status", {

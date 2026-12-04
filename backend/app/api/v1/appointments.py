@@ -29,16 +29,25 @@ from app.security.rbac import (
     AuthenticatedPrincipal,
     require_csrf,
     require_permission,
+    require_staff_role,
 )
-from app.services.appointment_service import AppointmentService
+from app.services.appointment_service import AppointmentService, is_consultant_scoped
 from app.services.availability_service import AvailabilityService
 
 public_booking_router = APIRouter(prefix="/public/booking", tags=["Public Booking"])
 applicant_appointments_router = APIRouter(
     prefix="/applicant/appointments", tags=["Applicant Appointments"]
 )
-consultant_appointments_router = APIRouter(prefix="/consultant", tags=["Consultant Appointments"])
-admin_appointments_router = APIRouter(prefix="/admin/appointments", tags=["Admin Appointments"])
+consultant_appointments_router = APIRouter(
+    prefix="/consultant",
+    tags=["Consultant Appointments"],
+    dependencies=[Depends(require_staff_role)],
+)
+admin_appointments_router = APIRouter(
+    prefix="/admin/appointments",
+    tags=["Admin Appointments"],
+    dependencies=[Depends(require_staff_role)],
+)
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +308,8 @@ def list_all_appointments(
     db: Annotated[Session, Depends(get_db)] = None,  # type: ignore[assignment]
 ) -> list[AppointmentResponse]:
     service = AppointmentService(db)
+    if is_consultant_scoped(principal):
+        consultant_user_id = principal.user.id
     return service.list_all_appointments(
         status=status_filter,
         consultant_user_id=consultant_user_id,

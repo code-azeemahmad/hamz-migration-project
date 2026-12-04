@@ -2,6 +2,74 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-04 (Local synthetic demo data)
+- Added `backend/scripts/seed_local_demo.py`: repeatable, local-only seed (refuses any environment other than `local` and any database other than `hamz_local` / `*_test`). Creates fictional `example.com` users (super_admin and consultant with TOTP MFA, one applicant), consultant availability Mon–Wed 10:00–16:00 Melbourne, three enquiries, one `[DEMO]` Subclass 189 case with client-visible and staff-only history, a pinned internal note, two tasks, two document requests, and a confirmed in-person consultation. Passwords and MFA secrets are generated per run, printed once, and stored only as hashes / encrypted secrets; nothing secret is committed.
+- Seeded `hamz_local` via the backend container (case `HM-2026-0021`). Verified against the running API: applicant login sees only their own case, appointment and 2 requests and gets 403 on staff routes; consultant login passes TOTP MFA and sees the assigned case and appointment. A dry run also left the same demo records in the disposable `hamz_test` database.
+
+## 2026-12-04 (WP15 — Production applicant portal and staff workspace, local, synthetic data)
+- Replaced the portal and admin prototypes (`applicant-portal-prototype.tsx`, `admin-command-center-prototype.tsx` and their mock data) with live, backend-driven workspaces under `frontend/components/portal/`, `frontend/components/admin/` and shared `frontend/components/workspace/`. No demo/mock mode remains on `/portal` or `/admin`.
+- **Applicant portal (`/portal`):** overview (cases, outstanding document requests, next consultation, unread notifications); cases with client-visible updates; documents (upload against a request or freely, rejection reasons shown, downloads); appointments (cancel with reason, reschedule from live slots, 24-hour self-service cut-off mirrored from the backend); notifications; account (own profile, password change, sign out of all devices).
+- **Staff workspace (`/admin`):** overview KPIs; enquiries (filter/search, status, convert to case with consultant assignment); cases (filter/search; detail with status update and explicit "show to client" choice, consultant assignment, staff-only internal notes, tasks, document requests and review, files); documents review queue; appointments (completed / no-show / cancel with audited reason, Google Calendar sync status); audit & operations (audit events, email/reminder queue). Navigation is permission-aware; `AuthGate` redirects signed-out users and refuses the wrong audience (UX only; FastAPI is authoritative).
+- **Backend additions:** `GET /api/v1/applicant/profile` (own profile from session), `GET /api/v1/admin/staff` (minimal staff directory), `POST /api/v1/admin/documents/requests/{id}/review` (accept/reject, reason required to reject, audited). BFF routes added for these plus the previously missing `POST /api/applicant/documents/[id]/versions`.
+- **Security defects found and fixed (see `PRODUCTION_SECURITY_GAP_REGISTER.md`):**
+  - **SEC-24 (Critical):** applicant sessions could read `/admin/appointments`, `/admin/documents`, `/admin/cases`, `/admin/appointments/sync-status` and `/consultant/appointments`, and call appointment override/sync. Fixed with a router-level staff-role gate on all `/admin/*` and `/consultant/*` routers.
+  - **SEC-25 (High):** client-visible case events could expose internal status names and staff user IDs. Fixed (`CaseClientEventResponse`; client events store client statuses only).
+  - **SEC-26 (High):** consultant assignment not enforced on document requests and staff appointment views/overrides. Fixed.
+  - **SEC-27 (Low):** `GET /admin/documents/requests` was shadowed by `/{document_id}` (always 422). Fixed.
+- **Doc/code drift corrected:** `docs/05` listed a `PATCH /admin/documents/requests/{id}` review route that never existed; replaced with the implemented `POST …/review`.
+- **Tests:** new `backend/tests/test_wp15_portal_admin_api.py` (7 tests) and `frontend/tests/workspace-portal-admin.test.tsx` (12 tests). `test_wp13_notifications` test principal aligned with the real `operations_staff` permissions (`applicant:read`). Prototype UI tests removed from `milestone2-flows.test.tsx`.
+- **Verification evidence (2026-12-04):** backend **93/93** on `hamz_test`, ruff and mypy clean; frontend tsc and ESLint clean, Vitest **109/109**, `next build` passes. Smoke test through Next.js (`next start` on :3001) against the new backend (uvicorn on :8001, `hamz_test`): applicant 200 on own routes and 403 on staff routes; consultant sees only assigned case; request → multipart upload → review works; review without CSRF or from a foreign origin returns 403.
+- **Local environment (owner-requested, 2026-12-04):** `hamz_local` backed up (`pg_dump -Fc`, kept outside the repo), `hamz-local-backend` image rebuilt and container recreated with WP15 code, and `alembic upgrade head` applied `0010_scrub_job_payload_secrets` to `hamz_local` (172 jobs retained). New routes verified live on :8000.
+- **Not changed / remaining:** secure applicant↔staff messaging, applicant MFA enrolment UI and browser E2E tests are not built. Synthetic data only (`ODR-006`).
+
+## 2026-12-04 (ODR-006 — Phase 1 Exit Gate owner sign-off with deferred legal items)
+- Recorded `ODR-006` in `decisions.md`: business identity confirmed (`LBV-01`–`LBV-06`), `ADR-001/002/009/010/011/013/017` approved (Nginx dropped), `LBV-08`–`LBV-14` and `ADR-012` deferred as placeholders, Phase 1 Exit Gate signed off with conditions. The former WP14A governance proposal is renumbered `ODR-007` (still PROPOSED).
+- Site content: `BUSINESS_PLACEHOLDER` replaced with owner-confirmed details and the consultant portrait (`frontend/public/images/team/hamza-asghar.png`, rendered with `next/image`); backend `app/core/business.py` supplies the office address to emails and appointments.
+- Owner's legal drafts saved verbatim in `PHASE_1_LEGAL_COMPLIANCE_DRAFTS.md` with a DRAFT/NOT APPROVED banner; a personal email address in the draft was replaced with a business-account placeholder.
+- Updated `LEGAL_AND_BUSINESS_VERIFICATION_CHECKLIST.md`, `tasks.md` (`HM-002`, `HM-003`, `HM-005`), `progress.md` and `README.md`; removed the superseded `README copy.md`.
+- Updated the stale `milestone2-flows.test.tsx` assertion that required the MARN to be hidden (it is now owner-confirmed).
+- **Verification (2026-12-04, after content changes):** backend 86/86 on `hamz_test` (`hamz_migration` role for migrations); ruff and mypy clean. Frontend: tsc and ESLint clean; Vitest 99/99 (one intermediate run in a shell with the backend venv active showed 11 failures; it did not reproduce in three later runs); `next build` passes.
+
+## 2026-12-04 (WP14B — Pre-Cloud Security Remediation, local, $0)
+- Executed **WP14B** on owner instruction, remediating the WP14A findings that gate any cloud deployment. **Uncommitted**, layered on the still-uncommitted WP13C working tree. No AWS access, no spend, no Git commits.
+- **SEC-01 / DEF-WP14A-04 (High), Auth tokens in job payloads:** `NotificationService.seal_template_context()` encrypts `verification_url`, `reset_url` and `join_url` into `payload_json.sealed_context` (local Fernet via `SecretEncryptor`; KMS required before cloud). Removed the duplicate `context`/`recipient` payload keys. The worker decrypts in memory at send time and `scrub_job_payload()` removes sealed and legacy secrets on `SENT`/`DEAD_LETTER`. New Alembic data migration `0010_scrub_job_payload_secrets` (irreversible). Removed recipient email from the reminder-processed log line.
+- **SEC-02 / DEF-WP14A-01 (High), Auth link URLs:** new `PUBLIC_BASE_URL` setting (validated origin; `https://` required in staging/production) and `app/core/urls.build_public_url()` with route keys. Verification and reset links now target `/verify-email` and `/reset-password` (previously `localhost:3000/auth/verify` and `/auth/reset-password`, which did not exist). Portal links now target `/portal` (previously the non-existent `/portal/appointments` and `/portal/documents`). `validate_email_url()` rejects HTTP in deployed environments. All `localhost:3000` literals removed from backend application code.
+- **SEC-03 / DEF-WP14A-03 (High), Open redirect:** `frontend/lib/utilities/safe-redirect.ts` (`getSafeRedirectPath`, allow-list `/portal`, `/admin`, `/book-consultation`) used by `login-form.tsx` for both the password and MFA paths.
+- **DEF-WP14A-02 (Medium):** booking flow link `/auth/login?redirect=/portal/appointments` changed to `/login?redirect=/portal`.
+- **SEC-06 / DEF-WP14A-05 (Medium):** `frontend/proxy.ts` (Next.js 16 Proxy) optimistically gates `/portal/*` and `/admin/*` on the `hamz_session` cookie; FastAPI remains authoritative.
+- **SEC-20 / DEF-WP14A-08 (Low):** API docs (`/api/docs`, `/api/redoc`, `/api/openapi.json`) disabled by default outside local/test; settings validation rejects enabling them, and rejects non-`ses` email providers, in staging/production.
+- **SEC-22 / DEF-WP14A-09 (Low):** added `backend/.dockerignore` and `frontend/.dockerignore`.
+- **DEF-WP14A-07 (Medium), Isolated test DB:** `tests/conftest.py` guard (only `*_test` databases), `backend/scripts/create_local_test_db.sh`, WP12/WP13 suites no longer fall back to `hamz_local`, CI Postgres service renamed to `hamz_test`. **Finding:** before this change, the WP12/WP13 suites wrote synthetic test data into the developer database `hamz_local` by default.
+- **Verification evidence (2026-12-04):**
+  - Backend against the disposable `hamz_test` database (`alembic upgrade head` 0001→0010 clean): **86/86 pytest passed, 0 skipped** (72 pre-existing + 14 new in `tests/test_wp14b_security_remediation.py`).
+  - Guard check: importing `conftest.py` with `DATABASE_URL=…/hamz_local` aborts (`pytest.exit`); `hamz_test` accepted.
+  - `ruff check` clean; `ruff format --check` clean (118 files); `mypy app` 0 issues (95 files).
+  - Frontend: `tsc --noEmit` clean; ESLint clean; Vitest **99/99** (10 files; +32 new tests in `safe-redirect.test.ts` and `proxy-route-guard.test.ts`); `next build` passed (58 routes, Proxy registered). `frontend/next-env.d.ts` was backed up before the build and restored byte-for-byte afterwards.
+- **Not changed / remaining:** `hamz_local` dev database not migrated to `0010` (owner/developer action); KMS envelope encryption (WP-AWS-01); application rate limiting, CSP/HSTS, admin sweep endpoint restriction and job-payload retention purge remain open (see `PRODUCTION_SECURITY_GAP_REGISTER.md`). Phase 1 Exit Gate remains **BLOCKED**.
+
+## 2026-11-29 (WP13C — Targeted Notification Security & Reminder Reliability Remediation)
+- Completed targeted remediation of all findings from the **WP13B Independent Acceptance Audit**:
+  - **DEF-WP13-03 (Strict Email Template URL Scheme Validation):**
+    - Implemented `validate_email_url(url, field_name)` in `backend/app/communications/templates.py` using standard library `urllib.parse.urlsplit`.
+    - Strictly restricts template URLs to absolute `http://` and `https://` schemes with non-empty network locations (`netloc`).
+    - Rejects dangerous URI schemes (`javascript:`, `data:`, `file:`, `vbscript:`, `intent:`), missing schemes/hosts, and ASCII control characters/newlines with `AppError(code="INVALID_URL_SCHEME", status_code=400)`.
+    - Integrated validation across all 7 email template generators (`APPOINTMENT_CONFIRMATION`, `APPOINTMENT_RESCHEDULED`, `APPOINTMENT_CANCELLED`, `APPOINTMENT_REMINDER_24H`, `AUTH_VERIFICATION`, `AUTH_PASSWORD_RESET`, `DOCUMENT_REQUESTED`) before HTML escaping.
+    - Exported `validate_email_url` in `backend/app/communications/__init__.py`.
+  - **DEF-WP13-04 (Reminder Annulment on Reschedule to $\le 24$h):**
+    - Updated `NotificationService.schedule_appointment_24h_reminder()` in `backend/app/services/notification_service.py` to actively query and cancel any existing queued reminder (`self.cancel_appointment_reminders(appointment_id)`) when `reminder_time <= current_time` (e.g. rescheduling to $\le 24$ hours from now) before returning `None`.
+  - **DEF-WP13-01 & DEF-WP13-02 (At-Least-Once Delivery & Stale Job Recovery Documentation):**
+    - Updated `docs/02-system-architecture.md` (§12.3) and `docs/08-appointment-workflow.md` (§13) with explicit at-least-once delivery semantics, detailing why PostgreSQL `SKIP LOCKED` prevents simultaneous concurrent claims but cannot guarantee exactly-once delivery over unreliable external email networks.
+    - Documented known limitation and recovery boundary for stale `SENDING` jobs: currently safe within the single transaction rollback boundary, but requiring an automated stale `SENDING` sweeper (`status == SENDING AND updated_at < now - heartbeat_timeout`) if status transitions are committed in independent transactions in future phases.
+- **Verification Evidence:**
+  - Added comprehensive automated regression tests in `backend/tests/test_wp13_notifications.py`:
+    - `test_email_template_url_scheme_validation()`: verifies rejection of malicious URL schemes, malformed URLs, control characters, and allows valid HTTP/HTTPS URLs with query string escaping.
+    - `test_appointment_reminder_rescheduling_and_cancellation_lifecycle()`: verifies reminder cancellation on reschedule to $\le 24$h, rescheduling to $>24$h without duplicate records, initial booking $\le 24$h, and appointment cancellation.
+  - Backend pytest suite: **72/72 tests passing** against PostgreSQL 16 (17/17 in `test_wp13_notifications.py`).
+  - Backend quality gates: `ruff check` (clean), `ruff format` (clean, 92 files), `mypy` (94 source files in `app/`, 0 errors).
+  - Frontend quality gates: ESLint (clean), TypeScript `tsc --noEmit` (clean), Vitest (**67/67 tests passing** across 8 test suites), Next.js production build (`next build`) passing (58 static/prerendered routes).
+- **Governance & Non-Negotiables:**
+  - Preserved Phase 1 Exit Gate `BLOCKED`, AWS provisioning `NOT AUTHORIZED` ($0.00 spend), synthetic test data only, zero Git commits or pushes.
+
 ## 2026-11-29 (WP13 — Communications, Queued Notifications & Background Jobs Engine)
 - Completed implementation of **WP13 (HM-017)**: Durable, local-first transactional notification outbox and background job engine.
 - **Alembic Database Migration (`0009_delivery_status_cancelled`):**

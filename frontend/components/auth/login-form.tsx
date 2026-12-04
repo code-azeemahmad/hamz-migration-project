@@ -8,11 +8,13 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { MfaChallengeForm } from "@/components/auth/mfa-challenge-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getSafeRedirectPath } from "@/lib/utilities/safe-redirect";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get("redirect");
+  // WP14B SEC-03: never navigate to an unvalidated, attacker-controlled redirect target.
+  const rawRedirect = searchParams.get("redirect");
   const { login, pendingMfa } = useAuth();
 
   const [email, setEmail] = useState("");
@@ -25,11 +27,7 @@ export function LoginForm() {
     return (
       <MfaChallengeForm
         onSuccess={() => {
-          if (redirectUrl) {
-            router.push(redirectUrl);
-          } else {
-            router.push("/admin/dashboard");
-          }
+          router.push(getSafeRedirectPath(rawRedirect, "/admin/dashboard"));
         }}
       />
     );
@@ -57,11 +55,7 @@ export function LoginForm() {
       return;
     }
 
-    if (redirectUrl) {
-      router.push(redirectUrl);
-    } else {
-      router.push("/portal/dashboard");
-    }
+    router.push(getSafeRedirectPath(rawRedirect, "/portal/dashboard"));
   };
 
   return (

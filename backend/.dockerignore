@@ -1,0 +1,23 @@
+# WP14B SEC-22: keep secrets, local data and tooling caches out of the Docker build context.
+# Local private data (synthetic documents, rendered emails containing tokens)
+storage/
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+# Python tooling and caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+# Tests and VCS
+tests/
+.git/
+.gitignore

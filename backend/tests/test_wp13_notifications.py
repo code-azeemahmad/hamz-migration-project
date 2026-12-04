@@ -20,10 +20,12 @@ from app.core.exceptions import AppError
 from app.jobs.worker import BackgroundJobRunner
 from app.main import app
 from app.models.appointments import (
+    Appointment,
     ConsultantAvailabilityRule,
     ConsultationType,
 )
 from app.models.enums import (
+    AppointmentStatus,
     DeliveryStatus,
     DocCategory,
     MeetingMode,
@@ -46,10 +48,8 @@ from app.services.appointment_service import AppointmentService
 from app.services.document_service import DocumentService
 from app.services.notification_service import NotificationService
 
-DB_URL = os.getenv(
-    "MIGRATION_DATABASE_URL",
-    "postgresql+psycopg://hamz_app:hamz_app_local_only@localhost:5432/hamz_local",
-)
+# Falls back to the guarded disposable test database configured in conftest.py.
+DB_URL = os.getenv("MIGRATION_DATABASE_URL") or os.environ["DATABASE_URL"]
 
 
 def _get_engine():
@@ -154,8 +154,8 @@ def test_email_template_rendering_all_seven_types() -> None:
         assert subject is not None and len(subject) > 5
         assert text_body is not None and "HAMZ Migration" in text_body
         assert html_body is not None and "<!DOCTYPE html>" in html_body
-        assert "Level 14, 333 Collins St, Melbourne" in text_body
-        assert "Level 14, 333 Collins St, Melbourne" in html_body
+        assert "Level 26, 360 Collins St, Melbourne" in text_body
+        assert "Level 26, 360 Collins St, Melbourne" in html_body
         assert "Test Applicant" in text_body or "Valued Client" in text_body or "User" in text_body
 
 
@@ -190,6 +190,63 @@ def test_email_template_unknown_code_raises_error() -> None:
         EmailTemplateEngine.render("NON_EXISTENT_TEMPLATE", {})
     assert exc_info.value.code == "UNKNOWN_EMAIL_TEMPLATE"
     assert exc_info.value.status_code == 400
+
+
+def test_email_template_url_scheme_validation() -> None:
+    """Verify EmailTemplateEngine strictly enforces valid HTTP/HTTPS URLs across templates."""
+    # 1. Malicious schemes must be rejected with INVALID_URL_SCHEME
+    malicious_urls = [
+        "javascript:alert(1)",
+        "javascript://alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "file:///etc/passwd",
+        "vbscript:msgbox(1)",
+        "intent://evil.com#Intent",
+    ]
+    for bad_url in malicious_urls:
+        for tpl, var in [
+            ("AUTH_VERIFICATION", "verification_url"),
+            ("AUTH_PASSWORD_RESET", "reset_url"),
+            ("APPOINTMENT_CONFIRMATION", "join_url"),
+            ("APPOINTMENT_CONFIRMATION", "portal_url"),
+            ("APPOINTMENT_CANCELLED", "booking_url"),
+            ("DOCUMENT_REQUESTED", "portal_url"),
+        ]:
+            with pytest.raises(AppError) as exc_info:
+                EmailTemplateEngine.render(tpl, {var: bad_url})
+            assert exc_info.value.code == "INVALID_URL_SCHEME"
+            assert exc_info.value.status_code == 400
+
+    # 2. Malformed URLs (missing scheme, missing host, control characters) must be rejected
+    malformed_urls = [
+        "/relative/portal/appointments",
+        "//evil.com/phish",
+        "http://",
+        "https://",
+        "http://evil.com\r\nX-Injected: yes",
+        "http://evil.com\ninjected: yes",
+        "",
+        "   ",
+    ]
+    for bad_url in malformed_urls:
+        with pytest.raises(AppError) as exc_info:
+            EmailTemplateEngine.render("AUTH_VERIFICATION", {"verification_url": bad_url})
+        assert exc_info.value.code == "INVALID_URL_SCHEME"
+
+    # 3. Valid HTTP and HTTPS links with query parameters must succeed and remain escaped
+    valid_urls = [
+        "https://meet.google.com/abc-defg-hij",
+        "http://localhost:3000/auth/verify?token=xyz123&type=APPLICANT",
+        "https://hamz.com.au/portal/documents?case=HM-2026-0001&lang=en",
+    ]
+    for good_url in valid_urls:
+        _, text_body, html_body = EmailTemplateEngine.render(
+            "AUTH_VERIFICATION",
+            {"verification_url": good_url, "applicant_name": "Secure Applicant"},
+        )
+        assert good_url in text_body
+        expected_href = good_url.replace("&", "&amp;")
+        assert f'href="{expected_href}"' in html_body
 
 
 # ===========================================================================
@@ -572,6 +629,124 @@ def test_appointment_cancellation_cancels_reminder_and_queues_notification() -> 
         assert cancel_notif.status == DeliveryStatus.QUEUED
 
 
+def test_appointment_reminder_rescheduling_and_cancellation_lifecycle() -> None:
+    """Verify DEF-WP13-04: reminder cancellation on reschedule to <= 24 hours,
+    normal reschedule, and initial <= 24h booking."""
+    engine = _get_engine()
+    with Session(engine) as db:
+        # Create required parent entities for FK integrity
+        consultant = User(
+            email=f"cons.{uuid4().hex[:8]}@example.com",
+            email_normalized=f"cons.{uuid4().hex[:8]}@example.com",
+            password_hash=hash_password("Valid!Passw0rd#2026"),
+            full_name="Assigned Consultant",
+            status=UserStatus.ACTIVE,
+        )
+        db.add(consultant)
+        db.flush()
+
+        ctype = ConsultationType(
+            code=f"TYPE_{uuid4().hex[:6]}",
+            name="General Visa Review",
+            duration_minutes=30,
+            buffer_before_minutes=10,
+            buffer_after_minutes=10,
+            is_active=True,
+            is_publicly_bookable=True,
+        )
+        db.add(ctype)
+        db.flush()
+
+        base_time = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+        appt = Appointment(
+            consultant_user_id=consultant.id,
+            consultation_type_id=ctype.id,
+            status=AppointmentStatus.CONFIRMED,
+            starts_at=base_time + timedelta(hours=48),
+            ends_at=base_time + timedelta(hours=48, minutes=30),
+            applicant_timezone="Australia/Melbourne",
+            consultant_timezone="Australia/Melbourne",
+            meeting_mode=MeetingMode.ONLINE_VIDEO,
+        )
+        db.add(appt)
+        db.commit()
+        appt_id = appt.id
+
+        notif_svc = NotificationService(db)
+        repo = NotificationRepository(db)
+
+        # 1. Initial booking <= 24 hours ahead (e.g., 12h away) -> returns None, no reminder
+        rem_initial_late = notif_svc.schedule_appointment_24h_reminder(
+            appointment_id=appt_id,
+            starts_at=base_time + timedelta(hours=12),
+            now=base_time,
+        )
+        assert rem_initial_late is None
+        assert repo.get_appointment_reminder(appt_id, "24_HOUR_EMAIL") is None
+
+        # 2. Rescheduling from >24h ahead (48h away) -> creates reminder at base_time + 24h
+        rem_48h = notif_svc.schedule_appointment_24h_reminder(
+            appointment_id=appt_id,
+            starts_at=base_time + timedelta(hours=48),
+            now=base_time,
+        )
+        assert rem_48h is not None
+        assert rem_48h.status == DeliveryStatus.QUEUED
+        assert rem_48h.scheduled_for == base_time + timedelta(hours=24)
+        db.commit()
+
+        # 3. Rescheduling from 48h to <24h away (e.g. 10h) -> DEF-WP13-04: reminder CANCELLED
+        rem_rescheduled_late = notif_svc.schedule_appointment_24h_reminder(
+            appointment_id=appt_id,
+            starts_at=base_time + timedelta(hours=10),
+            now=base_time,
+        )
+        assert rem_rescheduled_late is None
+        db.refresh(rem_48h)
+        assert rem_48h.status == DeliveryStatus.CANCELLED
+
+        # Ensure worker claim does not pick up cancelled reminder
+        claimed = repo.claim_queued_reminders(base_time + timedelta(days=5), limit=10)
+        assert rem_48h.id not in [r.id for r in claimed]
+
+        # 4. Rescheduling to another time >24h away (72h) -> updates existing to QUEUED
+        rem_72h = notif_svc.schedule_appointment_24h_reminder(
+            appointment_id=appt_id,
+            starts_at=base_time + timedelta(hours=72),
+            now=base_time,
+        )
+        assert rem_72h is not None
+        assert rem_72h.id == rem_48h.id  # Same record, not duplicate
+        assert rem_72h.status == DeliveryStatus.QUEUED
+        assert rem_72h.scheduled_for == base_time + timedelta(hours=48)
+        db.commit()
+
+        # 5. Rescheduling to EXACTLY 24h away -> reminder_time == current_time -> CANCELLED
+        rem_exact_24h = notif_svc.schedule_appointment_24h_reminder(
+            appointment_id=appt_id,
+            starts_at=base_time + timedelta(hours=24),
+            now=base_time,
+        )
+        assert rem_exact_24h is None
+        db.refresh(rem_72h)
+        assert rem_72h.status == DeliveryStatus.CANCELLED
+
+        # 6. Cancellation of appointment marks any pending reminder CANCELLED
+        rem_reset = notif_svc.schedule_appointment_24h_reminder(
+            appointment_id=appt_id,
+            starts_at=base_time + timedelta(hours=96),
+            now=base_time,
+        )
+        assert rem_reset is not None
+        assert rem_reset.status == DeliveryStatus.QUEUED
+        db.commit()
+
+        cancelled_count = notif_svc.cancel_appointment_reminders(appt_id)
+        assert cancelled_count == 1
+        db.refresh(rem_reset)
+        assert rem_reset.status == DeliveryStatus.CANCELLED
+
+
 def test_document_request_enqueues_outbox_notification() -> None:
     """Verify creating a document request enqueues a DOCUMENT_REQUESTED notification."""
     engine = _get_engine()
@@ -595,7 +770,7 @@ def test_document_request_enqueues_outbox_notification() -> None:
             user=staff_user,
             session=staff_sess,
             roles={"operations_staff"},
-            permissions={"document:request", "document:read"},
+            permissions={"document:request", "document:read", "applicant:read"},
         )
 
         doc_svc = DocumentService(db)

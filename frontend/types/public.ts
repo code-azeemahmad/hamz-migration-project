@@ -32,17 +32,27 @@ export interface TrustPillar {
   description: string;
 }
 
+export interface ConsultantPhoto {
+  src: string;
+  alt: string;
+  width: number;
+  height: number;
+}
+
 export interface BusinessPlaceholderProfile {
-  isOwnerVerified: false;
+  isOwnerVerified: boolean;
   verificationBadge: string;
   businessName: string;
+  tagline: string;
   marnDisplay: string;
   leadConsultantName: string;
   leadConsultantTitle: string;
+  leadConsultantPhoto: ConsultantPhoto;
   leadConsultantBio: string;
   specialties: string[];
   officeAddress: string;
   phone: string;
+  whatsapp: string;
   email: string;
   officeHours: string;
   disclaimerNotice: string;

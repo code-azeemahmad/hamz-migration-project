@@ -41,5 +41,11 @@
 ## 4. Quality gates
 Before merge: lint, type check, unit tests, relevant integration tests, secret/dependency scans. Before release: E2E, permission matrix, security tests, performance baseline, backup restore test, migration rehearsal, smoke tests and owner acceptance.
 
+### 4a. Disposable test database (`WP14B`, `DEF-WP14A-07`)
+Backend suites run destructive operations (including `alembic downgrade base`). They must only ever target a disposable database whose name ends in `_test`:
+- `backend/tests/conftest.py` defaults `DATABASE_URL` to the local `hamz_test` database and aborts the run if `DATABASE_URL` or `MIGRATION_DATABASE_URL` names any other database (override only with an explicit `HAMZ_ALLOW_NON_TEST_DATABASE=1`).
+- Create or reset the local test database with `backend/scripts/create_local_test_db.sh [--reset]`, then run with `MIGRATION_DATABASE_URL`/`DATABASE_URL` pointing at `hamz_test`, `alembic upgrade head`, and `pytest`.
+- CI provisions its PostgreSQL service as `hamz_test`.
+
 ## 5. Evidence
 Record command, environment, commit, result and known exclusions. Do not claim a test passed if it was not run. A green test suite is not proof of legal compliance or absence of vulnerabilities.

@@ -5,7 +5,7 @@ import { SiteFooter } from "@/components/public/site-footer";
 import { SiteHeader } from "@/components/public/site-header";
 
 describe("HAMZ Migration Public Homepage", () => {
-  it("renders the reference hero headline, CTAs, and four visa pathway cards without exposing unverified MARN", () => {
+  it("renders the reference hero headline, CTAs, and four visa pathway cards showing the owner-confirmed MARN", () => {
     render(
       <>
         <SiteHeader />
@@ -37,11 +37,10 @@ describe("HAMZ Migration Public Homepage", () => {
     expect(within(main).getByText("Subclass 482")).toBeInTheDocument();
     expect(within(main).getByText("Subclass 500")).toBeInTheDocument();
 
-    // Real MARN must be removed until owner verification is approved
-    expect(screen.queryByText(/2619642/)).toBeNull();
-    expect(
-      screen.getAllByText(/MARN \[Pending Verification\]/i).length
-    ).toBeGreaterThan(0);
+    // MARN shown only after owner confirmation (LBV-03, ODR-006, 2026-12-04)
+    expect(screen.getAllByText(/MARN 2619642/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/MARN \[Pending Verification\]/i)).toBeNull();
+    expect(screen.queryByText(/example-placeholder\.invalid/)).toBeNull();
   });
 
   it("enforces ADR-016 by never rendering public file upload inputs", () => {

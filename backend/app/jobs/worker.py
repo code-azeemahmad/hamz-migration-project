@@ -12,6 +12,7 @@ from app.communications.base import EmailMessage, EmailProvider
 from app.communications.factory import get_email_provider
 from app.communications.templates import EmailTemplateEngine
 from app.core.config import get_settings
+from app.core.urls import build_public_url
 from app.db.session import SessionLocal
 from app.models.appointments import Appointment
 from app.models.enums import AppointmentStatus, DeliveryStatus
@@ -51,7 +52,9 @@ class BackgroundJobRunner:
         )
         self._repo = NotificationRepository(db)
         self._appt_repo = AppointmentRepository(db)
-        self._notification_service = NotificationService(db, repo=self._repo)
+        self._notification_service = NotificationService(
+            db, repo=self._repo, encryptor=self._encryptor
+        )
 
     # -------------------------------------------------------------------------
     # 1. Background Jobs Outbox Batch Processor
@@ -93,7 +96,10 @@ class BackgroundJobRunner:
                 recipient_email = job.payload_json["recipient_email"]
                 recipient_name = job.payload_json.get("recipient_name", "Valued Client")
                 template_code = job.payload_json["template_code"]
-                template_context = job.payload_json.get("template_context", {})
+                # WP14B SEC-01: sensitive values are decrypted only in memory at send time.
+                template_context = self._notification_service.unseal_template_context(
+                    job.payload_json
+                )
 
                 # Render email template
                 subject, text_body, html_body = EmailTemplateEngine.render(
@@ -117,6 +123,7 @@ class BackgroundJobRunner:
                     job.status = DeliveryStatus.SENT
                     job.completed_at = current_time
                     job.last_error = None
+                    NotificationService.scrub_job_payload(job)
                     if notification:
                         notification.status = DeliveryStatus.SENT
                         notification.sent_at = current_time
@@ -159,6 +166,7 @@ class BackgroundJobRunner:
             if job.attempts >= self._max_attempts:
                 # Transition to dead letter queue
                 job.status = DeliveryStatus.DEAD_LETTER
+                NotificationService.scrub_job_payload(job)
                 if notification:
                     notification.status = DeliveryStatus.FAILED
                 logger.error(
@@ -250,7 +258,7 @@ class BackgroundJobRunner:
                     "melbourne_time": melbourne_str,
                     "karachi_time": karachi_str,
                     "join_url": join_url,
-                    "portal_url": "http://localhost:3000/portal/appointments",
+                    "portal_url": build_public_url("portal"),
                 }
 
                 self._notification_service.enqueue_email_notification(
@@ -266,11 +274,7 @@ class BackgroundJobRunner:
                 reminder.sent_at = current_time
                 self._db.commit()
                 processed += 1
-                logger.info(
-                    "Processed 24h reminder for appointment %s to %s",
-                    appt.id,
-                    recipient_email,
-                )
+                logger.info("Processed 24h reminder for appointment %s", appt.id)
 
             except Exception as exc:
                 self._db.rollback()

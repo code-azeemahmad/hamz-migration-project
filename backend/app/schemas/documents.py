@@ -74,6 +74,11 @@ class DocumentRequestStatusUpdateRequest(BaseModel):
     rejection_reason: str | None = Field(default=None, max_length=1000)
 
 
+class DocumentRequestReviewRequest(BaseModel):
+    decision: DocRequestStatus
+    rejection_reason: str | None = Field(default=None, max_length=1000)
+
+
 class DocumentRequestResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,17 +15,85 @@ from app.models.intake import Applicant
 from app.models.operations import BackgroundJob, Notification
 from app.repositories.notification_repo import NotificationRepository
 from app.schemas.notifications import NotificationResponse, QueueStatsResponse
+from app.security.encryption import LocalFernetEncryptor, SecretEncryptor
 from app.security.rbac import AuthenticatedPrincipal
 
 logger = logging.getLogger("hamz.services.notification")
+
+# Template variables that carry bearer secrets and must never be stored in plaintext in
+# background_jobs.payload_json (WP14B SEC-01 / DEF-WP14A-04).
+SENSITIVE_TEMPLATE_KEYS: frozenset[str] = frozenset({"verification_url", "reset_url", "join_url"})
+SEALED_CONTEXT_KEY = "sealed_context"
 
 
 class NotificationService:
     """Transactional service for managing notifications, reminders, and background jobs."""
 
-    def __init__(self, db: Session, repo: NotificationRepository | None = None) -> None:
+    def __init__(
+        self,
+        db: Session,
+        repo: NotificationRepository | None = None,
+        encryptor: SecretEncryptor | None = None,
+    ) -> None:
         self._db = db
         self._repo = repo or NotificationRepository(db)
+        self._encryptor = encryptor
+
+    def _get_encryptor(self) -> SecretEncryptor:
+        if self._encryptor is None:
+            self._encryptor = LocalFernetEncryptor()
+        return self._encryptor
+
+    # -------------------------------------------------------------------------
+    # Sensitive Payload Sealing (WP14B SEC-01)
+    # -------------------------------------------------------------------------
+    def seal_template_context(self, context: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+        """Split a template context into a persistable public part and an encrypted blob.
+
+        Values under ``SENSITIVE_TEMPLATE_KEYS`` (bearer tokens embedded in links, meeting
+        join URLs) are removed from the public context and encrypted with the configured
+        ``SecretEncryptor`` (local Fernet now; AWS KMS envelope encryption in production).
+        """
+        public_context = {k: v for k, v in context.items() if k not in SENSITIVE_TEMPLATE_KEYS}
+        sensitive = {
+            k: v for k, v in context.items() if k in SENSITIVE_TEMPLATE_KEYS and v is not None
+        }
+        if not sensitive:
+            return public_context, None
+        return public_context, self._get_encryptor().encrypt(json.dumps(sensitive))
+
+    def unseal_template_context(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Return the full template context for rendering (decrypting sealed values)."""
+        context = dict(payload.get("template_context") or {})
+        sealed = payload.get(SEALED_CONTEXT_KEY)
+        if sealed:
+            decrypted = json.loads(self._get_encryptor().decrypt(sealed))
+            if not isinstance(decrypted, dict):
+                raise AppError(
+                    code="DECRYPTION_FAILED",
+                    message="Sealed notification context is malformed.",
+                    status_code=500,
+                )
+            context.update(decrypted)
+        return context
+
+    @staticmethod
+    def scrub_job_payload(job: BackgroundJob) -> None:
+        """Irreversibly remove sensitive material from a job that reached a terminal state.
+
+        Also strips legacy plaintext keys written before WP14B (duplicate ``context``
+        and sensitive values inside ``template_context``). Reassigns the dict so that the
+        JSONB column change is detected by SQLAlchemy.
+        """
+        payload = dict(job.payload_json or {})
+        payload.pop(SEALED_CONTEXT_KEY, None)
+        payload.pop("context", None)
+        template_context = payload.get("template_context")
+        if isinstance(template_context, dict):
+            payload["template_context"] = {
+                k: v for k, v in template_context.items() if k not in SENSITIVE_TEMPLATE_KEYS
+            }
+        job.payload_json = payload
 
     # -------------------------------------------------------------------------
     # Outbox Queuing (Atomic with Business Domain Transactions)
@@ -67,10 +136,13 @@ class NotificationService:
                 status_code=400,
             )
 
-        # Pre-render subject to ensure template_code is valid
+        # Pre-render subject to ensure template_code is valid (full context, in memory only)
         if not subject:
             rendered_subject, _, _ = EmailTemplateEngine.render(template_code, effective_context)
             subject = rendered_subject
+
+        # WP14B SEC-01: bearer secrets (auth tokens, meeting links) never persist in plaintext.
+        public_context, sealed_context = self.seal_template_context(effective_context)
 
         notification = Notification(
             user_id=effective_user_id,
@@ -84,16 +156,16 @@ class NotificationService:
         )
         self._repo.create_notification(notification)
 
-        job_payload = {
+        job_payload: dict[str, Any] = {
             "notification_id": str(notification.id),
             "recipient_email": recipient_email,
             "recipient_name": effective_recipient_name,
             "template_code": template_code,
             "subject": subject,
-            "template_context": effective_context,
-            "recipient": recipient_email,
-            "context": effective_context,
+            "template_context": public_context,
         }
+        if sealed_context is not None:
+            job_payload[SEALED_CONTEXT_KEY] = sealed_context
 
         job = BackgroundJob(
             job_type="EMAIL_NOTIFICATION",
@@ -136,11 +208,13 @@ class NotificationService:
 
         if reminder_time <= current_time:
             logger.debug(
-                "Appointment %s is < 24h away (reminder_time=%s <= now=%s); skipping reminder.",
+                "Appointment %s is <= 24h away (reminder_time=%s <= now=%s); "
+                "cancelling any pending reminder.",
                 appointment_id,
                 reminder_time,
                 current_time,
             )
+            self.cancel_appointment_reminders(appointment_id)
             return None
 
         existing = self._repo.get_appointment_reminder(

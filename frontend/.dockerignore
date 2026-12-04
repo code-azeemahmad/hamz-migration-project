@@ -1,0 +1,12 @@
+# WP14B SEC-22: keep secrets, build output and local tooling out of the Docker build context.
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+*.pem
+*.key
+.git/
+.gitignore
