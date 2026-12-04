@@ -1,11 +1,26 @@
 # Project Progress
 
-## Current state
-**Status:** **ODR-005 Recorded; WP13 & WP13C (Notification Security & Reminder Reliability Remediation) COMPLETED LOCALLY**; WP12 & WP12B (Scheduling Security & Integration Remediation) completed locally; WP11 & WP11B completed locally; WP10 & WP10B completed locally; **Phase 1 Exit Gate remains `BLOCKED`**, **AWS provisioning / production deployment / public launch / real PII remain `NOT AUTHORIZED`**, `ADR-012` remains `OPEN`, and `LBV-01`–`LBV-06` & `LBV-09`–`LBV-14` remain `PENDING`.  
-**Git & Implementation status:** `main` is ahead of `origin/main` by commit `6a61e54` (WP8 exception commit) with local WP9.1–WP13 changes in working tree. Zero commits or pushes performed. Under explicit owner exception for local development, `backend/` implements the complete security, auth, RBAC, intake, case management, document, appointment scheduling, and communications/jobs engine baseline with transactional outbox, worker concurrency, and local zero-spend email preview vault. `frontend/` implements Milestone 1 & 2 UI prototypes, live public booking BFF integration, live notifications and queue metrics, and Next.js BFF integration (`HM-008`, `HM-009` `IN_PROGRESS`; `HM-010`, `HM-011`, `HM-012`, `HM-013`, `HM-014`, `HM-015`, `HM-016`, `HM-017` `DONE` locally). AWS infrastructure and CI/CD remote execution remain **0% implemented**.  
-**Current phase:** Phase 1 — Discovery and architecture (`HM-001`, `HM-004` DONE; `HM-002`, `HM-003`, `HM-005` BLOCKED) + Authorized Local Engineering Exceptions (`HM-008`, `HM-009` UI prototypes; `HM-010`, `HM-011`, `HM-012`, `HM-013`, `HM-014`, `HM-015`, `HM-016`, `HM-017` DONE locally).
+## Current state (refreshed 2026-12-04)
+**Summary:** the initial-release feature set is built and tested locally on synthetic data, and the owner has accepted it (`HM-022`, `HM-027`, `HM-028`, `HM-029` DONE). The AWS infrastructure is specified (ODR-008, about US$48–55/month) but **not provisioned**. Release readiness (Phases 7–8) is mostly still to do.
 
-## ODR-008 — Lean AWS build work (2026-12-04, local, $0, uncommitted)
+**Standing restrictions (ODR-006/007/008):** synthetic data only; no public launch; no live Google OAuth with real data; automated deletion disabled; **AWS provisioning, deployment and spend need separate owner approval**.
+
+**Git:** all work is committed and merged on GitHub `main` (PR #1, lean AWS; PR #2, local storage volume). CI is green on `main` (backend, frontend, scans, offline Terraform).
+
+| Roadmap phase | Status | Key open items |
+|---|---|---|
+| 1. Discovery & architecture | **Signed off with conditions** (ODR-006) | `HM-005` deferred; LBV-08–14 and ADR-012 deferred |
+| 2. Infrastructure & security | **Built locally, not provisioned** (`HM-029` DONE) | Owner approval (ODR-007), AWS paid plan, domain/DNS, SES production access; `HM-006` staging superseded by ODR-008 (no AWS staging); `HM-007` CI in progress (green) |
+| 3. Public website | **Built** (`HM-028` DONE; `HM-008`/`HM-009` in progress) | Content and accessibility acceptance, SEO; `HM-031` rate limiting/bot protection (P0 before launch) |
+| 4. Authentication & permissions | **Done locally** (`HM-010`–`012`) | `HM-030` applicant MFA enrolment UI; permission-matrix test suite (SEC-11) |
+| 5. Applicants & documents | **Done locally** (`HM-013`, `HM-014`, `HM-027`) | Retention policy (legal); presigned browser uploads not built (API streams uploads) |
+| 6. Appointment engine | **Conditionally complete** (`HM-015`–`017`) | Webhook replay tests; live Google Calendar/Meet |
+| 7. Testing & hardening | **Mostly not started** | `HM-018` blocked; `HM-019` restore/rollback drills; load testing; signed risk acceptance |
+| 8. Production launch | **Not started** | `HM-020` launch checklist; owner go-live |
+
+**Local environment:** `hamz_local` at migration `0012`; `hamz-local-backend` on the hardened image with a persistent `/app/storage` volume; 30 older synthetic document rows point at files lost before that fix (DEF-LOCAL-01).
+
+## ODR-008 — Lean AWS build work (2026-12-04, local, $0; merged PR #1; accepted)
 - Decision: lean AWS under US$60/month (one EC2, single-AZ RDS, no NAT, GuardDuty S3, no AWS staging, CloudFront Free + Caddy). **Provisioning not authorised.**
 - Built and tested offline:
   - S3 storage adapter, async GuardDuty verdict flow, SES v2 provider, production validators;
@@ -16,13 +31,13 @@
 - Evidence: backend 139/139; Vitest 115/115; Playwright 8/8; Terraform validate passes; production images build; the local production rehearsal passes (Caddy HTTPS, read-only non-root containers, upload → quarantine → verdict → worker promotion).
 - Next (needs owner): Paid plan, domain/DNS, budget, then approval for WP-AWS-02L/03L (`terraform plan` reviewed first).
 
-## WP16 — Public forms, messaging, browser E2E (2026-12-04, local, uncommitted)
+## WP16 — Public forms, messaging, browser E2E (2026-12-04, local; committed; accepted)
 - Contact form and Smart Assessment persist through the backend; staff see assessment answers. Client-staff messaging live in the portal and staff workspace, separate from internal notes. See `changelog.md` and `HM-028`.
 - Browser E2E (Playwright) found and fixed `DEF-WP16-01` (browser sign-in never completed: `/auth/me` shape mismatch).
 - Evidence: backend 111/111 (`hamz_test`); frontend Vitest 115/115, tsc/ESLint clean, `next build` passes; Playwright 8/8. `hamz_local` migrated to `0011`, backend container rebuilt.
 - Remaining local items: applicant MFA enrolment UI. Before any public launch: rate limiting/bot protection on public endpoints (`SEC-08`) and the Phase 7 / AWS gates.
 
-## WP15 — Production portal and staff workspace (2026-12-04, local, uncommitted)
+## WP15 — Production portal and staff workspace (2026-12-04, local; committed; accepted)
 - `/portal` and `/admin` are now live, backend-driven workspaces (prototypes and mock data removed). See `changelog.md` and `HM-027`.
 - Found and fixed SEC-24 (Critical: applicants could reach staff endpoints), SEC-25, SEC-26, SEC-27.
 - Evidence: backend 93/93 (`hamz_test`); frontend Vitest 109/109, tsc/ESLint clean, `next build` passes; BFF smoke test against the new backend.
@@ -53,9 +68,17 @@
 - `HM-005`: Verify `LBV-09`–`LBV-14` (Privacy Policy, Terms, Disclaimers, APP 5 notice, APP 8 cross-border review including Google Calendar & Microsoft Graph two-way sync, DPAs, NDB breach plan).
 
 ## Next actions
-1. Owner and legal/MARA counsel provide verified evidence for `LBV-01`–`LBV-14` and `ADR-012` (including APP 5 / APP 8 disclosures for Google Calendar & Microsoft Graph).
-2. Owner approves the updated `HM-004` schema review conditions and formally ratifies the Phase 1 Architecture Baseline.
-3. Only after explicit Phase 1 Exit Gate sign-off, authorize Phase 2 staging/CI foundation (`HM-006`, `HM-007`).
+1. **Owner decisions to unblock Phase 2 (ODR-007):**
+   - upgrade the AWS account to a Paid plan;
+   - confirm the US$60 budget;
+   - choose the domain and move DNS to Route 53;
+   - approve WP-AWS-02L/03L, starting with an owner-reviewed `terraform plan`.
+2. **Owner and legal/MARA counsel:** LBV-08–14 and ADR-012 (including APP 5/APP 8 disclosures for CloudFront, Google and any CAPTCHA) before any real data.
+3. **Local work that needs no approval:**
+   - `HM-031` application-level rate limiting;
+   - `HM-030` applicant MFA enrolment UI;
+   - Phase 7 permission-matrix tests (SEC-11);
+   - webhook replay tests (Phase 6).
 
 ## Update log
 - 2026-11-29 (WP13C Notification Security & Reminder Reliability Remediation): Remediated all findings from WP13B audit: DEF-WP13-03 (strict URL scheme validation in `validate_email_url` rejecting non-HTTP/HTTPS URLs like `javascript:`, `data:`, `file:`, `vbscript:`, and control characters across all 7 email templates before HTML escaping); DEF-WP13-04 (reminder annulment via `cancel_appointment_reminders` when rescheduling to <= 24 hours from appointment start); DEF-WP13-01 & DEF-WP13-02 (documented at-least-once delivery semantics in `docs/02` §12.3 and `docs/08` §13, explaining `SKIP LOCKED` limitations over external email providers, and recorded stale `SENDING` job recovery requirements). Full verification: 72/72 backend pytest tests (17/17 in WP13 suite), 67/67 frontend Vitest tests, `ruff check` (clean), `ruff format` (clean, 92 files), `mypy` (94 files, 0 errors), Next.js `typecheck`, ESLint, and production build (58 routes). Phase 1 Exit Gate remains `BLOCKED`; $0 AWS spend.
