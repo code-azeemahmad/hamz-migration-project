@@ -2,6 +2,17 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-05 (HM-033 Phase 4 — Staff workspace)
+- **Lists:** cases, enquiries and the document list were capped at 100 rows with no paging and mixed cards and tables. They now use one accessible table (`components/ui/data-table.tsx`: caption, row headers, sortable columns with `aria-sort`, sideways scrolling inside its own region on phones) and Previous / Next paging, 25 rows at a time (`usePagedQuery` asks for 26 rows to know whether a next page exists, because the API returns no totals). Sorting reorders the current page only and says so.
+- **Case links:** case references are now links with their own URL (`/admin?section=cases&case=<id>`); opening a case moves focus to its title, "All cases" returns focus to the list.
+- **Filters:** cases by what the client sees; appointments by consultant and by range (next 7 / 30 days, before today, all). These API parameters existed but were unused.
+- **Error prevention:** accepting a document, changing an enquiry's status, cancelling a task and processing the email queue now ask for confirmation first.
+- **Document review:** the review queue shows each uploaded file with its scan status and a Download link (the existing staff download route, which checks access and logs the download).
+- **Consistency:** one status-colour map (`lib/utilities/status-tone.ts`) for every staff list and "Staff only" / "Client sees" badges with distinct icons; card titles under each page title are now `h2`. The overview shows "100+" instead of a wrong exact count when a list is full.
+- **Found and fixed by the new phone test:** screen-reader text in sortable headers widened the page by 173 px on phones (the scroll region was not a positioned element).
+- **Data access unchanged:** no backend or API change; ids in URLs only choose what is shown, and the server still checks access. API gaps are recorded in `docs/15` §4.6.
+- **Evidence:** tsc and ESLint clean; Vitest 124/124 (9 new: paging and filter reset, column sort, case link with URL and focus, accept confirmation and queue download, enquiry status confirmation, task cancel confirmation, appointment filters, status-colour map against the backend enums); integration 57/57 on `hamz_test`; Playwright 18/18 (new `e2e/staff-workspace.spec.ts`: case link, sort, reload and Back; phone tables scroll in their own region with no page overflow); `next build` passes.
+
 ## 2026-12-05 (HM-033 Phase 3 — Applicant portal and workspace shell)
 - **Workspace shell (portal and staff):** sections were held in React state only, so a reload always returned to the overview, Back left the app, and nothing could be bookmarked. Sections now have URLs (`/portal?section=documents`, `/admin?section=cases&case=<id>`); unknown or not-permitted sections fall back to the overview. Navigation items are links. Below `lg` the sidebar, which used to stack above the content, is now a modal drawer opened from a top bar (focus kept inside, Escape closes, focus returns). Skip link; focus moves to each section's `h1` after navigation; section titles are now the page `h1`.
 - **Portal overview** rebuilt around four questions: what we need from you (first), where things stand (plain-language status, four-stage progress, "what happens next" as general guidance), next consultation, recent updates. Previously it showed four counters and a raw status code. New `lib/utilities/case-status.ts` explains each `CaseClientStatus`; the cases page uses it too, with updates newest first.

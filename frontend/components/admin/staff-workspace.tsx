@@ -107,7 +107,7 @@ function StaffWorkspaceInner() {
       )}
       {section === "messages" && <AdminMessages threads={threads} onOpenCase={openCase} />}
       {section === "documents" && <AdminDocuments onOpenCase={openCase} />}
-      {section === "appointments" && <AdminAppointments />}
+      {section === "appointments" && <AdminAppointments consultants={consultants} />}
       {section === "operations" && <AdminOperations />}
     </WorkspaceShell>
   );

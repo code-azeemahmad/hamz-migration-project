@@ -1,10 +1,13 @@
 "use client";
 
 import { useId, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { DataTable, type DataColumn } from "@/components/ui/data-table";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { Pagination } from "@/components/ui/pagination";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   EmptyState,
   ErrorState,
@@ -17,6 +20,8 @@ import {
 } from "@/components/workspace/workspace-ui";
 import { bffClient, type BffEnquiry, type BffStaffMember } from "@/lib/bff-client";
 import { useBffQuery } from "@/lib/hooks/use-bff-query";
+import { usePagedQuery } from "@/lib/hooks/use-paged-query";
+import { cn } from "@/lib/utilities/cn";
 import { formatDateTime, formatStatus } from "@/lib/utilities/format";
 import { ENQUIRY_SETTABLE_STATUSES, ENQUIRY_STATUSES } from "@/lib/utilities/staff-options";
 
@@ -37,8 +42,9 @@ export function AdminEnquiries({
   const [expanded, setExpanded] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const enquiries = useBffQuery(
-    () => bffClient.getAdminEnquiries({ status: status || undefined, search: search || undefined, limit: 100 }),
+  const enquiries = usePagedQuery(
+    ({ limit, offset }) =>
+      bffClient.getAdminEnquiries({ status: status || undefined, search: search || undefined, limit, offset }),
     [status, search],
     isAuthenticated
   );
@@ -47,6 +53,54 @@ export function AdminEnquiries({
     setNotice({ tone: "success", message });
     await enquiries.reload();
   };
+
+  const columns: DataColumn<BffEnquiry>[] = [
+    {
+      key: "name",
+      header: "Name",
+      rowHeader: true,
+      sortValue: (e) => e.full_name,
+      cell: (enq) => (
+        <button
+          type="button"
+          className="inline-flex min-h-8 items-center gap-1.5 text-left font-semibold text-[var(--hm-primary)] underline underline-offset-2 hover:no-underline"
+          aria-expanded={expanded === enq.id}
+          onClick={() => setExpanded(expanded === enq.id ? null : enq.id)}
+        >
+          <ChevronRight
+            className={cn("h-4 w-4 shrink-0 transition-transform", expanded === enq.id && "rotate-90")}
+            aria-hidden="true"
+          />
+          {enq.full_name}
+        </button>
+      ),
+    },
+    {
+      key: "type",
+      header: "Enquiry",
+      sortValue: (e) => `${e.enquiry_type} ${e.category}`,
+      cell: (enq) => (
+        <>
+          {formatStatus(enq.category)}
+          {enq.enquiry_type === "SMART_ASSESSMENT" && (
+            <span className="block text-xs text-[var(--hm-ink-muted)]">Smart Assessment</span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: "received",
+      header: "Received",
+      sortValue: (e) => e.created_at,
+      cell: (enq) => <span className="whitespace-nowrap text-[var(--hm-ink-muted)]">{formatDateTime(enq.created_at)}</span>,
+    },
+    {
+      key: "status",
+      header: "Status",
+      sortValue: (e) => formatStatus(e.status),
+      cell: (enq) => <StatusBadge status={enq.status} />,
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -57,6 +111,8 @@ export function AdminEnquiries({
       <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
 
       <form
+        role="search"
+        aria-label="Filter enquiries"
         className="flex flex-wrap items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
@@ -97,42 +153,39 @@ export function AdminEnquiries({
         <LoadingState />
       ) : enquiries.error ? (
         <ErrorState error={enquiries.error} onRetry={enquiries.reload} />
-      ) : (enquiries.data ?? []).length === 0 ? (
-        <EmptyState title="No enquiries match these filters" />
+      ) : enquiries.rows.length === 0 ? (
+        <EmptyState title={enquiries.page > 0 ? "No more enquiries" : "No enquiries match these filters"} />
       ) : (
         <div className="space-y-3">
-          {(enquiries.data ?? []).map((enq) => (
-            <Card key={enq.id} className="bg-white">
-              <CardContent className="p-4">
-                <button
-                  type="button"
-                  className="flex w-full flex-wrap items-center justify-between gap-2 text-left"
-                  aria-expanded={expanded === enq.id}
-                  onClick={() => setExpanded(expanded === enq.id ? null : enq.id)}
-                >
-                  <span>
-                    <span className="block text-sm font-semibold text-[var(--hm-primary)]">{enq.full_name}</span>
-                    <span className="block text-xs text-[var(--hm-ink-muted)]">
-                      {enq.enquiry_type === "SMART_ASSESSMENT" ? "Smart Assessment · " : ""}
-                      {formatStatus(enq.category)} · received {formatDateTime(enq.created_at)}
-                    </span>
-                  </span>
-                  <Badge variant={enq.status === "NEW" ? "gold" : "neutral"}>{formatStatus(enq.status)}</Badge>
-                </button>
-                {expanded === enq.id && (
-                  <EnquiryDetail
-                    enquiry={enq}
-                    consultants={consultants}
-                    onChanged={onChanged}
-                    onError={(message) => setNotice({ tone: "error", message })}
-                    onOpenCase={onOpenCase}
-                  />
-                )}
-              </CardContent>
-            </Card>
-          ))}
+          <DataTable
+            caption="Enquiries"
+            columns={columns}
+            rows={enquiries.rows}
+            rowKey={(e) => e.id}
+            expandedKey={expanded}
+            renderExpanded={(enq) => (
+              <EnquiryDetail
+                enquiry={enq}
+                consultants={consultants}
+                onChanged={onChanged}
+                onError={(message) => setNotice({ tone: "error", message })}
+                onOpenCase={onOpenCase}
+              />
+            )}
+          />
+          <p className="text-xs text-[var(--hm-ink-muted)]">
+            Newest first. Select a name to see the details. Sorting a column reorders this page only.
+          </p>
         </div>
       )}
+      <Pagination
+        label="Enquiries"
+        page={enquiries.page}
+        pageSize={enquiries.pageSize}
+        shown={enquiries.rows.length}
+        hasNext={enquiries.hasNext}
+        onPageChange={enquiries.setPage}
+      />
     </div>
   );
 }
@@ -154,6 +207,7 @@ function EnquiryDetail({
   const ids = useId();
   const [newStatus, setNewStatus] = useState(enquiry.status);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [showConvert, setShowConvert] = useState(false);
   const canManage = hasPermission("enquiry:manage");
   const canConvert = hasPermission("enquiry:convert") && !CLOSED_STATUSES.has(enquiry.status);
@@ -162,6 +216,7 @@ function EnquiryDetail({
     setSaving(true);
     const res = await bffClient.updateEnquiryStatus(enquiry.id, { status: newStatus });
     setSaving(false);
+    setConfirming(false);
     if (res.error) {
       onError(res.error.detail);
       return;
@@ -170,7 +225,7 @@ function EnquiryDetail({
   };
 
   return (
-    <div className="mt-4 space-y-4 border-t border-[var(--hm-border-subtle)] pt-4 text-sm">
+    <div className="space-y-4 rounded-[var(--hm-radius-md)] border border-[var(--hm-border-subtle)] bg-white p-4 text-sm">
       <dl className="grid gap-3 sm:grid-cols-3">
         <div>
           <dt className="text-xs text-[var(--hm-ink-muted)]">Email</dt>
@@ -212,9 +267,27 @@ function EnquiryDetail({
                 ))}
               </select>
             </div>
-            <Button size="sm" variant="secondary" disabled={saving || newStatus === enquiry.status} onClick={() => void saveStatus()}>
-              Save status
+            <Button size="sm" variant="secondary" disabled={saving || newStatus === enquiry.status} onClick={() => setConfirming(true)}>
+              Save status…
             </Button>
+            <ConfirmDialog
+              open={confirming}
+              title={`Mark this enquiry as ${formatStatus(newStatus).toLowerCase()}?`}
+              confirmLabel="Save status"
+              tone={newStatus === "SPAM" || newStatus === "CLOSED" ? "danger" : "primary"}
+              busy={saving}
+              onCancel={() => setConfirming(false)}
+              onConfirm={() => void saveStatus()}
+            >
+              <p>
+                {enquiry.full_name}&apos;s enquiry moves from {formatStatus(enquiry.status).toLowerCase()} to{" "}
+                {formatStatus(newStatus).toLowerCase()}.
+                {newStatus === "SPAM" || newStatus === "CLOSED"
+                  ? " It leaves the list of new enquiries."
+                  : ""}{" "}
+                The change is recorded in the audit log.
+              </p>
+            </ConfirmDialog>
           </>
         )}
         {canConvert && !showConvert && (

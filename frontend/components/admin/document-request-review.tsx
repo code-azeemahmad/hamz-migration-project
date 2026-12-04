@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { fieldClass, labelClass } from "@/components/workspace/workspace-ui";
 import { bffClient, type BffDocumentRequest } from "@/lib/bff-client";
 
@@ -19,6 +20,7 @@ export function DocumentRequestReview({
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmAccept, setConfirmAccept] = useState(false);
 
   const decide = async (decision: "ACCEPTED" | "REJECTED") => {
     if (decision === "REJECTED" && !reason.trim()) return;
@@ -28,6 +30,7 @@ export function DocumentRequestReview({
       rejection_reason: decision === "REJECTED" ? reason.trim() : null,
     });
     setSubmitting(false);
+    setConfirmAccept(false);
     if (res.error) {
       onError(res.error.detail);
       return;
@@ -70,14 +73,24 @@ export function DocumentRequestReview({
         </>
       ) : (
         <div className="flex gap-2">
-          <Button size="sm" disabled={submitting} onClick={() => void decide("ACCEPTED")}>
-            Accept
+          <Button size="sm" disabled={submitting} onClick={() => setConfirmAccept(true)}>
+            Accept<span className="sr-only"> {request.title}</span>…
           </Button>
           <Button size="sm" variant="secondary" disabled={submitting} onClick={() => setRejecting(true)}>
-            Reject…
+            Reject<span className="sr-only"> {request.title}</span>…
           </Button>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmAccept}
+        title={`Accept “${request.title}”?`}
+        confirmLabel="Accept document"
+        busy={submitting}
+        onCancel={() => setConfirmAccept(false)}
+        onConfirm={() => void decide("ACCEPTED")}
+      >
+        <p>The request closes and the client sees it as accepted. Check the file before you accept it.</p>
+      </ConfirmDialog>
     </div>
   );
 }

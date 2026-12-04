@@ -95,17 +95,30 @@ Status sets (foreground / background / border, all ≥ 4.5:1 for text on fill an
 - **Forms:** visible labels in sentence case, "(optional)" instead of asterisks, hints and errors tied to the control, one error summary on submit and focus on the first field with a problem, focus moved to each new step's heading in multi-step flows.
 - **Visitor copy:** no internal codes (ADR/ODR/HM/LBV), no "preview", "mock" or "placeholder" wording; `tests/homepage.test.tsx` checks every public page for these.
 
-### 4.5 Workspace shell, portal and staff (phase 3)
+### 4.5 Workspace shell, portal and staff (phases 3 and 4)
 - **Shell** (`components/workspace/workspace-shell.tsx`, shared by `/portal` and `/admin`): fixed sidebar from `lg`; below `lg` a top bar with "Open menu" and the current section, and the same navigation in a modal drawer (native `<dialog>`: page behind inert, Escape or backdrop closes, focus returns to the menu button). Navigation items are links (`/portal?section=documents`), so they open in new tabs; counts are read out ("Documents, 1 requested"). Skip link to `#workspace-main`. After a section change, focus moves to that section's `h1`.
 - **Headings:** each section's title (`SectionHeader`) is the page `h1`; cards directly under it use `CardTitle as="h2"`.
 - **URL state** (`lib/hooks/use-search-param.ts`): `?section=` for both workspaces and `?case=<id>` for the open staff case; reload, bookmarks and Back/Forward work. Unknown sections, and sections the user may not open, fall back to the overview; ids in the URL only choose what to show, the server still checks access.
 - **Portal overview:** answers four questions in order of need: *What we need from you* (open document requests, unread messages; "Nothing right now" otherwise), *Where things stand* (plain-language status, four-stage progress, "What happens next" marked as general guidance), *Your next consultation*, *Recent updates* (last three client-visible events). Status wording lives in `lib/utilities/case-status.ts` (draft, awaiting the practice's review); `tests/case-status.test.ts` checks it covers every backend `CaseClientStatus`.
 - **Confirmations:** "Sign out of all devices" asks first (`ConfirmDialog`, danger). Ordinary "Sign out" does not, because it is easy to undo.
 - **Notifications:** "Mark all as read", and a link to the related section by template (appointments, documents, messages).
+- **Staff lists (phase 4):** cases, enquiries and the document list use `DataTable` (`components/ui/data-table.tsx`): a real table with caption, column headers and a row header; sortable headers are buttons that set `aria-sort`; on narrow screens the table scrolls sideways inside a focusable, `relative` region (absolutely positioned screen-reader text otherwise widens the page). Enquiry details open in a row below the name (`aria-expanded`). Case references are links (`/admin?section=cases&case=<id>`), so they open in new tabs; opening a case moves focus to its title, and "All cases" returns focus to the list heading.
+- **Paging:** 25 rows per page with Previous / Next (`components/ui/pagination.tsx`, `lib/hooks/use-paged-query.ts`). The list endpoints return no total, so each request asks for 26 rows: a 26th row means there is a next page. Changing a filter returns to page 1. Lists are newest first (server order); sorting a column reorders the current page only, and the page says so.
+- **Filters added from existing API parameters:** cases by what the client sees (`client_visible_status`); appointments by consultant (`consultant_user_id`, shown when more than one consultant is visible) and by range (today onwards, next 7 / 30 days, before today, all; `from_date` / `to_date`).
+- **Status and visibility badges:** `StatusBadge` takes its colour from one map (`lib/utilities/status-tone.ts`: needs action = warning, in progress = info, done = success, failed or stopped = danger); `tests/status-tone.test.ts` checks every mapped value is a real backend value. `VisibilityBadge` marks "Staff only" (dark, lock) versus "Client sees" (gold, eye).
+- **Confirmations (phase 4):** accepting a document, changing an enquiry's status, cancelling a task and processing the email queue now ask first (`ConfirmDialog`; "danger" tone for closing or marking spam and for cancelling). Rejecting a document already required a reason; appointment outcomes already required a reason.
+- **Document review queue:** each item shows the uploaded file with its scan status and a Download link (the staff download route, which re-checks access and logs the download), so reviewers can check it without opening the case.
+- **Overview counts:** lists load at most 100 rows, so a full list reads "100+" instead of a wrong exact number.
 
 ### 4.6 API dependencies found (not built; documented for the backend)
 - **Mark all notifications read:** no bulk endpoint; the portal calls `POST …/notifications/{id}/read` for each unread item (stops at the first failure and says how many were marked).
 - **Notification target:** notifications store no link to their item; the portal maps the template to a section. A `related_entity_type/id` field would allow direct links.
+- **List totals (phase 4):** cases, enquiries and documents return no total count, so paging cannot show "page 2 of 7" and overview counts stop at "100+". A `total` (or a count endpoint) would fix both.
+- **Server-side sort:** lists are always newest first; column sorting covers the current page only. A `sort` / `order` parameter is needed to sort the whole list.
+- **Document requests:** `GET /admin/documents/requests` has no status filter or paging, so the review queue loads every request and filters for `RECEIVED` in the browser. Requests also do not reference their uploaded file; the queue finds it through `document_request_id` on the applicant's documents (up to 100).
+- **Audit log:** fixed to the latest 50 events, with no filters (actor, action, resource, date) or paging.
+- **Appointments:** no paging or search by applicant name.
+- **Bulk actions:** none (e.g. assign or close several enquiries at once).
 
 ### 4.7 Rules for new UI
 - Use tokens, never raw hex or Tailwind palette colours.

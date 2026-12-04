@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
 import {
   EmptyState,
   ErrorState,
@@ -24,6 +25,7 @@ export function AdminOperations() {
   const canJobs = roles.includes("super_admin") || roles.includes("operations_staff");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sweeping, setSweeping] = useState(false);
+  const [confirmSweep, setConfirmSweep] = useState(false);
 
   const audit = useBffQuery(() => bffClient.getAdminAuditLogs(), [], isAuthenticated && canAudit);
   const jobs = useBffQuery(() => bffClient.getAdminJobStatus(), [], isAuthenticated && canJobs);
@@ -32,6 +34,7 @@ export function AdminOperations() {
     setSweeping(true);
     const res = await bffClient.triggerAdminJobSweep(20);
     setSweeping(false);
+    setConfirmSweep(false);
     if (res.error || !res.data) {
       setNotice({ tone: "error", message: res.error?.detail || "The worker sweep failed." });
       return;
@@ -51,13 +54,13 @@ export function AdminOperations() {
       {canJobs && (
         <Card className="bg-white">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">Email & reminder queue</CardTitle>
+            <CardTitle as="h2" className="text-base">Email & reminder queue</CardTitle>
             <div className="flex gap-2">
               <Button size="sm" variant="secondary" onClick={() => void jobs.reload()}>
                 Refresh
               </Button>
-              <Button size="sm" disabled={sweeping} onClick={() => void sweep()}>
-                {sweeping ? "Processing…" : "Process queue now"}
+              <Button size="sm" disabled={sweeping} onClick={() => setConfirmSweep(true)}>
+                Process queue now…
               </Button>
             </div>
           </CardHeader>
@@ -79,13 +82,26 @@ export function AdminOperations() {
               </div>
             ) : null}
           </CardContent>
+          <ConfirmDialog
+            open={confirmSweep}
+            title="Process the queue now?"
+            confirmLabel="Process queue"
+            busy={sweeping}
+            onCancel={() => setConfirmSweep(false)}
+            onConfirm={() => void sweep()}
+          >
+            <p>
+              Up to 20 queued emails and reminders are sent straight away, to real recipients where email is
+              configured. Sent emails cannot be recalled.
+            </p>
+          </ConfirmDialog>
         </Card>
       )}
 
       {canAudit && (
         <Card className="bg-white">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">Recent audit events (latest 50)</CardTitle>
+            <CardTitle as="h2" className="text-base">Recent audit events (latest 50)</CardTitle>
             <Button size="sm" variant="secondary" onClick={() => void audit.reload()}>
               Refresh
             </Button>
@@ -115,9 +131,7 @@ export function AdminOperations() {
                         <td className="py-2 pr-4">{formatStatus(row.action)}</td>
                         <td className="py-2 pr-4">{formatStatus(row.resource_type)}</td>
                         <td className="py-2">
-                          <Badge variant={row.outcome === "SUCCESS" ? "neutral" : "danger"}>
-                            {formatStatus(row.outcome)}
-                          </Badge>
+                          <StatusBadge status={row.outcome} />
                         </td>
                       </tr>
                     ))}

@@ -1,9 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Download, Lock, MessageSquare, Pin } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { StatusBadge, VisibilityBadge } from "@/components/ui/status-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -47,6 +49,15 @@ export function AdminCaseDetail({
   const { isAuthenticated, hasPermission } = useAuth();
   const [notice, setNotice] = useState<Notice | null>(null);
   const detail = useBffQuery(() => bffClient.getAdminCase(caseId), [caseId], isAuthenticated);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const loadedId = detail.data?.id;
+
+  // When a case opens, move focus to its title so keyboard and screen-reader users start there.
+  useEffect(() => {
+    if (!loadedId) return;
+    headingRef.current?.focus();
+    window.scrollTo?.({ top: 0 });
+  }, [loadedId]);
 
   const ok = async (message: string) => {
     setNotice({ tone: "success", message });
@@ -64,7 +75,11 @@ export function AdminCaseDetail({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold text-[var(--hm-gold-deep)]">{c.case_reference}</p>
-          <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-editorial text-2xl font-semibold text-[var(--hm-primary)] focus:outline-none"
+          >
             Subclass {c.visa_subclass_code} · {c.title}
           </h1>
           <p className="mt-1 text-sm text-[var(--hm-ink-muted)]">
@@ -73,8 +88,8 @@ export function AdminCaseDetail({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Badge>Internal: {formatStatus(c.internal_status)}</Badge>
-          <Badge variant="gold">Client sees: {formatStatus(c.client_visible_status)}</Badge>
+          <StatusBadge prefix="Internal" status={c.internal_status} />
+          <StatusBadge prefix="Client sees" status={c.client_visible_status} />
           {c.legal_hold && <Badge variant="placeholder">Legal hold</Badge>}
         </div>
       </div>
@@ -89,7 +104,7 @@ export function AdminCaseDetail({
 
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle className="text-base">Timeline</CardTitle>
+          <CardTitle as="h2" className="text-base">Timeline</CardTitle>
         </CardHeader>
         <CardContent>
           {c.events.length === 0 ? (
@@ -104,9 +119,7 @@ export function AdminCaseDetail({
                       {formatDateTime(e.created_at)} · {formatStatus(e.event_type)}
                     </p>
                   </div>
-                  <Badge variant={e.is_client_visible ? "gold" : "internal"}>
-                    {e.is_client_visible ? "Visible to client" : "Staff only"}
-                  </Badge>
+                  <VisibilityBadge clientVisible={e.is_client_visible} />
                 </li>
               ))}
             </ol>
@@ -117,7 +130,7 @@ export function AdminCaseDetail({
       {hasPermission("message:read") && (
         <Card className="border-[var(--hm-info-border)] bg-white">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <CardTitle as="h2" className="flex items-center gap-2 text-base">
               <MessageSquare className="h-4 w-4 text-[var(--hm-info-fg)]" aria-hidden="true" />
               Client messages
             </CardTitle>
@@ -198,7 +211,7 @@ function StatusForm({
   return (
     <Card className="bg-white">
       <CardHeader>
-        <CardTitle className="text-base">Update status</CardTitle>
+        <CardTitle as="h2" className="text-base">Update status</CardTitle>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid gap-3">
@@ -302,7 +315,7 @@ function AssignForm({
   return (
     <Card className="bg-white">
       <CardHeader>
-        <CardTitle className="text-base">Assigned consultant</CardTitle>
+        <CardTitle as="h2" className="text-base">Assigned consultant</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div>
@@ -370,7 +383,7 @@ function NotesPanel({
   return (
     <Card className="border-[var(--hm-warning-border)] bg-white">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle as="h2" className="flex items-center gap-2 text-base">
           <Lock className="h-4 w-4 text-[var(--hm-warning-fg)]" aria-hidden="true" />
           Internal notes
         </CardTitle>
@@ -470,8 +483,19 @@ function TasksPanel({
     await tasks.reload();
   };
 
+  const [cancelling, setCancelling] = useState<BffTask | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const setStatus = async (task: BffTask, status: TaskStatus) => {
+    // Cancelling takes a task off everyone's list: ask first (error prevention).
+    if (status === "CANCELLED" && !cancelling) {
+      setCancelling(task);
+      return;
+    }
+    setBusy(true);
     const res = await bffClient.updateTask(task.id, { status });
+    setBusy(false);
+    setCancelling(null);
     if (res.error) {
       onError(res.error.detail);
       return;
@@ -482,7 +506,7 @@ function TasksPanel({
   return (
     <Card className="bg-white">
       <CardHeader>
-        <CardTitle className="text-base">Tasks</CardTitle>
+        <CardTitle as="h2" className="text-base">Tasks</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {canWrite && (
@@ -570,13 +594,27 @@ function TasksPanel({
                     ))}
                   </select>
                 ) : (
-                  <Badge>{formatStatus(t.status)}</Badge>
+                  <StatusBadge status={t.status} />
                 )}
               </li>
             ))}
           </ul>
         )}
       </CardContent>
+      <ConfirmDialog
+        open={cancelling !== null}
+        title="Cancel this task?"
+        confirmLabel="Cancel task"
+        cancelLabel="Keep task"
+        tone="danger"
+        busy={busy}
+        onCancel={() => setCancelling(null)}
+        onConfirm={() => cancelling && void setStatus(cancelling, "CANCELLED")}
+      >
+        <p>
+          &ldquo;{cancelling?.title}&rdquo; will be marked cancelled. You can set it back to open later.
+        </p>
+      </ConfirmDialog>
     </Card>
   );
 }
@@ -629,7 +667,7 @@ function CaseDocumentsPanel({
   return (
     <Card className="bg-white">
       <CardHeader>
-        <CardTitle className="text-base">Documents</CardTitle>
+        <CardTitle as="h2" className="text-base">Documents</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         {hasPermission("document:request") && (

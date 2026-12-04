@@ -40,7 +40,8 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
     .filter((a) => a.status === "CONFIRMED" || a.status === "PENDING")
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
 
-  const value = (loading: boolean, n: number) => (loading ? "…" : n);
+  // Lists come back at most 100 at a time (no totals in the API yet), so a full page reads "100+".
+  const value = (loading: boolean, n: number, fetched = n) => (loading ? "…" : fetched >= 100 ? `${n}+` : n);
 
   return (
     <div className="space-y-6">
@@ -59,7 +60,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
           value={value(enquiries.isLoading, (enquiries.data ?? []).length)}
           tone={(enquiries.data ?? []).length > 0 ? "attention" : "default"}
         />
-        <StatCard label="Open cases" value={value(cases.isLoading, openCases.length)} />
+        <StatCard label="Open cases" value={value(cases.isLoading, openCases.length, (cases.data ?? []).length)} />
         <StatCard
           label="Documents awaiting review"
           value={value(requests.isLoading, awaitingReview.length)}
@@ -71,7 +72,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
       <div className="grid gap-6 xl:grid-cols-2">
         <Card className="bg-white">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Upcoming consultations</CardTitle>
+            <CardTitle as="h2" className="text-base">Upcoming consultations</CardTitle>
             {hasPermission("appointment:read") && (
               <Button size="sm" variant="secondary" onClick={() => onNavigate("appointments")}>
                 View all
@@ -101,7 +102,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
 
         <Card className="bg-white">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Documents awaiting review</CardTitle>
+            <CardTitle as="h2" className="text-base">Documents awaiting review</CardTitle>
             {hasPermission("document:read") && (
               <Button size="sm" variant="secondary" onClick={() => onNavigate("documents")}>
                 Review

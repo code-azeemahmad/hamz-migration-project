@@ -15,7 +15,8 @@ import {
   labelClass,
   type Notice,
 } from "@/components/workspace/workspace-ui";
-import { bffClient, type BffAppointment } from "@/lib/bff-client";
+import { bffClient, type BffAppointment, type BffStaffMember } from "@/lib/bff-client";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useBffQuery } from "@/lib/hooks/use-bff-query";
 import { useMountTime } from "@/lib/hooks/use-now";
 import { formatDateTime, formatStatus } from "@/lib/utilities/format";
@@ -29,17 +30,46 @@ const OUTCOME_LABELS: Record<Outcome, string> = {
   CANCELLED: "Cancel",
 };
 
-function startOfToday(): string {
+type Range = "upcoming" | "week" | "month" | "past" | "all";
+
+const RANGE_LABELS: Record<Range, string> = {
+  upcoming: "Today onwards",
+  week: "Next 7 days",
+  month: "Next 30 days",
+  past: "Before today",
+  all: "All dates",
+};
+
+function startOfToday(): Date {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
-  return d.toISOString();
+  return d;
 }
 
-export function AdminAppointments() {
+/** from_date / to_date for a range, from the start of today in the user's own time zone. */
+function rangeDates(range: Range): { fromDate?: string; toDate?: string } {
+  const today = startOfToday();
+  const days = (n: number) => new Date(today.getTime() + n * 24 * 60 * 60 * 1000).toISOString();
+  switch (range) {
+    case "upcoming":
+      return { fromDate: today.toISOString() };
+    case "week":
+      return { fromDate: today.toISOString(), toDate: days(7) };
+    case "month":
+      return { fromDate: today.toISOString(), toDate: days(30) };
+    case "past":
+      return { toDate: today.toISOString() };
+    default:
+      return {};
+  }
+}
+
+export function AdminAppointments({ consultants = [] }: { consultants?: BffStaffMember[] }) {
   const { isAuthenticated, hasPermission } = useAuth();
   const ids = useId();
   const [status, setStatus] = useState("");
-  const [range, setRange] = useState<"upcoming" | "all">("upcoming");
+  const [range, setRange] = useState<Range>("upcoming");
+  const [consultant, setConsultant] = useState("");
   const [notice, setNotice] = useState<Notice | null>(null);
   const canManage = hasPermission("appointment:manage");
 
@@ -47,16 +77,19 @@ export function AdminAppointments() {
     () =>
       bffClient.getAdminAppointments({
         status: status || undefined,
-        fromDate: range === "upcoming" ? startOfToday() : undefined,
+        consultantUserId: consultant || undefined,
+        ...rangeDates(range),
       }),
-    [status, range],
+    [status, range, consultant],
     isAuthenticated
   );
   const sync = useBffQuery(() => bffClient.getAdminCalendarSyncStatus(), [], isAuthenticated && canManage);
 
-  const list = [...(appointments.data ?? [])].sort(
-    (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
-  );
+  // Upcoming ranges read soonest first; past ones most recent first.
+  const list = [...(appointments.data ?? [])].sort((a, b) => {
+    const diff = new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();
+    return range === "past" ? -diff : diff;
+  });
 
   const triggerSync = async () => {
     const res = await bffClient.triggerAdminCalendarSync();
@@ -88,12 +121,35 @@ export function AdminAppointments() {
             id={`${ids}-range`}
             className={fieldClass}
             value={range}
-            onChange={(e) => setRange(e.target.value as "upcoming" | "all")}
+            onChange={(e) => setRange(e.target.value as Range)}
           >
-            <option value="upcoming">Today onwards</option>
-            <option value="all">All dates</option>
+            {(Object.keys(RANGE_LABELS) as Range[]).map((r) => (
+              <option key={r} value={r}>
+                {RANGE_LABELS[r]}
+              </option>
+            ))}
           </select>
         </div>
+        {consultants.length > 1 && (
+          <div>
+            <label htmlFor={`${ids}-consultant`} className={labelClass}>
+              Consultant
+            </label>
+            <select
+              id={`${ids}-consultant`}
+              className={fieldClass}
+              value={consultant}
+              onChange={(e) => setConsultant(e.target.value)}
+            >
+              <option value="">All consultants</option>
+              {consultants.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.full_name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <label htmlFor={`${ids}-status`} className={labelClass}>
             Status
@@ -135,7 +191,7 @@ export function AdminAppointments() {
       {canManage && (
         <Card className="bg-white">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-base">Google Calendar sync</CardTitle>
+            <CardTitle as="h2" className="text-base">Google Calendar sync</CardTitle>
             <Button size="sm" variant="secondary" onClick={() => void triggerSync()}>
               Run sync now
             </Button>
@@ -222,7 +278,7 @@ function AppointmentRow({
                 : ""}
             </p>
           </div>
-          <Badge variant={appt.status === "CONFIRMED" ? "success" : "neutral"}>{formatStatus(appt.status)}</Badge>
+          <StatusBadge status={appt.status} />
         </div>
 
         {canManage && active && !outcome && (

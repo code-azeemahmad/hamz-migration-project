@@ -73,6 +73,8 @@ const client = vi.hoisted(() => ({
   getAdminEnquiryAssessment: vi.fn(),
   markNotificationRead: vi.fn(),
   revokeAllSessions: vi.fn(),
+  updateEnquiryStatus: vi.fn(),
+  updateTask: vi.fn(),
 }));
 
 vi.mock("@/lib/bff-client", () => ({ bffClient: client }));
@@ -458,7 +460,7 @@ describe("StaffWorkspace", () => {
     render(<StaffWorkspace />);
 
     fireEvent.click(screen.getByRole("link", { name: /^cases$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "HM-2026-0001" }));
+    fireEvent.click(await screen.findByRole("link", { name: "HM-2026-0001" }));
 
     expect(await screen.findByText("Check employment gap before lodging.")).toBeInTheDocument();
     expect(screen.getByText(/staff only\. never shown to the client/i)).toBeInTheDocument();
@@ -701,5 +703,196 @@ describe("Portal notifications and account", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out of all devices" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out everywhere" }));
     await waitFor(() => expect(client.revokeAllSessions).toHaveBeenCalledTimes(1));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Staff lists and confirmations (HM-033 phase 4)
+// ---------------------------------------------------------------------------
+
+const caseRow = (n: number) => ({
+  ...INTERNAL_CASE,
+  id: `case-${n}`,
+  case_reference: `HM-2026-${String(n).padStart(4, "0")}`,
+  applicant_name: `Synthetic Applicant ${n}`,
+});
+
+describe("Staff lists and confirmations", () => {
+  beforeEach(() => {
+    auth.current = signedIn(["consultant"], CONSULTANT_PERMS, true);
+    stubStaff();
+  });
+
+  it("pages cases 25 at a time and filters by what the client sees", async () => {
+    // One more row than a page means there is a next page.
+    client.getAdminCases.mockImplementation((params?: { offset?: number }) =>
+      ok(params?.offset ? [caseRow(26)] : Array.from({ length: 26 }, (_, i) => caseRow(i + 1)))
+    );
+    window.history.replaceState(null, "", "/admin?section=cases");
+    render(<StaffWorkspace />);
+
+    const table = await screen.findByRole("table", { name: /cases/i });
+    expect(within(table).getAllByRole("row")).toHaveLength(26); // header + 25
+    expect(client.getAdminCases).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 26, offset: 0 }));
+    const pages = screen.getByRole("navigation", { name: /cases pages/i });
+    expect(within(pages).getByText("Showing 1–25")).toBeInTheDocument();
+    expect(within(pages).getByRole("button", { name: /previous page/i })).toBeDisabled();
+
+    fireEvent.click(within(pages).getByRole("button", { name: /next page/i }));
+    await waitFor(() =>
+      expect(client.getAdminCases).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 26, offset: 25 }))
+    );
+    expect(await screen.findByText("Showing 26–26")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /next page/i })).toBeDisabled();
+
+    // A new filter starts again from the first page.
+    fireEvent.change(screen.getByLabelText(/^client sees$/i), { target: { value: "ACTION_REQUIRED" } });
+    await waitFor(() =>
+      expect(client.getAdminCases).toHaveBeenLastCalledWith(
+        expect.objectContaining({ client_visible_status: "ACTION_REQUIRED", offset: 0 })
+      )
+    );
+  });
+
+  it("sorts the page by a column and reports the order", async () => {
+    client.getAdminCases.mockImplementation(() => ok([caseRow(2), caseRow(1)]));
+    window.history.replaceState(null, "", "/admin?section=cases");
+    render(<StaffWorkspace />);
+
+    const table = await screen.findByRole("table", { name: /cases/i });
+    const header = within(table).getByRole("columnheader", { name: /^case/i });
+    expect(header).not.toHaveAttribute("aria-sort");
+    fireEvent.click(within(header).getByRole("button"));
+    expect(header).toHaveAttribute("aria-sort", "ascending");
+    const refs = within(table).getAllByRole("rowheader").map((th) => th.textContent);
+    expect(refs[0]).toContain("HM-2026-0001");
+    fireEvent.click(within(header).getByRole("button"));
+    expect(header).toHaveAttribute("aria-sort", "descending");
+  });
+
+  it("opens a case from a real link, puts it in the URL and focuses its title", async () => {
+    window.history.replaceState(null, "", "/admin?section=cases");
+    render(<StaffWorkspace />);
+
+    const link = await screen.findByRole("link", { name: "HM-2026-0001" });
+    expect(link).toHaveAttribute("href", "/admin?section=cases&case=case-1");
+    fireEvent.click(link);
+    const title = await screen.findByRole("heading", { level: 1, name: /skilled independent/i });
+    await waitFor(() => expect(title).toHaveFocus());
+    expect(window.location.search).toBe("?section=cases&case=case-1");
+
+    fireEvent.click(screen.getByRole("link", { name: /all cases/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: /^cases$/i })).toHaveFocus());
+  });
+
+  it("asks before accepting a document, and offers the uploaded file", async () => {
+    client.getAdminDocuments.mockImplementation(() =>
+      ok([
+        {
+          id: "doc-1",
+          applicant_id: "app-1",
+          case_id: "case-1",
+          document_request_id: "req-1",
+          uploaded_by: "app-user",
+          original_filename: "passport.pdf",
+          content_type: "application/pdf",
+          file_size: 2048,
+          document_category: "IDENTITY",
+          scan_status: "CLEAN",
+          document_status: "AVAILABLE",
+          is_client_visible: true,
+          legal_hold: false,
+          created_at: "2026-12-02T00:00:00Z",
+          updated_at: "2026-12-02T00:00:00Z",
+        },
+      ])
+    );
+    client.reviewDocumentRequest.mockImplementation(() => ok({ ...REQUEST, status: "ACCEPTED" }));
+    window.history.replaceState(null, "", "/admin?section=documents");
+    render(<StaffWorkspace />);
+
+    const downloads = await screen.findAllByRole("link", { name: /download passport\.pdf/i });
+    expect(downloads[0]).toHaveAttribute("href", "/api/admin/documents/doc-1/download");
+
+    fireEvent.click(screen.getByRole("button", { name: /accept passport bio page/i }));
+    const dialog = await screen.findByRole("dialog", { name: /accept .passport bio page.\?/i });
+    expect(client.reviewDocumentRequest).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: /accept document/i }));
+    await waitFor(() =>
+      expect(client.reviewDocumentRequest).toHaveBeenCalledWith("req-1", { decision: "ACCEPTED", rejection_reason: null })
+    );
+  });
+
+  it("asks before changing an enquiry's status", async () => {
+    client.updateEnquiryStatus.mockImplementation(() => ok({}));
+    window.history.replaceState(null, "", "/admin?section=enquiries");
+    render(<StaffWorkspace />);
+
+    const name = await screen.findByRole("button", { name: /synthetic prospect/i });
+    expect(name).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(name);
+    expect(name).toHaveAttribute("aria-expanded", "true");
+    fireEvent.change(screen.getByLabelText(/update status/i), { target: { value: "CLOSED" } });
+    fireEvent.click(screen.getByRole("button", { name: /save status/i }));
+    const dialog = await screen.findByRole("dialog", { name: /mark this enquiry as closed\?/i });
+    expect(client.updateEnquiryStatus).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: /^save status$/i }));
+    await waitFor(() => expect(client.updateEnquiryStatus).toHaveBeenCalledWith("enq-1", { status: "CLOSED" }));
+  });
+
+  it("asks before cancelling a task", async () => {
+    client.getCaseTasks.mockImplementation(() =>
+      ok([
+        {
+          id: "task-1",
+          case_id: "case-1",
+          title: "Call the employer",
+          status: "OPEN",
+          priority: "MEDIUM",
+          assigned_to_user_id: null,
+          due_at: null,
+          created_at: "2026-12-01T00:00:00Z",
+          updated_at: "2026-12-01T00:00:00Z",
+        },
+      ])
+    );
+    client.updateTask.mockImplementation(() => ok({}));
+    window.history.replaceState(null, "", "/admin?section=cases&case=case-1");
+    render(<StaffWorkspace />);
+
+    fireEvent.change(await screen.findByLabelText(/status of task call the employer/i), { target: { value: "CANCELLED" } });
+    const dialog = await screen.findByRole("dialog", { name: /cancel this task\?/i });
+    expect(client.updateTask).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: /keep task/i }));
+    expect(client.updateTask).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/status of task call the employer/i), { target: { value: "CANCELLED" } });
+    fireEvent.click(within(await screen.findByRole("dialog", { name: /cancel this task\?/i })).getByRole("button", { name: /^cancel task$/i }));
+    await waitFor(() => expect(client.updateTask).toHaveBeenCalledWith("task-1", { status: "CANCELLED" }));
+    // Other status changes need no confirmation.
+    fireEvent.change(screen.getByLabelText(/status of task call the employer/i), { target: { value: "DONE" } });
+    await waitFor(() => expect(client.updateTask).toHaveBeenCalledWith("task-1", { status: "DONE" }));
+  });
+
+  it("filters appointments by consultant and date range", async () => {
+    client.getAdminStaff.mockImplementation(() =>
+      ok([
+        { id: "u-1", full_name: "Synthetic User", roles: ["consultant"] },
+        { id: "u-2", full_name: "Second Consultant", roles: ["consultant"] },
+      ])
+    );
+    window.history.replaceState(null, "", "/admin?section=appointments");
+    render(<StaffWorkspace />);
+
+    fireEvent.change(await screen.findByLabelText(/^consultant$/i), { target: { value: "u-2" } });
+    await waitFor(() =>
+      expect(client.getAdminAppointments).toHaveBeenLastCalledWith(expect.objectContaining({ consultantUserId: "u-2" }))
+    );
+    fireEvent.change(screen.getByLabelText(/^show$/i), { target: { value: "past" } });
+    await waitFor(() => {
+      const params = client.getAdminAppointments.mock.calls.at(-1)?.[0];
+      expect(params?.toDate).toBeTruthy();
+      expect(params?.fromDate).toBeUndefined();
+    });
   });
 });
