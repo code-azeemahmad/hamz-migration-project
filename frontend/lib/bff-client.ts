@@ -9,15 +9,40 @@ export interface BffUser {
   id: string;
   email: string;
   full_name: string;
-  phone: string | null;
-  status: string;
-  created_at: string;
+  phone?: string | null;
+  status?: string;
+  created_at?: string;
 }
 
 export interface BffSessionMeta {
-  session_id: string;
   mfa_verified: boolean;
-  expires_at: string;
+  mfa_enabled?: boolean;
+  session_id?: string;
+  expires_at?: string;
+}
+
+/** Exact shape of FastAPI `GET /api/v1/auth/me` (AuthMeResponse). */
+export interface BffAuthMeRaw {
+  user_id: string;
+  email: string;
+  full_name: string;
+  roles: string[];
+  permissions: string[];
+  applicant_id: string | null;
+  mfa_enabled: boolean;
+  mfa_verified: boolean;
+  csrf_token?: string;
+}
+
+/** Maps the backend's flat /auth/me payload to the nested shape the auth context uses. */
+export function normalizeMe(raw: BffAuthMeRaw): BffMeResponse {
+  return {
+    user: { id: raw.user_id, email: raw.email, full_name: raw.full_name },
+    roles: Array.isArray(raw.roles) ? raw.roles : [],
+    permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+    session: { mfa_verified: raw.mfa_verified, mfa_enabled: raw.mfa_enabled },
+    csrf_token: raw.csrf_token ?? "",
+  };
 }
 
 export interface BffMeResponse {
@@ -361,6 +386,68 @@ export interface BffAuditLogItem {
   occurred_at: string;
 }
 
+export interface BffMessage {
+  id: string;
+  case_id: string | null;
+  sender_role: "APPLICANT" | "STAFF";
+  sender_name: string;
+  body: string;
+  created_at: string;
+  read_by_applicant_at: string | null;
+  read_by_staff_at: string | null;
+}
+
+export interface BffMessageThreadSummary {
+  case_id: string;
+  case_reference: string;
+  applicant_name: string;
+  last_message_at: string;
+  unread_count: number;
+}
+
+export interface BffAssessment {
+  id: string;
+  enquiry_id: string;
+  area_of_interest: string;
+  location_status: string;
+  schema_version: string;
+  answers_json: Record<string, string>;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface BffPublicEnquiryPayload {
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  preferred_contact_method: "EMAIL" | "PHONE";
+  category: string;
+  message: string;
+  source_page?: string;
+  consent_accepted: boolean;
+}
+
+export interface BffPublicAssessmentPayload {
+  full_name: string;
+  email: string;
+  phone?: string | null;
+  preferred_contact_method: "EMAIL" | "PHONE";
+  area_of_interest: string;
+  location_status: string;
+  answers: Record<string, string>;
+  source_page?: string;
+  eligibility_disclaimer_acknowledged: boolean;
+  consent_accepted: boolean;
+}
+
+export interface BffPublicSubmissionResponse {
+  id: string;
+  assessment_id?: string;
+  status: string;
+  created_at: string;
+}
+
 export interface BffError {
   detail: string;
   error?: string;
@@ -490,7 +577,12 @@ export const bffClient = {
     }),
 
   // Current authenticated user
-  getMe: () => bffFetch<BffMeResponse>("/api/auth/me"),
+  getMe: async () => {
+    const res = await bffFetch<BffAuthMeRaw>("/api/auth/me");
+    return res.data
+      ? { data: normalizeMe(res.data), error: null }
+      : { data: null as BffMeResponse | null, error: res.error };
+  },
 
   // CSRF token bootstrap / recovery after browser reload with in-flight deduplication
   bootstrapCsrf: () => {
@@ -1006,6 +1098,74 @@ export const bffClient = {
     bffFetch<BffDocumentRequest>(
       `/api/admin/documents/requests/${encodeURIComponent(requestId)}/review`,
       { method: "POST", body: JSON.stringify(payload) }
+    ),
+
+  // =========================================================================
+  // WP16 Public forms & client-staff messaging
+  // =========================================================================
+
+  submitPublicEnquiry: (payload: BffPublicEnquiryPayload) =>
+    bffFetch<BffPublicSubmissionResponse>("/api/public/enquiries", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  submitPublicAssessment: (payload: BffPublicAssessmentPayload) =>
+    bffFetch<BffPublicSubmissionResponse>("/api/public/assessments", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminEnquiryAssessment: (enquiryId: string) =>
+    bffFetch<BffAssessment>(`/api/admin/enquiries/${encodeURIComponent(enquiryId)}/assessment`, {
+      method: "GET",
+    }),
+
+  getApplicantMessages: (caseId: string) =>
+    bffFetch<BffMessage[]>(`/api/applicant/cases/${encodeURIComponent(caseId)}/messages`, {
+      method: "GET",
+    }),
+
+  sendApplicantMessage: (caseId: string, body: string) =>
+    bffFetch<BffMessage>(`/api/applicant/cases/${encodeURIComponent(caseId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    }),
+
+  markApplicantMessagesRead: (caseId: string) =>
+    bffFetch<{ marked_read: number }>(
+      `/api/applicant/cases/${encodeURIComponent(caseId)}/messages/read`,
+      { method: "POST" }
+    ),
+
+  getApplicantUnreadMessageCount: () =>
+    bffFetch<{ unread_count: number }>("/api/applicant/messages/unread-count", { method: "GET" }),
+
+  getAdminMessageThreads: (params?: { unreadOnly?: boolean; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.unreadOnly) query.set("unread_only", "true");
+    if (params?.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return bffFetch<BffMessageThreadSummary[]>(`/api/admin/messages/threads${qs ? `?${qs}` : ""}`, {
+      method: "GET",
+    });
+  },
+
+  getAdminCaseMessages: (caseId: string) =>
+    bffFetch<BffMessage[]>(`/api/admin/cases/${encodeURIComponent(caseId)}/messages`, {
+      method: "GET",
+    }),
+
+  sendAdminCaseMessage: (caseId: string, body: string) =>
+    bffFetch<BffMessage>(`/api/admin/cases/${encodeURIComponent(caseId)}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    }),
+
+  markAdminCaseMessagesRead: (caseId: string) =>
+    bffFetch<{ marked_read: number }>(
+      `/api/admin/cases/${encodeURIComponent(caseId)}/messages/read`,
+      { method: "POST" }
     ),
 
   getAdminJobStatus: () =>

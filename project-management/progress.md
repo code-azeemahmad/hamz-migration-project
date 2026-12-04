@@ -5,11 +5,17 @@
 **Git & Implementation status:** `main` is ahead of `origin/main` by commit `6a61e54` (WP8 exception commit) with local WP9.1–WP13 changes in working tree. Zero commits or pushes performed. Under explicit owner exception for local development, `backend/` implements the complete security, auth, RBAC, intake, case management, document, appointment scheduling, and communications/jobs engine baseline with transactional outbox, worker concurrency, and local zero-spend email preview vault. `frontend/` implements Milestone 1 & 2 UI prototypes, live public booking BFF integration, live notifications and queue metrics, and Next.js BFF integration (`HM-008`, `HM-009` `IN_PROGRESS`; `HM-010`, `HM-011`, `HM-012`, `HM-013`, `HM-014`, `HM-015`, `HM-016`, `HM-017` `DONE` locally). AWS infrastructure and CI/CD remote execution remain **0% implemented**.  
 **Current phase:** Phase 1 — Discovery and architecture (`HM-001`, `HM-004` DONE; `HM-002`, `HM-003`, `HM-005` BLOCKED) + Authorized Local Engineering Exceptions (`HM-008`, `HM-009` UI prototypes; `HM-010`, `HM-011`, `HM-012`, `HM-013`, `HM-014`, `HM-015`, `HM-016`, `HM-017` DONE locally).
 
+## WP16 — Public forms, messaging, browser E2E (2026-12-04, local, uncommitted)
+- Contact form and Smart Assessment persist through the backend; staff see assessment answers. Client-staff messaging live in the portal and staff workspace, separate from internal notes. See `changelog.md` and `HM-028`.
+- Browser E2E (Playwright) found and fixed `DEF-WP16-01` (browser sign-in never completed: `/auth/me` shape mismatch).
+- Evidence: backend 111/111 (`hamz_test`); frontend Vitest 115/115, tsc/ESLint clean, `next build` passes; Playwright 8/8. `hamz_local` migrated to `0011`, backend container rebuilt.
+- Remaining local items: applicant MFA enrolment UI. Before any public launch: rate limiting/bot protection on public endpoints (`SEC-08`) and the Phase 7 / AWS gates.
+
 ## WP15 — Production portal and staff workspace (2026-12-04, local, uncommitted)
 - `/portal` and `/admin` are now live, backend-driven workspaces (prototypes and mock data removed). See `changelog.md` and `HM-027`.
 - Found and fixed SEC-24 (Critical: applicants could reach staff endpoints), SEC-25, SEC-26, SEC-27.
 - Evidence: backend 93/93 (`hamz_test`); frontend Vitest 109/109, tsc/ESLint clean, `next build` passes; BFF smoke test against the new backend.
-- Remaining for "fully functional": public contact/assessment forms still mock-only, secure messaging, applicant MFA enrolment UI and browser E2E tests. Local backend image rebuilt and `hamz_local` migrated to `0010` (2026-12-04).
+- Remaining for "fully functional" (at WP15): public forms, secure messaging and browser E2E tests — delivered in WP16; applicant MFA enrolment UI still open. Local backend image rebuilt and `hamz_local` migrated to `0010` (2026-12-04).
 
 ## Phase 1 Exit Gate — owner sign-off (`ODR-006`, 2026-12-04)
 - Phase 1 Exit Gate **SIGNED OFF BY OWNER WITH CONDITIONS**. `HM-002` DONE; `HM-003` DONE with conditions; `HM-005` DEFERRED.

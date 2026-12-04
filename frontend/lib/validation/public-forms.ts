@@ -140,3 +140,25 @@ export function validateAssessmentStep(
 
   return errors;
 }
+
+/** Short, non-sensitive reference shown to the person who submitted a public form. */
+export function enquiryReference(id: string): string {
+  return `ENQ-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+}
+
+/** Maps BFF/backend status codes to plain-language messages. No backend detail is echoed. */
+export function publicSubmitErrorMessage(status?: number): string {
+  if (status === 409) {
+    return "We already received a very similar enquiry from you in the last few minutes. There is no need to send it again.";
+  }
+  if (status === 400 || status === 422) {
+    return "Some details could not be accepted. Please check the form and try again.";
+  }
+  if (status === 403) {
+    return "Your request could not be verified. Please refresh the page and try again.";
+  }
+  if (status === 429) {
+    return "Too many submissions. Please wait a few minutes and try again.";
+  }
+  return "We could not send your enquiry right now. Please try again shortly or contact us by phone.";
+}

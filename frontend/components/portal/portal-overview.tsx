@@ -22,6 +22,7 @@ export function PortalOverview({
   const openRequests = (data.requests.data ?? []).filter((r) => OPEN_REQUEST_STATUSES.has(r.status));
   const next = upcomingAppointments(data.appointments.data)[0];
   const unread = (data.notifications.data ?? []).filter((n) => !n.read_at).length;
+  const unreadMessages = data.unreadMessages.data?.unread_count ?? 0;
   const loading = data.cases.isLoading || data.requests.isLoading || data.appointments.isLoading;
 
   return (
@@ -52,6 +53,20 @@ export function PortalOverview({
         />
         <StatCard label="Unread notifications" value={unread} />
       </div>
+
+      {unreadMessages > 0 && (
+        <Card className="border-[var(--hm-gold-soft)] bg-white">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+            <span>
+              You have {unreadMessages} unread message{unreadMessages === 1 ? "" : "s"} from your HAMZ
+              Migration team.
+            </span>
+            <Button size="sm" onClick={() => onNavigate("messages")}>
+              Read messages
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {openRequests.length > 0 && (
         <Card className="border-amber-300 bg-white">

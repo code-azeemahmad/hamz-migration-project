@@ -93,6 +93,7 @@
 ### SEC-08: API rate limiting (Medium)
 - **Evidence:** DB-backed lockout and IP throttling for **login only** (`login_guard.py`). No limits on registration, password-reset requests (email-bombing / SES cost / reputation), public enquiries, slot search, MFA verification (to verify), document upload.
 - **Recommendation:** two layers. (1) AWS WAF rate-based rules per IP on `/api/auth/*`, `/api/public/*`. (2) Application limiter keyed by IP hash + account/email (PostgreSQL-backed initially; Redis/ElastiCache only if justified). CAPTCHA decision for public forms (provider choice affects APP 8).
+- **WP16 update (2026-12-04):** the unauthenticated surface now also includes `POST /public/assessments` (live Smart Assessment). Only the 10-minute duplicate rule and BFF Origin checks limit abuse; rate limiting and bot protection remain required before any public launch.
 
 ### SEC-09: Session & cookie security (Low–Medium)
 - **Evidence:** Opaque session token, hashed, rotation with replay detection, `HttpOnly`, `Secure` enforced outside local/test, `SameSite=lax` default, 24h TTL, revoke-all, sessions revoked on password reset.

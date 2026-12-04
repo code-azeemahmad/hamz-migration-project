@@ -113,6 +113,7 @@ export function AdminEnquiries({
                   <span>
                     <span className="block text-sm font-semibold text-[var(--hm-navy)]">{enq.full_name}</span>
                     <span className="block text-xs text-[var(--hm-ink-muted)]">
+                      {enq.enquiry_type === "SMART_ASSESSMENT" ? "Smart Assessment · " : ""}
                       {formatStatus(enq.category)} · received {formatDateTime(enq.created_at)}
                     </span>
                   </span>
@@ -189,6 +190,7 @@ function EnquiryDetail({
           {enquiry.message}
         </p>
       )}
+      {enquiry.enquiry_type === "SMART_ASSESSMENT" && <AssessmentAnswers enquiryId={enquiry.id} />}
 
       <div className="flex flex-wrap items-end gap-3">
         {canManage && enquiry.status !== "CONVERTED_TO_APPLICANT" && (
@@ -319,5 +321,50 @@ function ConvertForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+const ANSWER_LABELS: Record<string, string> = {
+  occupation_field: "Occupation / field",
+  experience_years: "Work experience",
+  english_level: "English level",
+  study_goal_level: "Intended study level",
+  has_offer_letter: "Offer letter",
+  relationship_type: "Family pathway",
+  decision_timeline: "Decision received",
+  additional_notes: "Additional notes",
+};
+
+const FREE_TEXT_ANSWERS = new Set(["occupation_field", "additional_notes"]);
+
+function AssessmentAnswers({ enquiryId }: { enquiryId: string }) {
+  const assessment = useBffQuery(() => bffClient.getAdminEnquiryAssessment(enquiryId), [enquiryId]);
+  if (assessment.isLoading) return <LoadingState />;
+  if (assessment.error || !assessment.data) {
+    return <p className="text-xs text-[var(--hm-ink-muted)]">Assessment answers are unavailable.</p>;
+  }
+  const a = assessment.data;
+  return (
+    <section aria-label="Smart Assessment answers" className="rounded-md border border-[var(--hm-border-subtle)] p-3">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--hm-ink-muted)]">
+        Smart Assessment answers (for human review — not an eligibility outcome)
+      </h4>
+      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+        <div>
+          <dt className="text-xs text-[var(--hm-ink-muted)]">Area of interest</dt>
+          <dd>{formatStatus(a.area_of_interest)}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-[var(--hm-ink-muted)]">Location</dt>
+          <dd>{formatStatus(a.location_status)}</dd>
+        </div>
+        {Object.entries(a.answers_json).map(([key, value]) => (
+          <div key={key} className={key === "additional_notes" ? "sm:col-span-2" : undefined}>
+            <dt className="text-xs text-[var(--hm-ink-muted)]">{ANSWER_LABELS[key] ?? formatStatus(key)}</dt>
+            <dd className="whitespace-pre-wrap">{FREE_TEXT_ANSWERS.has(key) ? value : formatStatus(value)}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

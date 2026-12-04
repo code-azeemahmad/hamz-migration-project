@@ -7,10 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
+import { bffClient } from "@/lib/bff-client";
 import { ASSESSMENT_AREAS } from "@/lib/mock-data/prototype-data";
 import {
   type FormFieldErrors,
   type SmartAssessmentFormData,
+  enquiryReference,
+  publicSubmitErrorMessage,
   validateAssessmentStep,
 } from "@/lib/validation/public-forms";
 import { cn } from "@/lib/utilities/cn";
@@ -35,6 +38,43 @@ const INITIAL_DATA: SmartAssessmentFormData = {
   consentToContact: false,
 };
 
+/** Which guided answers belong to each pathway: only these are sent (data minimisation). */
+const AREA_FIELDS: Record<string, Array<keyof SmartAssessmentFormData>> = {
+  skilled: ["occupationField", "experienceYears"],
+  employer_sponsored: ["occupationField", "experienceYears"],
+  student: ["studyGoalLevel", "hasOfferLetter"],
+  partner_family: ["relationshipType"],
+  refusal_art: ["decisionTimeline"],
+  visitor: [],
+  other: [],
+};
+
+const ANSWER_KEYS: Partial<Record<keyof SmartAssessmentFormData, string>> = {
+  occupationField: "occupation_field",
+  experienceYears: "experience_years",
+  englishLevel: "english_level",
+  studyGoalLevel: "study_goal_level",
+  hasOfferLetter: "has_offer_letter",
+  relationshipType: "relationship_type",
+  decisionTimeline: "decision_timeline",
+  additionalNotes: "additional_notes",
+};
+
+export function buildAssessmentAnswers(data: SmartAssessmentFormData): Record<string, string> {
+  const fields = [
+    ...(AREA_FIELDS[data.areaOfInterest] ?? []),
+    "englishLevel" as const,
+    "additionalNotes" as const,
+  ];
+  const answers: Record<string, string> = {};
+  for (const field of fields) {
+    const key = ANSWER_KEYS[field];
+    const value = data[field];
+    if (key && typeof value === "string" && value.trim()) answers[key] = value.trim();
+  }
+  return answers;
+}
+
 const STEP_LABELS = [
   "Area of Interest",
   "Location",
@@ -47,7 +87,9 @@ export function SmartAssessmentWizard() {
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<SmartAssessmentFormData>(INITIAL_DATA);
   const [errors, setErrors] = useState<FormFieldErrors<SmartAssessmentFormData>>({});
-  const [submittedMockRef, setSubmittedMockRef] = useState<string | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   function updateField<K extends keyof SmartAssessmentFormData>(
     key: K,
@@ -77,23 +119,43 @@ export function SmartAssessmentWizard() {
     setStep((s) => Math.max(1, s - 1));
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     const stepErrors = validateAssessmentStep(5, formData);
     if (Object.keys(stepErrors).length > 0) {
       setErrors(stepErrors);
       return;
     }
     setErrors({});
-    // Mock reference only — zero backend transmission or persistence
-    setSubmittedMockRef("MOCK-ASSESS-2026-001");
+    setSubmitError(null);
+    setSubmitting(true);
+    const res = await bffClient.submitPublicAssessment({
+      full_name: formData.fullName.trim(),
+      email: formData.email.trim(),
+      phone: formData.phone.trim() || null,
+      preferred_contact_method: formData.preferredContact === "phone" ? "PHONE" : "EMAIL",
+      area_of_interest: formData.areaOfInterest,
+      location_status: formData.locationStatus,
+      answers: buildAssessmentAnswers(formData),
+      source_page: "/smart-assessment",
+      eligibility_disclaimer_acknowledged: formData.privacyAcknowledged,
+      consent_accepted: formData.consentToContact,
+    });
+    setSubmitting(false);
+    if (res.error || !res.data) {
+      setSubmitError(publicSubmitErrorMessage(res.error?.status_code));
+      return;
+    }
+    setSubmittedRef(enquiryReference(res.data.id));
   }
 
   function handleReset() {
     setFormData(INITIAL_DATA);
     setErrors({});
     setStep(1);
-    setSubmittedMockRef(null);
+    setSubmittedRef(null);
+    setSubmitError(null);
   }
 
   const selectedAreaLabel =
@@ -105,7 +167,7 @@ export function SmartAssessmentWizard() {
       <Container className="max-w-4xl">
         <div className="mb-8">
           <Badge variant="placeholder">
-            Interactive UI Preview · Mock Data Only · Non-Automated Review
+            Local Environment · Synthetic Data Only · Human Review
           </Badge>
           <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-navy)] sm:text-4xl">
             Smart Migration Assessment
@@ -125,8 +187,8 @@ export function SmartAssessmentWizard() {
         >
           {STEP_LABELS.map((label, idx) => {
             const stepNum = idx + 1;
-            const isActive = step === stepNum && !submittedMockRef;
-            const isDone = step > stepNum || Boolean(submittedMockRef);
+            const isActive = step === stepNum && !submittedRef;
+            const isDone = step > stepNum || Boolean(submittedRef);
             return (
               <li
                 key={label}
@@ -146,7 +208,7 @@ export function SmartAssessmentWizard() {
           })}
         </ol>
 
-        {submittedMockRef ? (
+        {submittedRef ? (
           <Card className="border-[var(--hm-gold-soft)] bg-white">
             <CardContent className="p-6 sm:p-10">
               <div className="flex items-start gap-4">
@@ -155,14 +217,15 @@ export function SmartAssessmentWizard() {
                   aria-hidden="true"
                 />
                 <div>
-                  <Badge variant="gold">Local Preview Confirmation</Badge>
+                  <Badge variant="gold">Assessment received</Badge>
                   <h2 className="mt-3 font-editorial text-2xl font-semibold text-[var(--hm-navy)]">
-                    Assessment Enquiry Prepared ({submittedMockRef})
+                    Assessment submitted ({submittedRef})
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-[var(--hm-ink-body)]">
-                    This is a local client-side preview.{" "}
-                    <strong>No personal data was transmitted or stored</strong>,
-                    and no automated visa eligibility outcome has been made.
+                    Thank you. Your answers have been sent to our team for
+                    professional review. <strong>No automated visa eligibility
+                    outcome has been made</strong>; we will contact you to
+                    discuss your options.
                   </p>
                   <div className="mt-5 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-xs text-[var(--hm-ink-body)] space-y-1">
                     <p>
@@ -184,10 +247,10 @@ export function SmartAssessmentWizard() {
                       href="/book-consultation"
                       className={buttonVariants({ variant: "primary", size: "md" })}
                     >
-                      Continue to Booking Preview
+                      Book a consultation
                     </Link>
                     <Button variant="secondary" onClick={handleReset}>
-                      Start New Preview
+                      Start a new assessment
                     </Button>
                   </div>
                 </div>
@@ -642,9 +705,10 @@ export function SmartAssessmentWizard() {
                       <div className="flex items-start gap-2">
                         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                         <p>
-                          <strong>UNVERIFIED LEGAL DRAFT (LBV-11):</strong> In
-                          this local preview, clicking submit simulates an
-                          acknowledgement only. No data leaves your browser.
+                          <strong>UNVERIFIED LEGAL DRAFT (LBV-11):</strong> When
+                          you submit, your answers and contact details are sent
+                          to HAMZ Migration for human review. This local
+                          environment accepts synthetic data only.
                         </p>
                       </div>
                     </div>
@@ -685,7 +749,7 @@ export function SmartAssessmentWizard() {
                           <Link href="/privacy" className="underline">
                             Privacy Policy (Draft)
                           </Link>{" "}
-                          and consent to contact regarding this preview enquiry.
+                          and consent to contact regarding this assessment.
                         </span>
                       </label>
                       {errors.consentToContact && (
@@ -695,6 +759,15 @@ export function SmartAssessmentWizard() {
                       )}
                     </div>
                   </div>
+                )}
+
+                {submitError && (
+                  <p
+                    role="alert"
+                    className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  >
+                    {submitError}
+                  </p>
                 )}
 
                 {/* Navigation Controls */}
@@ -713,9 +786,9 @@ export function SmartAssessmentWizard() {
                         Continue
                       </Button>
                     ) : (
-                      <Button type="submit" variant="gold">
+                      <Button type="submit" variant="gold" disabled={submitting}>
                         <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        <span>Complete Preview Assessment</span>
+                        <span>{submitting ? "Submitting…" : "Submit assessment"}</span>
                       </Button>
                     )}
                   </div>

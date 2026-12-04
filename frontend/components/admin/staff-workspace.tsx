@@ -7,6 +7,7 @@ import {
   FolderLock,
   Inbox,
   LayoutDashboard,
+  MessageSquare,
   ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -15,13 +16,21 @@ import { WorkspaceShell, type WorkspaceNavItem } from "@/components/workspace/wo
 import { AdminOverview } from "@/components/admin/admin-overview";
 import { AdminEnquiries } from "@/components/admin/admin-enquiries";
 import { AdminCases } from "@/components/admin/admin-cases";
+import { AdminMessages, useMessageThreads } from "@/components/admin/admin-messages";
 import { AdminDocuments } from "@/components/admin/admin-documents";
 import { AdminAppointments } from "@/components/admin/admin-appointments";
 import { AdminOperations } from "@/components/admin/admin-operations";
 import { bffClient } from "@/lib/bff-client";
 import { useBffQuery } from "@/lib/hooks/use-bff-query";
 
-export type AdminSection = "overview" | "enquiries" | "cases" | "documents" | "appointments" | "operations";
+export type AdminSection =
+  | "overview"
+  | "enquiries"
+  | "cases"
+  | "messages"
+  | "documents"
+  | "appointments"
+  | "operations";
 
 export function StaffWorkspace() {
   return (
@@ -36,6 +45,8 @@ function StaffWorkspaceInner() {
   const [section, setSection] = useState<AdminSection>("overview");
   const [focusCaseId, setFocusCaseId] = useState<string | null>(null);
   const staff = useBffQuery(() => bffClient.getAdminStaff(), [], isAuthenticated && hasPermission("case:read"));
+  const threads = useMessageThreads();
+  const unreadThreads = (threads.data ?? []).filter((t) => t.unread_count > 0).length;
 
   const canSeeOperations =
     hasPermission("audit:read") || roles.includes("super_admin") || roles.includes("operations_staff");
@@ -44,6 +55,9 @@ function StaffWorkspaceInner() {
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     ...(hasPermission("enquiry:read") ? [{ id: "enquiries" as const, label: "Enquiries", icon: Inbox }] : []),
     ...(hasPermission("case:read") ? [{ id: "cases" as const, label: "Cases", icon: FileText }] : []),
+    ...(hasPermission("message:read")
+      ? [{ id: "messages" as const, label: "Messages", icon: MessageSquare, count: unreadThreads }]
+      : []),
     ...(hasPermission("document:read") ? [{ id: "documents" as const, label: "Documents", icon: FolderLock }] : []),
     ...(hasPermission("appointment:read")
       ? [{ id: "appointments" as const, label: "Appointments", icon: Calendar }]
@@ -56,6 +70,12 @@ function StaffWorkspaceInner() {
     setSection("cases");
   };
 
+  const selectSection = (next: AdminSection) => {
+    // Refresh unread counts when returning to the inbox (threads may have been read in a case).
+    if (next === "messages") void threads.reload();
+    setSection(next);
+  };
+
   const consultants = (staff.data ?? []).filter((m) => m.roles.includes("consultant"));
 
   return (
@@ -65,7 +85,7 @@ function StaffWorkspaceInner() {
       navLabel="Staff workspace navigation"
       items={items}
       active={section}
-      onSelect={setSection}
+      onSelect={selectSection}
     >
       {section === "overview" && <AdminOverview onNavigate={setSection} />}
       {section === "enquiries" && <AdminEnquiries consultants={consultants} onOpenCase={openCase} />}
@@ -77,6 +97,7 @@ function StaffWorkspaceInner() {
           onFocusCase={setFocusCaseId}
         />
       )}
+      {section === "messages" && <AdminMessages threads={threads} onOpenCase={openCase} />}
       {section === "documents" && <AdminDocuments onOpenCase={openCase} />}
       {section === "appointments" && <AdminAppointments />}
       {section === "operations" && <AdminOperations />}

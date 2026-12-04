@@ -189,6 +189,13 @@ Verify signatures, enforce idempotency, persist event identifiers, retry transie
 - **Document review:** `POST /admin/documents/requests/{id}/review` (`document:review`, CSRF) accepts or rejects a `RECEIVED` request; rejection requires a reason, which is shown to the applicant. Audited as `DOCUMENT_REQUEST_REVIEWED`.
 - **Portal and staff UI gates:** `AuthGate` redirects signed-out users and refuses the wrong audience, and the staff navigation hides sections the user lacks permission for. These are UX only; FastAPI remains authoritative.
 
+### 10e. Public Intake & Client-Staff Messaging (`WP16`, 2026-12-04)
+- **Public forms:** the contact form and Smart Assessment post through same-origin BFF routes that require an allowed `Origin` (cross-site → 403). The assessment schema is closed (`extra="forbid"`, enumerated answers, length limits) and accepts no identity-document fields (ADR-016). Consent and the "not an automated eligibility outcome" acknowledgement are enforced server-side. Unauthenticated endpoints still lack rate limiting and bot protection (`SEC-08`; required before any public launch).
+- **Messages vs internal notes:** applicant-visible messages (`messages`) and staff-only internal notes (`internal_notes`) are separate tables, services, endpoints and UI panels. Message serialisation never includes staff user IDs. Tests assert an internal note never appears in any applicant response.
+- **Scope:** applicants can only read or post on cases they own (other cases → 404, no enumeration). Staff messaging routes sit on a `require_staff_role` router; consultants are limited to assigned cases (403 + `RESOURCE_ACCESS_DENIED` audit); `document_manager` has no message permission.
+- **Data minimisation:** `MESSAGE_SENT` audit metadata holds case ID, sender role and length, never the body. The `NEW_MESSAGE` email tells the applicant a message is waiting and links to the portal; it never contains message text. Message bodies are limited to 1–4000 characters (API validation plus `ck_messages_body_length`).
+- **Browser storage:** message threads and form data are held only in React state; nothing is written to `localStorage`/`sessionStorage`. Text is rendered as text, never as HTML.
+
 ## 11. Security verification
 Use OWASP ASVS as a verification reference and OWASP Top 10 as an awareness baseline. Perform dependency, secret, container and static analysis scans. Conduct independent security testing before production.
 

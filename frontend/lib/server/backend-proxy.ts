@@ -46,10 +46,16 @@ export function isAllowedOrigin(req: Request, requireOrigin = false): boolean {
   }
 
   const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  // Server-only, read at runtime (not inlined at build): extra trusted origins, comma-separated.
+  const extraOrigins = (process.env.BFF_ALLOWED_ORIGINS || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
   const allowed = [
     configuredSiteUrl.replace(/\/$/, ""),
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    ...extraOrigins,
   ];
 
   try {
@@ -227,4 +233,15 @@ export async function proxyBackendRequest(
       { status: 503 }
     );
   }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Rejects non-UUID path segments before they are interpolated into a backend URL. */
+export function invalidIdResponse(id: string): NextResponse | null {
+  if (UUID_RE.test(id)) return null;
+  return NextResponse.json(
+    { error: { code: "INVALID_ID", message: "Invalid identifier." } },
+    { status: 400 }
+  );
 }

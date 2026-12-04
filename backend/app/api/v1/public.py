@@ -9,6 +9,8 @@ from app.repositories.appointment_repo import AppointmentRepository
 from app.repositories.enquiry_repo import EnquiryRepository
 from app.schemas.public import (
     ConsultationTypeResponse,
+    PublicAssessmentCreateRequest,
+    PublicAssessmentCreateResponse,
     PublicEnquiryCreateRequest,
     PublicEnquiryCreateResponse,
     PublicMetaResponse,
@@ -47,6 +49,21 @@ def create_public_enquiry(
     enquiry = service.submit_public_enquiry(payload)
     return PublicEnquiryCreateResponse(
         id=enquiry.id,
+        status=enquiry.status.value,
+        created_at=enquiry.created_at,
+    )
+
+
+@router.post("/assessments", response_model=PublicAssessmentCreateResponse, status_code=201)
+def create_public_assessment(
+    payload: PublicAssessmentCreateRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> PublicAssessmentCreateResponse:
+    service = EnquiryService(EnquiryRepository(db))
+    enquiry, assessment = service.submit_public_assessment(payload)
+    return PublicAssessmentCreateResponse(
+        id=enquiry.id,
+        assessment_id=assessment.id,
         status=enquiry.status.value,
         created_at=enquiry.created_at,
     )

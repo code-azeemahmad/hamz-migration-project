@@ -7,11 +7,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
+import { bffClient } from "@/lib/bff-client";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
 import { ENQUIRY_CATEGORIES } from "@/lib/mock-data/prototype-data";
 import {
   type ContactEnquiryFormData,
   type FormFieldErrors,
+  enquiryReference,
+  publicSubmitErrorMessage,
   validateContactEnquiry,
 } from "@/lib/validation/public-forms";
 
@@ -30,7 +33,9 @@ export function ContactEnquirySection() {
     useState<ContactEnquiryFormData>(INITIAL_CONTACT);
   const [errors, setErrors] =
     useState<FormFieldErrors<ContactEnquiryFormData>>({});
-  const [submittedRef, setSubmittedMockRef] = useState<string | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   function updateField<K extends keyof ContactEnquiryFormData>(
     key: K,
@@ -45,16 +50,33 @@ export function ContactEnquirySection() {
     });
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     const validationErrors = validateContactEnquiry(formData);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       return;
     }
     setErrors({});
-    // Client-side validation preview only — zero transmission or persistence
-    setSubmittedMockRef("MOCK-ENQ-2026-042");
+    setSubmitError(null);
+    setSubmitting(true);
+    const res = await bffClient.submitPublicEnquiry({
+      full_name: formData.fullName.trim(),
+      email: formData.email.trim(),
+      phone: formData.phone.trim() || null,
+      preferred_contact_method: formData.preferredContact === "phone" ? "PHONE" : "EMAIL",
+      category: formData.category,
+      message: formData.message.trim(),
+      source_page: "/contact",
+      consent_accepted: formData.consentToContact,
+    });
+    setSubmitting(false);
+    if (res.error || !res.data) {
+      setSubmitError(publicSubmitErrorMessage(res.error?.status_code));
+      return;
+    }
+    setSubmittedRef(enquiryReference(res.data.id));
   }
 
   return (
@@ -62,7 +84,7 @@ export function ContactEnquirySection() {
       <Container>
         <div className="mb-8 max-w-3xl">
           <Badge variant="placeholder">
-            Client-Side Validation Preview · No Backend Persistence
+            Local Environment · Synthetic Data Only
           </Badge>
           <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-navy)] sm:text-4xl">
             Contact &amp; General Enquiry
@@ -90,11 +112,12 @@ export function ContactEnquirySection() {
                       />
                       <div>
                         <h2 className="font-editorial text-xl font-semibold text-[var(--hm-navy)]">
-                          Preview Enquiry Validated ({submittedRef})
+                          Enquiry received ({submittedRef})
                         </h2>
                         <p className="mt-1.5 text-sm text-[var(--hm-ink-body)]">
-                          All required fields passed client-side validation.{" "}
-                          <strong>No personal information was sent or saved.</strong>
+                          Thank you. A member of our team will review your enquiry and
+                          contact you using your preferred method. Please keep this
+                          reference for your records.
                         </p>
                       </div>
                     </div>
@@ -102,14 +125,22 @@ export function ContactEnquirySection() {
                       variant="secondary"
                       onClick={() => {
                         setFormData(INITIAL_CONTACT);
-                        setSubmittedMockRef(null);
+                        setSubmittedRef(null);
                       }}
                     >
-                      Reset Preview Form
+                      Send another enquiry
                     </Button>
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                    {submitError && (
+                      <p
+                        role="alert"
+                        className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                      >
+                        {submitError}
+                      </p>
+                    )}
                     <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-navy)]">
                       <div className="flex items-start gap-2">
                         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -288,7 +319,7 @@ export function ContactEnquirySection() {
                           <Link href="/privacy" className="underline">
                             Privacy Policy (Unverified Draft)
                           </Link>{" "}
-                          and consent to contact for this local validation preview.
+                          and consent to being contacted about this enquiry.
                         </span>
                       </label>
                       {errors.consentToContact && (
@@ -298,8 +329,8 @@ export function ContactEnquirySection() {
                       )}
                     </div>
 
-                    <Button type="submit" variant="primary" size="lg">
-                      Validate Preview Enquiry
+                    <Button type="submit" variant="primary" size="lg" disabled={submitting}>
+                      {submitting ? "Sending…" : "Send enquiry"}
                     </Button>
                   </form>
                 )}
@@ -337,7 +368,7 @@ export function ContactEnquirySection() {
                 <p className="border-t border-[var(--hm-border-subtle)] pt-4 text-xs text-[var(--hm-ink-muted)]">
                   Looking for structured pathway intake? Try the{" "}
                   <Link href="/smart-assessment" className="font-semibold text-[var(--hm-navy)] underline">
-                    Smart Assessment Preview
+                    Smart Assessment
                   </Link>
                   .
                 </p>

@@ -9,6 +9,7 @@ from app.models.enums import EnquiryStatus
 from app.schemas.cases import CaseInternalDetailResponse
 from app.schemas.intake import (
     ApplicantEnquiryResponse,
+    AssessmentResponse,
     EnquiryConvertRequest,
     EnquiryCreateRequest,
     EnquiryResponse,
@@ -105,6 +106,20 @@ def get_admin_enquiry(
 ) -> EnquiryResponse:
     enquiry = EnquiryService(db).get_enquiry(enquiry_id)
     return EnquiryResponse.model_validate(enquiry)
+
+
+@admin_enquiries_router.get(
+    "/{enquiry_id}/assessment",
+    response_model=AssessmentResponse,
+    summary="Get Smart Assessment answers for an enquiry (admin)",
+)
+def get_admin_enquiry_assessment(
+    enquiry_id: UUID,
+    _: Annotated[AuthenticatedPrincipal, Depends(require_permission("enquiry:read"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> AssessmentResponse:
+    assessment = EnquiryService(db).get_assessment_for_enquiry(enquiry_id)
+    return AssessmentResponse.model_validate(assessment)
 
 
 @admin_enquiries_router.patch(

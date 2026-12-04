@@ -81,3 +81,7 @@ backend/storage/
 *.jpg
 *.svg
 *.webp
+# Playwright E2E artefacts
+frontend/test-results/
+frontend/playwright-report/
+frontend/next-env.d.ts.e2e-backup

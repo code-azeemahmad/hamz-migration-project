@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -85,3 +85,19 @@ class ApplicantResponse(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class AssessmentResponse(BaseModel):
+    """Smart Assessment answers for staff review (WP16). Not an eligibility outcome."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    enquiry_id: UUID
+    area_of_interest: str
+    location_status: str
+    schema_version: str
+    answers_json: dict[str, Any]
+    reviewed_by: UUID | None = None
+    reviewed_at: datetime | None = None
+    created_at: datetime

@@ -240,6 +240,7 @@ STAFF_ONLY_GET_ROUTES = (
     "/api/v1/admin/jobs/status",
     "/api/v1/admin/audit-logs",
     "/api/v1/admin/staff",
+    "/api/v1/admin/messages/threads",
     "/api/v1/consultant/appointments",
     "/api/v1/consultant/availability",
     "/api/v1/consultant/blackouts",

@@ -13,8 +13,8 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 
 ## 2. Route groups
 ### Public
-- `POST /public/enquiries`
-- `POST /public/assessments`
+- `POST /public/enquiries` (general contact; APP 5 consent required (400); duplicate `(email, category)` within 10 minutes → 409)
+- `POST /public/assessments` (WP16: Smart Assessment intake. Creates a `SMART_ASSESSMENT` enquiry, an `assessments` row (`schema_version` `v1`, closed `answers` schema, `extra="forbid"`; no identity-document fields) and a consent record. Requires `consent_accepted` and `eligibility_disclaimer_acknowledged` (400 otherwise); same duplicate rule (409). Returns `{id, assessment_id, status, created_at}`. No eligibility outcome is calculated.)
 - `GET /public/appointments/availability` (subject to provider integration)
 
 ### Authentication (`/api/v1/auth/`)
@@ -23,7 +23,7 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `POST /auth/login` (email + password, anti-enumeration, account lockout, staff MFA gate)
 - `POST /auth/mfa/challenge` (request challenge prompt for pending session)
 - `POST /auth/mfa/verify` (verify TOTP or single-use recovery code)
-- `GET /auth/me` (current authenticated user + roles + permissions + session metadata)
+- `GET /auth/me` (current user as a flat object: `user_id`, `email`, `full_name`, `roles`, `permissions`, `applicant_id`, `mfa_enabled`, `mfa_verified`)
 - `POST /auth/logout` (revoke current session, clear cookie)
 - `POST /auth/sessions/revoke-all` (revoke all active sessions for caller)
 - `POST /auth/password-reset/request` (non-enumerating email dispatch via outbox)
@@ -55,7 +55,10 @@ The following is a logical route map, not a fully frozen OpenAPI contract.
 - `POST /applicant/appointments/{appointment_id}/cancel` (cancel appointment; 24h notice enforced for applicants; scoped to applicant owner, assigned consultant, or staff; unassigned rejected with 403)
 - `GET /applicant/notifications` (list caller's notifications and unread status; strictly scoped to authenticated applicant; IDOR guarded)
 - `PATCH /applicant/notifications/{id}/read` (mark notification as read; verifies applicant ownership and requires CSRF header)
-- `/applicant/messages`
+- `GET /applicant/messages/unread-count` (WP16: staff messages the caller has not read; requires `message:read`)
+- `GET /applicant/cases/{case_id}/messages` (WP16: the case conversation; caller must own the case, otherwise 404; requires `message:read`)
+- `POST /applicant/cases/{case_id}/messages` (WP16: body 1–4000 chars; requires `message:send` and CSRF; audited `MESSAGE_SENT` without the body)
+- `POST /applicant/cases/{case_id}/messages/read` (WP16: marks staff messages read; requires `message:read` and CSRF)
 
 ### Public Booking (`/api/v1/public/booking/`)
 - `GET /public/booking/consultation-types` (list active bookable consultation types)
@@ -81,6 +84,11 @@ All routes require a staff role (WP15).
 Every `/admin/*` router requires a staff role in addition to the listed permission (WP15, `SEC-24`).
 - `GET /admin/staff` (WP15: minimal staff directory `id`, `full_name`, `roles` for assignment pickers; staff roles only)
 - `GET /admin/enquiries` (list/search enquiries; requires `enquiry:read`)
+- `GET /admin/enquiries/{id}/assessment` (WP16: Smart Assessment answers for a `SMART_ASSESSMENT` enquiry, 404 otherwise; requires `enquiry:read`)
+- `GET /admin/messages/threads` (WP16: case conversations with last message time and unread count; `unread_only`, `limit` ≤ 200; consultants see only assigned cases; requires `message:read`)
+- `GET /admin/cases/{case_id}/messages` (WP16: case conversation; consultant scoped to assigned cases (403); requires `message:read`)
+- `POST /admin/cases/{case_id}/messages` (WP16: reply visible to the client; requires `message:send` and CSRF; queues a `NEW_MESSAGE` email that contains no message text when the applicant has a portal account)
+- `POST /admin/cases/{case_id}/messages/read` (WP16: marks applicant messages read; requires `message:read` and CSRF)
 - `PATCH /admin/enquiries/{id}/status` (update enquiry lifecycle status; requires `enquiry:manage`)
 - `POST /admin/enquiries/{id}/convert` (convert enquiry to matter case + applicant profile; generates sequential reference `HM-YYYY-XXXX`; requires `enquiry:convert`)
 - `GET /admin/cases` (list all cases with staff internal status, applicant info, consultant assignments; requires `case:read`)
@@ -153,6 +161,16 @@ The source brief recommends short-lived access, secure refresh handling, HttpOnl
   - `GET /api/admin/staff` → `GET /api/v1/admin/staff` (WP15)
   - `POST /api/admin/documents/requests/[id]/review` → `POST /api/v1/admin/documents/requests/{id}/review` (WP15)
   - `POST /api/applicant/documents/[id]/versions` → `POST /api/v1/applicant/documents/{id}/versions` (WP15: previously missing BFF route)
+- **Public form and messaging proxies (WP16):** public POSTs use `requireOrigin` (no Origin → 403); `[id]` segments are validated as UUIDs before being placed in a backend URL (`invalidIdResponse`, 400).
+  - `POST /api/public/enquiries` → `POST /api/v1/public/enquiries`
+  - `POST /api/public/assessments` → `POST /api/v1/public/assessments`
+  - `GET /api/admin/enquiries/[id]/assessment` → `GET /api/v1/admin/enquiries/{id}/assessment`
+  - `GET /api/applicant/messages/unread-count` → `GET /api/v1/applicant/messages/unread-count`
+  - `GET, POST /api/applicant/cases/[id]/messages`, `POST …/messages/read` → `/api/v1/applicant/cases/{id}/messages[/read]`
+  - `GET /api/admin/messages/threads` (only `unread_only`, `limit` forwarded) → `GET /api/v1/admin/messages/threads`
+  - `GET, POST /api/admin/cases/[id]/messages`, `POST …/messages/read` → `/api/v1/admin/cases/{id}/messages[/read]`
+- **`GET /api/auth/me` response shape:** FastAPI returns a flat `AuthMeResponse` (`user_id`, `email`, `full_name`, `roles`, `permissions`, `applicant_id`, `mfa_enabled`, `mfa_verified`). `bffClient.getMe()` normalises it (`normalizeMe`) to the nested `{user, roles, permissions, session}` shape used by the auth context (WP16 `DEF-WP16-01`).
+- **Additional trusted origins:** the BFF Origin check also accepts the server-only, runtime `BFF_ALLOWED_ORIGINS` (comma-separated), used by the E2E stack on `:3101`.
 - **Protected Intake & Case Management Proxies (WP10):**
   - `GET, POST /api/applicant/enquiries` → `GET, POST /api/v1/applicant/enquiries`
   - `GET /api/applicant/cases` → `GET /api/v1/applicant/cases`

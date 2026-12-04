@@ -8,6 +8,7 @@ Provides plain-text and responsive HTML templates for transactional notification
 - AUTH_VERIFICATION
 - AUTH_PASSWORD_RESET
 - DOCUMENT_REQUESTED
+- NEW_MESSAGE
 
 Enforces data minimization and strict HTML escaping to mitigate injection risks.
 """
@@ -254,6 +255,8 @@ class EmailTemplateEngine:
             return cls._render_auth_password_reset(raw_context, ctx_esc)
         if template_code == "DOCUMENT_REQUESTED":
             return cls._render_document_requested(raw_context, ctx_esc)
+        if template_code == "NEW_MESSAGE":
+            return cls._render_new_message(raw_context, ctx_esc)
 
         raise AppError(
             code="UNKNOWN_EMAIL_TEMPLATE",
@@ -615,5 +618,35 @@ class EmailTemplateEngine:
           <div class="notice">
             <p><strong>Privacy Policy (ADR-016):</strong> Document uploads are conducted exclusively through your secure Applicant Portal with malware scanning and access control. Please never email passports or sensitive documents directly.</p>
           </div>
+        """
+        return subject, text, _render_html_shell(subject, body_html)
+
+    # -------------------------------------------------------------------------
+    # 8. New portal message (WP16)
+    # -------------------------------------------------------------------------
+    @classmethod
+    def _render_new_message(
+        cls, ctx: dict[str, Any], ctx_esc: dict[str, Any]
+    ) -> tuple[str, str, str]:
+        """Data-minimised: says a message is waiting, never includes its content."""
+        subject = "You have a new message — HAMZ Migration"
+        applicant = ctx.get("applicant_name", "Applicant")
+        portal_url = validate_email_url(
+            ctx.get("portal_url", build_public_url("portal")), "portal_url"
+        )
+        text = (
+            f"Dear {applicant},\n\n"
+            "You have a new message about your matter in your secure Applicant Portal.\n"
+            "For your privacy the message itself is not included in this email.\n\n"
+            f"Sign in to read and reply:\n{portal_url}\n\n"
+            f"{FOOTER_DISCLAIMER}\n"
+        )
+        body_html = f"""
+          <h2 class="greeting">Dear {ctx_esc.get("applicant_name", "Applicant")},</h2>
+          <p>You have a new message about your matter in your secure Applicant Portal.</p>
+          <p>For your privacy the message itself is not included in this email.</p>
+          <p>
+            <a href="{html.escape(portal_url)}" class="btn">Read message in Portal</a>
+          </p>
         """
         return subject, text, _render_html_shell(subject, body_html)

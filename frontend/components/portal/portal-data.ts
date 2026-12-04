@@ -18,6 +18,7 @@ export interface PortalData {
   requests: BffQueryState<BffDocumentRequest[]>;
   appointments: BffQueryState<BffAppointment[]>;
   notifications: BffQueryState<BffNotification[]>;
+  unreadMessages: BffQueryState<{ unread_count: number }>;
 }
 
 /** Loads the signed-in applicant's own records. The backend scopes every call to the session. */
@@ -29,6 +30,7 @@ export function usePortalData(enabled: boolean): PortalData {
     requests: useBffQuery(() => bffClient.getApplicantDocumentRequests(), [], enabled),
     appointments: useBffQuery(() => bffClient.getApplicantAppointments(), [], enabled),
     notifications: useBffQuery(() => bffClient.getApplicantNotifications({ limit: 50 }), [], enabled),
+    unreadMessages: useBffQuery(() => bffClient.getApplicantUnreadMessageCount(), [], enabled),
   };
 }
 

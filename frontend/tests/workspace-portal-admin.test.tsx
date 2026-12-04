@@ -62,6 +62,15 @@ const client = vi.hoisted(() => ({
   updateCaseStatus: vi.fn(),
   reviewDocumentRequest: vi.fn(),
   getAdminCalendarSyncStatus: vi.fn(),
+  getApplicantUnreadMessageCount: vi.fn(),
+  getApplicantMessages: vi.fn(),
+  sendApplicantMessage: vi.fn(),
+  markApplicantMessagesRead: vi.fn(),
+  getAdminMessageThreads: vi.fn(),
+  getAdminCaseMessages: vi.fn(),
+  sendAdminCaseMessage: vi.fn(),
+  markAdminCaseMessagesRead: vi.fn(),
+  getAdminEnquiryAssessment: vi.fn(),
 }));
 
 vi.mock("@/lib/bff-client", () => ({ bffClient: client }));
@@ -102,7 +111,15 @@ function signedIn(roles: string[], permissions: string[], isStaff: boolean): Aut
   };
 }
 
-const APPLICANT_PERMS = ["applicant:read", "case:read", "document:read", "document:upload", "appointment:read"];
+const APPLICANT_PERMS = [
+  "applicant:read",
+  "case:read",
+  "document:read",
+  "document:upload",
+  "appointment:read",
+  "message:read",
+  "message:send",
+];
 const CONSULTANT_PERMS = [
   "enquiry:read",
   "enquiry:manage",
@@ -112,6 +129,8 @@ const CONSULTANT_PERMS = [
   "case:publish_client_status",
   "internal_note:read",
   "internal_note:manage",
+  "message:read",
+  "message:send",
   "task:read",
   "task:manage",
   "document:read",
@@ -171,7 +190,32 @@ function stubPortal() {
     ])
   );
   client.getApplicantNotifications.mockImplementation(() => ok([]));
+  client.getApplicantUnreadMessageCount.mockImplementation(() => ok({ unread_count: 1 }));
+  client.getApplicantMessages.mockImplementation(() => ok([STAFF_MESSAGE]));
+  client.markApplicantMessagesRead.mockImplementation(() => ok({ marked_read: 1 }));
 }
+
+const STAFF_MESSAGE = {
+  id: "msg-1",
+  case_id: "case-1",
+  sender_role: "STAFF",
+  sender_name: "Synthetic Consultant",
+  body: "Please confirm your employment dates.",
+  created_at: "2026-12-03T00:00:00Z",
+  read_by_applicant_at: null,
+  read_by_staff_at: "2026-12-03T00:00:00Z",
+};
+
+const APPLICANT_MESSAGE = {
+  id: "msg-2",
+  case_id: "case-1",
+  sender_role: "APPLICANT",
+  sender_name: "Synthetic User",
+  body: "I worked there from 2019 to 2024.",
+  created_at: "2026-12-03T01:00:00Z",
+  read_by_applicant_at: "2026-12-03T01:00:00Z",
+  read_by_staff_at: null,
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -225,7 +269,12 @@ describe("ApplicantPortal", () => {
     expect(screen.getByText(/welcome, synthetic user/i)).toBeInTheDocument();
     expect(screen.getByText("In review")).toBeInTheDocument();
     expect(screen.getByText(/documents we need from you/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("1 pending")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: /^documents/i })).getByLabelText("1 pending")
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: /^messages/i })).getByLabelText("1 pending")
+    ).toBeInTheDocument();
     expect(screen.queryByText(/internal note/i)).toBeNull();
     expect(screen.queryByText(/fictional|demo|mock/i)).toBeNull();
   });
@@ -318,6 +367,19 @@ function stubStaff() {
     ])
   );
   client.getAdminCases.mockImplementation(() => ok([INTERNAL_CASE]));
+  client.getAdminMessageThreads.mockImplementation(() =>
+    ok([
+      {
+        case_id: "case-1",
+        case_reference: "HM-2026-0001",
+        applicant_name: "Synthetic Applicant",
+        last_message_at: "2026-12-03T01:00:00Z",
+        unread_count: 1,
+      },
+    ])
+  );
+  client.getAdminCaseMessages.mockImplementation(() => ok([STAFF_MESSAGE, APPLICANT_MESSAGE]));
+  client.markAdminCaseMessagesRead.mockImplementation(() => ok({ marked_read: 1 }));
   client.getAdminCase.mockImplementation(() => ok(INTERNAL_CASE));
   client.getCaseNotes.mockImplementation(() =>
     ok([
@@ -430,6 +492,54 @@ describe("StaffWorkspace", () => {
         decision: "REJECTED",
         rejection_reason: "Photo page is cropped.",
       })
+    );
+  });
+
+  it("shows the client inbox and keeps client messages separate from internal notes", async () => {
+    auth.current = signedIn(["consultant"], CONSULTANT_PERMS, true);
+    stubStaff();
+    client.sendAdminCaseMessage.mockImplementation(() => ok({ ...STAFF_MESSAGE, id: "msg-3" }));
+    render(<StaffWorkspace />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^messages/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /synthetic applicant/i }));
+
+    expect(await screen.findByText("I worked there from 2019 to 2024.")).toBeInTheDocument();
+    expect(screen.getByText(/visible to the client\. use internal notes/i)).toBeInTheDocument();
+    // Applicant's unread message is marked read once displayed.
+    await waitFor(() => expect(client.markAdminCaseMessagesRead).toHaveBeenCalledWith("case-1"));
+
+    // Internal notes remain in their own staff-only panel.
+    const note = await screen.findByText("Check employment gap before lodging.");
+    expect(note.closest("ol[aria-label='Messages']")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/write a message/i), { target: { value: "Thanks, noted." } });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+    await waitFor(() => expect(client.sendAdminCaseMessage).toHaveBeenCalledWith("case-1", "Thanks, noted."));
+  });
+});
+
+describe("Portal messaging", () => {
+  it("lets the applicant read and reply on their case", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    client.sendApplicantMessage.mockImplementation(() => ok(APPLICANT_MESSAGE));
+    render(<ApplicantPortal />);
+
+    expect(await screen.findByText(/you have 1 unread message/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /read messages/i }));
+
+    expect(await screen.findByText("Please confirm your employment dates.")).toBeInTheDocument();
+    await waitFor(() => expect(client.markApplicantMessagesRead).toHaveBeenCalledWith("case-1"));
+
+    const send = screen.getByRole("button", { name: /send message/i });
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/write a message/i), {
+      target: { value: "I worked there from 2019 to 2024." },
+    });
+    fireEvent.click(send);
+    await waitFor(() =>
+      expect(client.sendApplicantMessage).toHaveBeenCalledWith("case-1", "I worked there from 2019 to 2024.")
     );
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Download, Lock, Pin } from "lucide-react";
+import { Download, Lock, MessageSquare, Pin } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   type Notice,
 } from "@/components/workspace/workspace-ui";
 import { DocumentRequestReview } from "@/components/admin/document-request-review";
+import { MessageThread } from "@/components/workspace/message-thread";
 import {
   bffClient,
   type BffCaseInternalDetail,
@@ -112,6 +113,31 @@ export function AdminCaseDetail({
           )}
         </CardContent>
       </Card>
+
+      {hasPermission("message:read") && (
+        <Card className="border-sky-300 bg-white">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <MessageSquare className="h-4 w-4 text-sky-700" aria-hidden="true" />
+              Client messages
+            </CardTitle>
+            <p className="text-xs text-sky-900">
+              Visible to the client. Use internal notes for anything staff-only.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <MessageThread
+              caseId={c.id}
+              viewer="STAFF"
+              load={bffClient.getAdminCaseMessages}
+              send={bffClient.sendAdminCaseMessage}
+              markRead={bffClient.markAdminCaseMessagesRead}
+              canSend={hasPermission("message:send")}
+              composerHint="The client receives an email saying a message is waiting (the email does not include the message text)."
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-2">
         {hasPermission("internal_note:read") && (
