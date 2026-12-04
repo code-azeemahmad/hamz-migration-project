@@ -28,14 +28,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Large guest OS images & VM dumps
-*.iso
-*.img
-*.qcow2
-*.vmdk
-*.bin.state
-*.wasm.map
-
 # Temporary directories
 /tmp/
 
@@ -76,12 +68,6 @@ id_rsa*
 /storage/
 /backend/storage/
 
-*.png
-*.jpeg
-*.gif
-*.jpg
-*.svg
-*.webp
 # Playwright E2E artefacts
 frontend/test-results/
 frontend/playwright-report/
