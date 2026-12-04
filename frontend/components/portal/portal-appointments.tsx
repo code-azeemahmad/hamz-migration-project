@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState } from "react";
-import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,8 +15,10 @@ import {
   type Notice,
 } from "@/components/workspace/workspace-ui";
 import { upcomingAppointments, type PortalData } from "@/components/portal/portal-data";
+import { PortalBooking } from "@/components/portal/portal-booking";
 import { bffClient, type BffAppointment, type BffTimeSlot } from "@/lib/bff-client";
 import { useMountTime } from "@/lib/hooks/use-now";
+import type { BookingPreselection } from "@/lib/utilities/booking-handoff";
 import { browserTimeZone, formatDateTime, formatStatus } from "@/lib/utilities/format";
 
 const MEETING_MODE_LABELS: Record<string, string> = {
@@ -31,10 +32,34 @@ const SELF_SERVICE_CUTOFF_MS = 24 * 60 * 60 * 1000;
 
 type Mode = { kind: "cancel" | "reschedule"; appointmentId: string } | null;
 
-export function PortalAppointments({ data }: { data: PortalData }) {
+/** Opens the booking form, optionally with a time chosen on the public booking page. */
+export interface BookingRequest {
+  preselection: Partial<BookingPreselection> | null;
+}
+
+export function PortalAppointments({
+  data,
+  initialBooking = null,
+}: {
+  data: PortalData;
+  initialBooking?: BookingRequest | null;
+}) {
   const { appointments } = data;
   const [notice, setNotice] = useState<Notice | null>(null);
   const [mode, setMode] = useState<Mode>(null);
+  const [booking, setBooking] = useState<BookingRequest | null>(initialBooking);
+
+  const openBooking = () => {
+    setNotice(null);
+    setMode(null);
+    setBooking({ preselection: null });
+  };
+
+  const booked = async (message: string) => {
+    setBooking(null);
+    setNotice({ tone: "success", message });
+    await appointments.reload();
+  };
 
   const all = appointments.data ?? [];
   const upcoming = upcomingAppointments(all);
@@ -53,23 +78,36 @@ export function PortalAppointments({ data }: { data: PortalData }) {
         title="Appointments"
         description="Times are shown in your appointment's timezone. Changes are possible up to 24 hours before the start."
         actions={
-          <Link href="/book-consultation" className={buttonVariants({ size: "sm" })}>
-            Book a consultation
-          </Link>
+          booking ? null : (
+            <Button size="sm" onClick={openBooking}>
+              Book a consultation
+            </Button>
+          )
         }
       />
       <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
+
+      {booking && (
+        <PortalBooking
+          data={data}
+          preselection={booking.preselection}
+          onBooked={booked}
+          onClose={() => setBooking(null)}
+        />
+      )}
 
       {appointments.isLoading ? (
         <LoadingState />
       ) : appointments.error ? (
         <ErrorState error={appointments.error} onRetry={appointments.reload} />
       ) : all.length === 0 ? (
-        <EmptyState title="No appointments yet">
-          <Link href="/book-consultation" className="font-medium underline">
-            Book your first consultation
-          </Link>
-        </EmptyState>
+        booking ? null : (
+          <EmptyState title="No appointments yet">
+            <button type="button" className="font-medium underline" onClick={openBooking}>
+              Book your first consultation
+            </button>
+          </EmptyState>
+        )
       ) : (
         <>
           <Card className="bg-white">

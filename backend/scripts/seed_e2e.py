@@ -6,7 +6,9 @@ depend on or disturb earlier data:
 
 - a consultant with TOTP MFA,
 - an applicant with a portal login,
-- a case for that applicant, assigned to the consultant.
+- a case for that applicant, assigned to the consultant,
+- opening hours for the consultant (every day, 07:00-22:00 Melbourne) so the
+  booking specs always find free times.
 
 Prints one JSON object to stdout with the generated passwords and the consultant's
 TOTP secret. The Playwright global setup reads it into process memory only; nothing
@@ -21,14 +23,15 @@ import json
 import secrets
 import string
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 
 import pyotp
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.models.appointments import ConsultantAvailabilityRule
 from app.models.cases import Case
 from app.models.enums import MfaType, UserStatus
 from app.models.identity import Role, User, UserMfaMethod, UserRole
@@ -124,11 +127,34 @@ def seed() -> dict[str, object]:
             assigned_consultant_id=consultant.id,
         )
         db.add(case)
+        # Earlier runs' E2E consultants stop offering times, so slot searches stay small.
+        db.execute(
+            update(ConsultantAvailabilityRule)
+            .where(
+                ConsultantAvailabilityRule.consultant_user_id.in_(
+                    select(User.id).where(User.email_normalized.like("e2e.consultant.%"))
+                ),
+                ConsultantAvailabilityRule.is_active.is_(True),
+            )
+            .values(is_active=False)
+        )
+        for day_of_week in range(7):
+            db.add(
+                ConsultantAvailabilityRule(
+                    consultant_user_id=consultant.id,
+                    iana_timezone="Australia/Melbourne",
+                    day_of_week=day_of_week,
+                    local_start_time=time(7, 0),
+                    local_end_time=time(22, 0),
+                    is_active=True,
+                )
+            )
         db.commit()
 
         return {
             "uid": uid,
             "consultant": {
+                "id": str(consultant.id),
                 "email": consultant.email,
                 "password": cons_pw,
                 "totp_secret": totp_secret,

@@ -49,6 +49,8 @@
 | SEC-25 | Internal case status and staff IDs leaked in client-visible case events | **High** | G-STG | Found and remediated locally (WP15) |
 | SEC-26 | Consultant assignment not enforced on document requests and staff appointment views | **High** | G-STG | Found and remediated locally (WP15) |
 | SEC-27 | `GET /admin/documents/requests` unreachable (route shadowed) | Low | G-STG | Fixed (WP15) |
+| SEC-28 | Booking linked another applicant's case or enquiry (IDOR) | **High** | G-STG | Found and remediated locally (HM-032) |
+| SEC-29 | Idempotency-key replay returned another applicant's appointment | **High** | G-STG | Found and remediated locally (HM-032) |
 
 ---
 
@@ -194,9 +196,18 @@
 ### SEC-27: Shadowed route (Low)
 - `GET /admin/documents/requests` was registered after `GET /admin/documents/{document_id}` and always returned 422. Route order fixed; covered by a test.
 
+### SEC-28: Booking accepted any case or enquiry id (High) — found in HM-032
+- `POST /applicant/appointments/book` accepted any `case_id` / `enquiry_id` and linked the new appointment to it, even when it belonged to another applicant. The applicant could then attach their booking to someone else's case, which staff would see on that case.
+- **Fix (HM-032):** `AppointmentService._assert_links_owned` loads the case or enquiry and requires `applicant_id` to match the booking applicant; otherwise `404 CASE_NOT_FOUND` / `ENQUIRY_NOT_FOUND` (same answer as an unknown id, so ids cannot be probed) and nothing is booked. Tests: `test_booking_links_own_case_and_refuses_another_applicants_case`, `test_booking_refuses_another_applicants_enquiry`.
+
+### SEC-29: Idempotency keys were global (High) — found in HM-032
+- The idempotency lookup searched all appointments by key. An applicant who sent another applicant's key received **that applicant's appointment** in the response, including the decrypted meeting link.
+- **Fix (HM-032):** the applicant is resolved first; a key that matches an appointment of a different applicant returns `409 IDEMPOTENCY_KEY_CONFLICT` with no appointment data, both on the pre-check and on the unique-constraint race path. Test: `test_idempotency_key_is_scoped_to_the_applicant`. Keys are random per portal form (`portal-<uuid>`), held in memory only.
+- Note: both were exploitable only in local development; nothing is deployed and no real data exists.
+
 ---
 
 ## 3. Gate summary
-- **Before AWS staging (G-STG):** SEC-01, 02, 03, 04, 05, 14, 15, 16, 20, 22, 24, 25, 26.
+- **Before AWS staging (G-STG):** SEC-01, 02, 03, 04, 05, 14, 15, 16, 20, 22, 24, 25, 26, 28, 29.
 - **Before production / real PII (G-PROD):** all G-STG items plus SEC-06–13, 19, 21, 23.
 - **Legal (G-LEGAL):** SEC-17 and SEC-18 require LBV-09–LBV-14 and ADR-012 decisions.

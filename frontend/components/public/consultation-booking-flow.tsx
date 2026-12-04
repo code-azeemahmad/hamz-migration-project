@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
 import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
+import { buildLoginToBookPath, type BookingTimezone } from "@/lib/utilities/booking-handoff";
 import { cn } from "@/lib/utilities/cn";
 
 export interface ConsultationTypeItem {
@@ -147,7 +148,7 @@ export function ConsultationBookingFlow() {
       })
       .then((data: ConsultationTypeItem[]) => {
         setTypes(data);
-        if (data.length > 0 && !selectedTypeId) {
+        if (data.length > 0 && !data.some((t) => t.id === selectedTypeId)) {
           setSelectedTypeId(data[0].id);
         }
         setLoadingTypes(false);
@@ -170,7 +171,7 @@ export function ConsultationBookingFlow() {
       .then((data: ConsultationTypeItem[]) => {
         if (!active) return;
         setTypes(data);
-        if (data.length > 0 && !selectedTypeId) {
+        if (data.length > 0 && !data.some((t) => t.id === selectedTypeId)) {
           setSelectedTypeId(data[0].id);
         }
         setLoadingTypes(false);
@@ -268,6 +269,16 @@ export function ConsultationBookingFlow() {
     ? formatDualTimezoneInstant(new Date(selectedSlot.starts_at))
     : null;
 
+  // Sign-in link that brings the chosen time into the portal's booking form. Only public
+  // catalogue ids, the start time and display choices go in the URL; never name or email.
+  const continueToPortalHref = buildLoginToBookPath({
+    consultationTypeId: selectedTypeId,
+    startsAt: selectedSlot?.starts_at ?? "",
+    consultantUserId: selectedSlot?.consultant_user_id,
+    meetingMode: meetingFormat,
+    timezone: applicantTimezone as BookingTimezone,
+  });
+
   function handleStep3Continue() {
     if (!guestName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim())) {
       setDetailError("Please enter your full name and a valid email address.");
@@ -356,7 +367,7 @@ export function ConsultationBookingFlow() {
                   )}
                   <div className="mt-6 flex flex-wrap gap-3">
                     <Link
-                      href="/login?redirect=/portal"
+                      href={continueToPortalHref}
                       className={buttonVariants({ variant: "primary" })}
                     >
                       Sign In to Complete Booking <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />

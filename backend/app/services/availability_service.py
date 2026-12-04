@@ -10,7 +10,7 @@ from app.core.exceptions import AppError
 from app.models.appointments import (
     ExternalCalendarConnection,
 )
-from app.models.enums import AppointmentStatus
+from app.models.enums import AppointmentStatus, UserStatus
 from app.models.identity import Role, User, UserRole
 from app.repositories.appointment_repo import AppointmentRepository
 from app.schemas.appointments import ConsultationTypeResponse, SlotSearchResponse, TimeSlot
@@ -69,12 +69,16 @@ class AvailabilityService:
         )
 
     def list_consultant_users(self) -> list[User]:
-        """List active users who hold the consultant role."""
+        """List active users who hold the consultant role.
+
+        Must match the booking rule (``AppointmentService._validate_consultant_for_booking``):
+        a suspended or deactivated consultant is never offered (DEF-BOOK-03).
+        """
         stmt = (
             select(User)
             .join(UserRole, UserRole.user_id == User.id)
             .join(Role, Role.id == UserRole.role_id)
-            .where(Role.code == "consultant")
+            .where(Role.code == "consultant", User.status == UserStatus.ACTIVE)
             .order_by(User.full_name.asc())
         )
         return list(self._db.scalars(stmt).all())
@@ -119,7 +123,7 @@ class AvailabilityService:
         candidate_consultants: list[User]
         if consultant_user_id:
             user = self._db.get(User, consultant_user_id)
-            if not user:
+            if not user or user.status != UserStatus.ACTIVE:
                 raise AppError(
                     code="CONSULTANT_NOT_FOUND",
                     message="Specified consultant not found.",

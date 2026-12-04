@@ -26,7 +26,10 @@ export function AuthGate({ audience, children }: { audience: Audience; children:
 
   useEffect(() => {
     if (mustSignIn) {
-      router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
+      // Keep the query (e.g. `/portal?book=1&…`) so the page can resume after sign-in.
+      // The login form re-validates the target with getSafeRedirectPath.
+      const target = `${pathname}${window.location.search}`;
+      router.replace(`/login?redirect=${encodeURIComponent(target)}`);
     }
   }, [mustSignIn, pathname, router]);
 

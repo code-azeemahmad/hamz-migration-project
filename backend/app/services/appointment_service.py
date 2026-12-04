@@ -17,9 +17,10 @@ from app.models.appointments import (
     AppointmentEvent,
     MeetingDetail,
 )
+from app.models.cases import Case
 from app.models.enums import AppointmentStatus, MeetingMode, UserStatus
 from app.models.identity import Role, User, UserRole
-from app.models.intake import Applicant
+from app.models.intake import Applicant, Enquiry
 from app.repositories.appointment_repo import AppointmentRepository
 from app.schemas.appointments import (
     AdminAppointmentOverrideRequest,
@@ -299,6 +300,33 @@ class AppointmentService:
     # -------------------------------------------------------------------------
     # Booking
     # -------------------------------------------------------------------------
+    def _idempotent_replay(
+        self, existing: Appointment, applicant_id: UUID | None
+    ) -> AppointmentResponse:
+        if existing.applicant_id != applicant_id:
+            raise AppError(
+                code="IDEMPOTENCY_KEY_CONFLICT",
+                message="This request key has already been used. Please try again.",
+                status_code=409,
+            )
+        return self._to_appointment_response(existing)
+
+    def _assert_links_owned(
+        self, payload: AppointmentBookingRequest, applicant_id: UUID | None
+    ) -> None:
+        if payload.case_id is not None:
+            case = self._db.get(Case, payload.case_id)
+            if case is None or (applicant_id is not None and case.applicant_id != applicant_id):
+                raise AppError(code="CASE_NOT_FOUND", message="Case not found.", status_code=404)
+        if payload.enquiry_id is not None:
+            enquiry = self._db.get(Enquiry, payload.enquiry_id)
+            if enquiry is None or (
+                applicant_id is not None and enquiry.applicant_id != applicant_id
+            ):
+                raise AppError(
+                    code="ENQUIRY_NOT_FOUND", message="Enquiry not found.", status_code=404
+                )
+
     def book_appointment(
         self,
         payload: AppointmentBookingRequest,
@@ -309,11 +337,33 @@ class AppointmentService:
     ) -> AppointmentResponse:
         current_time = now or datetime.now(UTC)
 
-        # 1. Idempotency Check
+        # 1. Resolve Applicant ID (needed to scope idempotency and ownership checks)
+        applicant_id = principal.applicant_id
+        if "applicant" in principal.roles and not applicant_id:
+            # Look up or auto-link applicant profile
+            app_record = self._db.scalar(
+                select(Applicant).where(Applicant.user_id == principal.user.id)
+            )
+            if not app_record:
+                app_record = Applicant(
+                    user_id=principal.user.id,
+                    email_normalized=principal.user.email.lower(),
+                    full_name=principal.user.full_name,
+                )
+                self._db.add(app_record)
+                self._db.flush()
+            applicant_id = app_record.id
+
+        # 1a. Idempotency, scoped to the same applicant: a key used by someone else never
+        # returns their appointment (DEF-BOOK-02).
         if payload.idempotency_key:
             existing = self._repo.get_appointment_by_idempotency_key(payload.idempotency_key)
             if existing:
-                return self._to_appointment_response(existing)
+                return self._idempotent_replay(existing, applicant_id)
+
+        # 1b. Linked case/enquiry must belong to this applicant (DEF-BOOK-01). Reported as
+        # not found so another applicant's IDs cannot be probed.
+        self._assert_links_owned(payload, applicant_id)
 
         # 2. Validate Consultation Type
         consultation_type = self._repo.get_consultation_type(payload.consultation_type_id)
@@ -336,23 +386,6 @@ class AppointmentService:
                 message=msg,
                 status_code=400,
             )
-
-        # 4. Resolve Applicant ID
-        applicant_id = principal.applicant_id
-        if "applicant" in principal.roles and not applicant_id:
-            # Look up or auto-link applicant profile
-            app_record = self._db.scalar(
-                select(Applicant).where(Applicant.user_id == principal.user.id)
-            )
-            if not app_record:
-                app_record = Applicant(
-                    user_id=principal.user.id,
-                    email_normalized=principal.user.email.lower(),
-                    full_name=principal.user.full_name,
-                )
-                self._db.add(app_record)
-                self._db.flush()
-            applicant_id = app_record.id
 
         # 5. Calculate Time Windows
         duration = timedelta(minutes=consultation_type.duration_minutes)
@@ -414,7 +447,7 @@ class AppointmentService:
             ):
                 existing = self._repo.get_appointment_by_idempotency_key(payload.idempotency_key)
                 if existing:
-                    return self._to_appointment_response(existing)
+                    return self._idempotent_replay(existing, applicant_id)
             raise
 
         # 8. Create Meeting Detail

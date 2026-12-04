@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, Briefcase, Calendar, FileCheck2, LayoutDashboard, MessageSquare, UserCog } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AuthGate } from "@/components/workspace/auth-gate";
@@ -9,10 +9,11 @@ import { OPEN_REQUEST_STATUSES, usePortalData } from "@/components/portal/portal
 import { PortalOverview } from "@/components/portal/portal-overview";
 import { PortalCases } from "@/components/portal/portal-cases";
 import { PortalDocuments } from "@/components/portal/portal-documents";
-import { PortalAppointments } from "@/components/portal/portal-appointments";
+import { PortalAppointments, type BookingRequest } from "@/components/portal/portal-appointments";
 import { PortalMessages } from "@/components/portal/portal-messages";
 import { PortalNotifications } from "@/components/portal/portal-notifications";
 import { PortalAccount } from "@/components/portal/portal-account";
+import { parseBookingRequest } from "@/lib/utilities/booking-handoff";
 
 export type PortalTab =
   | "overview"
@@ -34,7 +35,25 @@ export function ApplicantPortal() {
 function ApplicantPortalWorkspace() {
   const { isAuthenticated } = useAuth();
   const [tab, setTab] = useState<PortalTab>("overview");
+  const [bookingRequest, setBookingRequest] = useState<BookingRequest | null>(null);
   const data = usePortalData(isAuthenticated);
+
+  // `/portal?book=1&…` (from the public booking page, via sign-in) opens the booking form,
+  // prefilled with the chosen time. The query is then removed so a reload or shared URL
+  // does not reopen it. Read once on mount from window.location (no Suspense boundary needed).
+  useEffect(() => {
+    const request = parseBookingRequest(window.location.search);
+    if (!request.open) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off read of the URL on mount
+    setBookingRequest({ preselection: request.preselection });
+    setTab("appointments");
+  }, []);
+
+  const selectTab = (next: PortalTab) => {
+    setBookingRequest(null);
+    setTab(next);
+  };
 
   const openRequests = (data.requests.data ?? []).filter((r) => OPEN_REQUEST_STATUSES.has(r.status)).length;
   const unread = (data.notifications.data ?? []).filter((n) => !n.read_at).length;
@@ -57,13 +76,22 @@ function ApplicantPortalWorkspace() {
       navLabel="Client portal navigation"
       items={items}
       active={tab}
-      onSelect={setTab}
+      onSelect={selectTab}
     >
-      {tab === "overview" && <PortalOverview data={data} onNavigate={setTab} />}
+      {tab === "overview" && (
+        <PortalOverview
+          data={data}
+          onNavigate={selectTab}
+          onBook={() => {
+            setBookingRequest({ preselection: null });
+            setTab("appointments");
+          }}
+        />
+      )}
       {tab === "cases" && <PortalCases data={data} />}
       {tab === "messages" && <PortalMessages data={data} />}
       {tab === "documents" && <PortalDocuments data={data} />}
-      {tab === "appointments" && <PortalAppointments data={data} />}
+      {tab === "appointments" && <PortalAppointments data={data} initialBooking={bookingRequest} />}
       {tab === "notifications" && <PortalNotifications data={data} />}
       {tab === "account" && <PortalAccount />}
     </WorkspaceShell>

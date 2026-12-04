@@ -1,7 +1,7 @@
 # Browser end-to-end tests (Playwright)
 
-Real-browser tests for the public forms, applicant portal, staff workspace and
-client-staff messaging. **Synthetic data only.**
+Real-browser tests for the public forms, applicant portal, staff workspace,
+client-staff messaging and booking. **Synthetic data only.**
 
 ## Isolation
 
@@ -50,3 +50,7 @@ E2E_BROWSER_LIB_DIR=~/.cache/hamz-e2e-libs npm run test:e2e
   count), adds an internal note and replies; applicant sees the reply but never the
   note; applicant refused by `/admin` and the staff APIs; non-UUID ids rejected.
 - `staff-assessment.spec.ts`: staff see Smart Assessment answers in the enquiry queue.
+- `booking.spec.ts`: applicant books inside the portal (time with the E2E consultant,
+  phone, linked case); a time chosen on the public booking page carries through sign-in
+  into the portal's booking form and is booked. The seed gives the E2E consultant
+  opening hours every day (07:00–22:00 Melbourne) and switches off earlier runs' hours.

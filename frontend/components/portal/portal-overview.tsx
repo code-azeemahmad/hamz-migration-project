@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState, StatCard } from "@/components/workspace/workspace-ui";
 import { OPEN_REQUEST_STATUSES, upcomingAppointments, type PortalData } from "@/components/portal/portal-data";
@@ -13,9 +12,12 @@ import { formatDateTime, formatStatus } from "@/lib/utilities/format";
 export function PortalOverview({
   data,
   onNavigate,
+  onBook,
 }: {
   data: PortalData;
   onNavigate: (tab: PortalTab) => void;
+  /** Opens the in-portal booking form. */
+  onBook: () => void;
 }) {
   const { user } = useAuth();
   const cases = data.cases.data ?? [];
@@ -99,9 +101,9 @@ export function PortalOverview({
           ) : cases.length === 0 ? (
             <EmptyState title="No cases yet">
               Once our team opens a case for you, its progress will appear here.{" "}
-              <Link href="/book-consultation" className="font-medium underline">
+              <button type="button" className="font-medium underline" onClick={onBook}>
                 Book a consultation
-              </Link>
+              </button>
             </EmptyState>
           ) : (
             cases.map((c) => (
@@ -125,9 +127,9 @@ export function PortalOverview({
       {!next && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--hm-border-subtle)] bg-white p-5">
           <p className="text-sm text-[var(--hm-ink-body)]">Need to speak with your migration practitioner?</p>
-          <Link href="/book-consultation" className={buttonVariants({ size: "sm" })}>
+          <Button size="sm" onClick={onBook}>
             Book a consultation
-          </Link>
+          </Button>
         </div>
       )}
     </div>
