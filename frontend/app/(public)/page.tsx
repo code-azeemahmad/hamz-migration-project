@@ -10,12 +10,16 @@ import { VisaPathwaysSection } from "@/components/public/visa-pathways-section";
 export default function HomePage() {
   return (
     <>
+      {/* Who and what */}
       <HeroSection />
-      <VisaPathwaysSection />
+      {/* Why trust us */}
       <TrustCredentialsSection />
+      {/* What we do and for whom */}
       <CoreServicesSection />
-      <HowItWorksSection />
+      <VisaPathwaysSection />
       <ConsultantProfileSection />
+      {/* How to start */}
+      <HowItWorksSection />
       <AssessmentCtaSection />
       <OfficeContactSection />
     </>

@@ -1,27 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  ArrowRight,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  Globe2,
-  Lock,
-  Mail,
-  RefreshCw,
-  ShieldCheck,
-  Video,
-} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
+import { ArrowRight, CalendarX, Check, LoaderCircle } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { ChoiceCard, ChoiceGroup } from "@/components/ui/choice";
 import { Container } from "@/components/ui/container";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
 import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
-import { buildLoginToBookPath, type BookingTimezone } from "@/lib/utilities/booking-handoff";
+import {
+  buildLoginToBookPath,
+  type BookingTimezone,
+  type MeetingMode,
+} from "@/lib/utilities/booking-handoff";
 import { cn } from "@/lib/utilities/cn";
 
 export interface ConsultationTypeItem {
@@ -45,796 +38,566 @@ export interface AvailableSlotItem {
   duration_minutes: number;
 }
 
-type MeetingFormat = "ONLINE_VIDEO" | "PHONE" | "IN_PERSON_MELBOURNE";
+/*
+ * Public booking page. Visitors choose a consultation and a live time, then sign in to
+ * confirm in the portal (only signed-in applicants can book). Nothing about the visitor
+ * is asked for or stored here; the sign-in link carries only catalogue ids, the start
+ * time and display choices (lib/utilities/booking-handoff.ts).
+ */
 
-const BOOKING_STEPS = [
-  "Choose Consultation",
-  "Date & Dual-TZ Slot",
-  "Your Details",
-  "Confirm Reservation",
+const STEPS = ["Consultation", "Date and time", "Review and confirm"] as const;
+
+const MEETING_MODES: Array<{ id: MeetingMode; label: string; description: string }> = [
+  { id: "ONLINE_VIDEO", label: "Online video", description: "We send a video link with your confirmation." },
+  { id: "PHONE", label: "Phone", description: "We call you at the time you choose." },
+  {
+    id: "IN_PERSON_MELBOURNE",
+    label: "In person in Melbourne",
+    description: BUSINESS_PLACEHOLDER.officeAddress,
+  },
 ];
 
-function generateDateOptions(count = 14): Array<{ isoDate: string; label: string }> {
-  const dates: Array<{ isoDate: string; label: string }> = [];
-  const now = new Date();
-  for (let i = 1; i <= count; i++) {
-    const d = new Date(now.getTime() + i * 86400000);
-    const isoDate = d.toISOString().split("T")[0];
-    const label = d.toLocaleDateString("en-AU", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
-    dates.push({ isoDate, label });
-  }
-  return dates;
+const TIMEZONES: Array<{ id: BookingTimezone; label: string }> = [
+  { id: "Asia/Karachi", label: "Pakistan time" },
+  { id: "Australia/Melbourne", label: "Melbourne time" },
+];
+
+function localIsoDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const INITIAL_TYPES: ConsultationTypeItem[] = [
-  {
-    id: "initial-30",
-    code: "INITIAL_30",
-    name: "Initial Migration Consultation",
-    duration_minutes: 30,
-    buffer_before_minutes: 0,
-    buffer_after_minutes: 15,
-    is_publicly_bookable: true,
-    is_active: true,
-  },
-  {
-    id: "strategy-60",
-    code: "STRATEGY_60",
-    name: "Comprehensive Visa Strategy Session",
-    duration_minutes: 60,
-    buffer_before_minutes: 0,
-    buffer_after_minutes: 15,
-    is_publicly_bookable: true,
-    is_active: true,
-  },
-];
+function nextDays(count: number): Array<{ isoDate: string; weekday: string; day: string }> {
+  const today = new Date();
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i + 1);
+    return {
+      isoDate: localIsoDate(d),
+      weekday: d.toLocaleDateString("en-AU", { weekday: "short" }),
+      day: d.toLocaleDateString("en-AU", { day: "numeric", month: "short" }),
+    };
+  });
+}
 
-const DEFAULT_FALLBACK_SLOTS: AvailableSlotItem[] = [
-  {
-    consultant_user_id: "cons-default",
-    consultant_name: "Lead Migration Consultant",
-    starts_at: new Date(Date.now() + 3 * 86400000).toISOString(),
-    ends_at: new Date(Date.now() + 3 * 86400000 + 1800000).toISOString(),
-    local_starts_at: "10:00 AM",
-    local_ends_at: "10:30 AM",
-    duration_minutes: 30,
-  },
-  {
-    consultant_user_id: "cons-default",
-    consultant_name: "Lead Migration Consultant",
-    starts_at: new Date(Date.now() + 3 * 86400000 + 3600000).toISOString(),
-    ends_at: new Date(Date.now() + 3 * 86400000 + 5400000).toISOString(),
-    local_starts_at: "11:00 AM",
-    local_ends_at: "11:30 AM",
-    duration_minutes: 30,
-  },
-];
+function longDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+}
+
+/** Both clocks for one start time, the chosen zone first. */
+function describeTime(startsAt: string, tz: BookingTimezone) {
+  const t = formatDualTimezoneInstant(new Date(startsAt));
+  const shift = t.dayShiftLabel === "+1d" ? "next day" : "same day";
+  return tz === "Asia/Karachi"
+    ? {
+        clock: t.karachiTime,
+        main: `${t.karachiTime} PKT`,
+        other: `${t.melbourneTime} ${t.melbourneZone} in Melbourne (${shift})`,
+      }
+    : {
+        clock: t.melbourneTime,
+        main: `${t.melbourneTime} ${t.melbourneZone}`,
+        other: `${t.karachiTime} PKT in Pakistan (${shift})`,
+      };
+}
+
+/** Times grouped by consultant, in the order the API returned them. */
+function groupByConsultant(slots: AvailableSlotItem[]): Array<[string, AvailableSlotItem[]]> {
+  const groups = new Map<string, { name: string; items: AvailableSlotItem[] }>();
+  for (const s of slots) {
+    const g = groups.get(s.consultant_user_id) ?? { name: s.consultant_name, items: [] };
+    g.items.push(s);
+    groups.set(s.consultant_user_id, g);
+  }
+  return [...groups.values()].map((g) => [g.name, g.items]);
+}
+
+const sameSlot = (a: AvailableSlotItem | null, b: AvailableSlotItem) =>
+  a?.starts_at === b.starts_at && a?.consultant_user_id === b.consultant_user_id;
 
 export function ConsultationBookingFlow() {
-  const dateOptions = useMemo(() => generateDateOptions(14), []);
+  const days = useMemo(() => nextDays(14), []);
+  const [step, setStep] = useState(0);
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
 
-  const [step, setStep] = useState(1);
-  const [types, setTypes] = useState<ConsultationTypeItem[]>(INITIAL_TYPES);
-  const [loadingTypes, setLoadingTypes] = useState(false);
-  const [typesError, setTypesError] = useState<string | null>(null);
+  const [types, setTypes] = useState<ConsultationTypeItem[]>([]);
+  const [typesState, setTypesState] = useState<"loading" | "ready" | "error">("loading");
+  const [typesAttempt, setTypesAttempt] = useState(0);
+  const [typeId, setTypeId] = useState("");
+  const [meetingMode, setMeetingMode] = useState<MeetingMode>("ONLINE_VIDEO");
 
-  const [selectedTypeId, setSelectedTypeId] = useState<string>(INITIAL_TYPES[0].id);
-  const [selectedDate, setSelectedDate] = useState<string>(dateOptions[0]?.isoDate || "");
-  const [applicantTimezone, setApplicantTimezone] = useState<string>("Australia/Melbourne");
+  const [timezone, setTimezone] = useState<BookingTimezone>("Australia/Melbourne");
+  const [date, setDate] = useState(days[0].isoDate);
+  const [slotsAttempt, setSlotsAttempt] = useState(0);
+  // The last slot search result and the request it answers; while the current request has
+  // no result yet, the times are loading.
+  const [slotResult, setSlotResult] = useState<{
+    key: string;
+    status: "ready" | "error";
+    slots: AvailableSlotItem[];
+  } | null>(null);
+  const slotsKey = `${typeId}|${date}|${timezone}|${slotsAttempt}`;
+  const slotsState = slotResult?.key === slotsKey ? slotResult.status : "loading";
+  const slots = slotsState === "ready" ? slotResult!.slots : [];
+  const [slot, setSlot] = useState<AvailableSlotItem | null>(null);
+  const [stepError, setStepError] = useState<string | null>(null);
 
-  const [slots, setSlots] = useState<AvailableSlotItem[]>(DEFAULT_FALLBACK_SLOTS);
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [slotsError, setSlotsError] = useState<string | null>(null);
-  const [selectedSlot, setSelectedSlot] = useState<AvailableSlotItem | null>(DEFAULT_FALLBACK_SLOTS[0]);
-
-  const [meetingFormat, setMeetingFormat] = useState<MeetingFormat>("ONLINE_VIDEO");
-  const [guestName, setGuestName] = useState("");
-  const [guestEmail, setGuestEmail] = useState("");
-  const [detailError, setDetailError] = useState<string | null>(null);
-  const [confirmedRef, setConfirmedRef] = useState<string | null>(null);
-
-  // 1. Fetch Consultation Types from Live BFF Route
-  const loadConsultationTypes = useCallback(() => {
-    setLoadingTypes(true);
-    setTypesError(null);
-    fetch("/api/public/booking/consultation-types")
-      .then((res) => {
-        if (!res.ok) throw new Error(`Failed to load consultation types (${res.status})`);
-        return res.json();
-      })
-      .then((data: ConsultationTypeItem[]) => {
-        setTypes(data);
-        if (data.length > 0 && !data.some((t) => t.id === selectedTypeId)) {
-          setSelectedTypeId(data[0].id);
-        }
-        setLoadingTypes(false);
-      })
-      .catch((err) => {
-        setTypesError(
-          err instanceof Error ? err.message : "Unable to load consultation options."
-        );
-        setLoadingTypes(false);
-      });
-  }, [selectedTypeId]);
-
+  // Live consultation types.
   useEffect(() => {
     let active = true;
     fetch("/api/public/booking/consultation-types")
       .then((res) => {
-        if (!res.ok) throw new Error(`Failed to load consultation types (${res.status})`);
-        return res.json();
+        if (!res.ok) throw new Error();
+        return res.json() as Promise<ConsultationTypeItem[]>;
       })
-      .then((data: ConsultationTypeItem[]) => {
+      .then((data) => {
         if (!active) return;
         setTypes(data);
-        if (data.length > 0 && !data.some((t) => t.id === selectedTypeId)) {
-          setSelectedTypeId(data[0].id);
-        }
-        setLoadingTypes(false);
+        setTypeId((current) => (data.some((t) => t.id === current) ? current : (data[0]?.id ?? "")));
+        setTypesState("ready");
       })
-      .catch((err) => {
-        if (!active) return;
-        setTypesError(
-          err instanceof Error ? err.message : "Unable to load consultation options."
-        );
-        setLoadingTypes(false);
-      });
+      .catch(() => active && setTypesState("error"));
     return () => {
       active = false;
     };
-  }, [selectedTypeId]);
+  }, [typesAttempt]);
 
-  // 2. Fetch Available Slots from Live BFF Route
-  const loadSlots = useCallback(() => {
-    if (!selectedTypeId || !selectedDate) return;
-    setLoadingSlots(true);
-    setSlotsError(null);
-    const params = new URLSearchParams({
-      consultation_type_id: selectedTypeId,
-      start_date: selectedDate,
-      end_date: selectedDate,
-      timezone: applicantTimezone,
-    });
-    fetch(`/api/public/booking/slots?${params.toString()}`)
-      .then((res) => {
-        if (!res.ok) {
-          return res.json().catch(() => ({})).then((body) => {
-            throw new Error(body.message || `Failed to fetch slots (${res.status})`);
-          });
-        }
-        return res.json();
-      })
-      .then((data) => {
-        const loadedSlots: AvailableSlotItem[] = data.slots || [];
-        setSlots(loadedSlots);
-        setSelectedSlot(loadedSlots[0] || null);
-        setLoadingSlots(false);
-      })
-      .catch((err) => {
-        setSlots([]);
-        setSelectedSlot(null);
-        setSlotsError(
-          err instanceof Error ? err.message : "Unable to retrieve available slots."
-        );
-        setLoadingSlots(false);
-      });
-  }, [selectedTypeId, selectedDate, applicantTimezone]);
-
+  // Live times for the chosen type, day and display zone (from step 2 on).
   useEffect(() => {
-    if (step < 2 || !selectedTypeId || !selectedDate) return;
+    if (step < 1 || !typeId) return;
     let active = true;
+    const key = `${typeId}|${date}|${timezone}|${slotsAttempt}`;
     const params = new URLSearchParams({
-      consultation_type_id: selectedTypeId,
-      start_date: selectedDate,
-      end_date: selectedDate,
-      timezone: applicantTimezone,
+      consultation_type_id: typeId,
+      start_date: date,
+      end_date: date,
+      timezone,
     });
     fetch(`/api/public/booking/slots?${params.toString()}`)
       .then((res) => {
-        if (!res.ok) {
-          return res.json().catch(() => ({})).then((body) => {
-            throw new Error(body.message || `Failed to fetch slots (${res.status})`);
-          });
-        }
-        return res.json();
+        if (!res.ok) throw new Error();
+        return res.json() as Promise<{ slots?: AvailableSlotItem[] }>;
       })
       .then((data) => {
         if (!active) return;
-        const loadedSlots: AvailableSlotItem[] = data.slots || [];
-        setSlots(loadedSlots);
-        setSelectedSlot(loadedSlots[0] || null);
-        setLoadingSlots(false);
+        const loaded = data.slots ?? [];
+        setSlotResult({ key, status: "ready", slots: loaded });
+        // Keep the chosen time only if it is still offered.
+        setSlot((current) => loaded.find((s) => sameSlot(current, s)) ?? null);
       })
-      .catch((err) => {
+      .catch(() => {
         if (!active) return;
-        setSlots([]);
-        setSelectedSlot(null);
-        setSlotsError(
-          err instanceof Error ? err.message : "Unable to retrieve available slots."
-        );
-        setLoadingSlots(false);
+        setSlotResult({ key, status: "error", slots: [] });
+        setSlot(null);
       });
     return () => {
       active = false;
     };
-  }, [step, selectedTypeId, selectedDate, applicantTimezone]);
+  }, [step, typeId, date, timezone, slotsAttempt]);
 
-  const selectedType = types.find((t) => t.id === selectedTypeId) ?? types[0];
-
-  const selectedSlotFormatted = selectedSlot
-    ? formatDualTimezoneInstant(new Date(selectedSlot.starts_at))
-    : null;
-
-  // Sign-in link that brings the chosen time into the portal's booking form. Only public
-  // catalogue ids, the start time and display choices go in the URL; never name or email.
-  const continueToPortalHref = buildLoginToBookPath({
-    consultationTypeId: selectedTypeId,
-    startsAt: selectedSlot?.starts_at ?? "",
-    consultantUserId: selectedSlot?.consultant_user_id,
-    meetingMode: meetingFormat,
-    timezone: applicantTimezone as BookingTimezone,
-  });
-
-  function handleStep3Continue() {
-    if (!guestName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail.trim())) {
-      setDetailError("Please enter your full name and a valid email address.");
+  // Move focus to the new step's heading so keyboard and screen-reader users follow along.
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
       return;
     }
-    setDetailError(null);
-    setStep(4);
+    stepHeading.current?.focus();
+  }, [step]);
+
+  const type = types.find((t) => t.id === typeId);
+  const mode = MEETING_MODES.find((m) => m.id === meetingMode)!;
+  const slotTime = slot ? describeTime(slot.starts_at, timezone) : null;
+
+  const signInHref = buildLoginToBookPath({
+    consultationTypeId: typeId,
+    startsAt: slot?.starts_at ?? "",
+    consultantUserId: slot?.consultant_user_id,
+    meetingMode,
+    timezone,
+  });
+
+  function goTo(next: number) {
+    setStepError(null);
+    setStep(next);
+  }
+
+  function continueFromTime() {
+    if (!slot) {
+      setStepError("Choose a time to continue.");
+      return;
+    }
+    goTo(2);
   }
 
   return (
     <section className="py-10 sm:py-14">
       <Container className="max-w-5xl">
-        <div className="mb-6">
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="gold">ADR-004 OPEN in M2 · Ratified via ODR-002 (FastAPI Direct Engine)</Badge>
-            <Badge variant="neutral">ADR-016 Enforced · No Public File Upload</Badge>
-          </div>
-          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
-            Schedule Your Migration Consultation
-          </h1>
-          <p className="mt-2 text-sm text-[var(--hm-ink-body)] sm:text-base">
-            Live timezone-aware scheduling connecting Pakistan (Asia/Karachi) and
-            Australia (Australia/Melbourne). Available slots are synchronized in real-time
-            with consultant calendars under fail-closed data integrity.
-          </p>
-        </div>
+        <h1 className="font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
+          Book a consultation
+        </h1>
+        <p className="mt-3 max-w-2xl text-base leading-relaxed text-[var(--hm-ink-secondary)]">
+          Choose a consultation and a time that suits you, then sign in to confirm. Times are shown
+          in Pakistan and Melbourne time.
+        </p>
 
-        {/* 4-Step Progress Bar */}
-        <ol
-          aria-label="Booking steps"
-          className="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-4"
-        >
-          {BOOKING_STEPS.map((label, idx) => {
-            const num = idx + 1;
-            const active = step === num && !confirmedRef;
-            const done = step > num || Boolean(confirmedRef);
+        <ol aria-label="Booking steps" className="mt-8 grid grid-cols-3 gap-2">
+          {STEPS.map((label, i) => {
+            const done = i < step;
+            const current = i === step;
             return (
               <li
                 key={label}
+                aria-current={current ? "step" : undefined}
                 className={cn(
-                  "rounded-lg border px-3 py-2.5 text-xs transition-colors",
-                  active
-                    ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
+                  "flex items-center gap-2 border-t-4 pt-2 text-sm",
+                  current
+                    ? "border-[var(--hm-primary)] font-semibold text-[var(--hm-ink-body)]"
                     : done
-                    ? "border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-primary)]"
-                    : "border-[var(--hm-border-subtle)] bg-white text-[var(--hm-ink-muted)]"
+                      ? "border-[var(--hm-gold)] text-[var(--hm-ink-body)]"
+                      : "border-[var(--hm-border-subtle)] text-[var(--hm-ink-muted)]"
                 )}
               >
-                <span className="font-semibold">Step {num}: </span>
-                <span>{label}</span>
+                <span
+                  className={cn(
+                    "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                    current
+                      ? "bg-[var(--hm-primary)] text-white"
+                      : done
+                        ? "bg-[var(--hm-gold-tint)] text-[var(--hm-gold-deep)]"
+                        : "bg-[var(--hm-bg-subtle)] text-[var(--hm-ink-muted)]"
+                  )}
+                  aria-hidden="true"
+                >
+                  {done ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                </span>
+                <span>
+                  {label}
+                  {done && <span className="sr-only"> (done)</span>}
+                </span>
               </li>
             );
           })}
         </ol>
 
-        {confirmedRef ? (
-          <Card className="border-[var(--hm-gold-soft)] bg-white">
-            <CardContent className="p-6 sm:p-10">
-              <div className="flex items-start gap-4">
-                <CheckCircle2 className="mt-0.5 h-8 w-8 shrink-0 text-[var(--hm-success-fg)]" aria-hidden="true" />
-                <div>
-                  <Badge variant="gold">Reservation Ready</Badge>
-                  <h2 className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
-                    Consultation Slot Preview Selected ({confirmedRef})
-                  </h2>
-                  <p className="mt-2 text-sm text-[var(--hm-ink-body)]">
-                    Your preferred slot is ready for confirmation. Per ADR-016 and privacy compliance,
-                    final booking confirmation and document upload are completed inside your secure
-                    Applicant Portal.
-                  </p>
-                  {selectedSlotFormatted && (
-                    <div className="mt-4 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-xs space-y-1">
-                      <p>
-                        <strong>Consultation Type:</strong> {selectedType?.name} ({selectedType?.duration_minutes} min)
-                      </p>
-                      <p>
-                        <strong>Pakistan Time:</strong> {selectedSlotFormatted.karachiTime} ({selectedSlotFormatted.karachiZone})
-                      </p>
-                      <p>
-                        <strong>Melbourne Time:</strong> {selectedSlotFormatted.melbourneTime} ({selectedSlotFormatted.melbourneZone}, {selectedSlotFormatted.dayShiftLabel})
-                      </p>
-                      <p>
-                        <strong>Applicant Name:</strong> {guestName} ({guestEmail})
-                      </p>
+        <div className="mt-8 grid gap-6 lg:grid-cols-12">
+          <Card className="bg-white lg:col-span-8">
+            <CardContent className="p-6 sm:p-8">
+              <h2
+                ref={stepHeading}
+                tabIndex={-1}
+                className="font-sans text-xl font-semibold text-[var(--hm-ink-body)]"
+              >
+                <span className="sr-only">
+                  Step {step + 1} of {STEPS.length}:{" "}
+                </span>
+                {step === 0 && "What would you like to book?"}
+                {step === 1 && "When suits you?"}
+                {step === 2 && "Check your choices"}
+              </h2>
+
+              {step === 0 && (
+                <div className="mt-6 space-y-8">
+                  {typesState === "loading" && (
+                    <p role="status" className="flex items-center gap-2 text-sm text-[var(--hm-ink-muted)]">
+                      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      Loading consultations…
+                    </p>
+                  )}
+                  {typesState === "error" && (
+                    <div role="alert" className="rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-sm text-[var(--hm-danger-fg)]">
+                      <p>We couldn&apos;t load the consultations. Check your connection and try again.</p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => {
+                          setTypesState("loading");
+                          setTypesAttempt((n) => n + 1);
+                        }}
+                      >
+                        Try again
+                      </Button>
                     </div>
                   )}
-                  <div className="mt-6 flex flex-wrap gap-3">
-                    <Link
-                      href={continueToPortalHref}
-                      className={buttonVariants({ variant: "primary" })}
-                    >
-                      Sign In to Complete Booking <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
-                    </Link>
-                    <Button
-                      variant="secondary"
-                      onClick={() => {
-                        setConfirmedRef(null);
-                        setStep(1);
-                      }}
-                    >
-                      Restart Booking
+                  {typesState === "ready" && types.length === 0 && (
+                    <p className="text-sm text-[var(--hm-ink-body)]">
+                      Online booking isn&apos;t available right now. Please{" "}
+                      <Link href="/contact" className="font-semibold text-[var(--hm-primary)] underline underline-offset-2">
+                        send us an enquiry
+                      </Link>{" "}
+                      and we&apos;ll arrange a time with you.
+                    </p>
+                  )}
+                  {typesState === "ready" && types.length > 0 && (
+                    <ChoiceGroup legend="Consultation">
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {types.map((t) => (
+                          <ChoiceCard
+                            key={t.id}
+                            name="consultation-type"
+                            value={t.id}
+                            checked={t.id === typeId}
+                            onChange={setTypeId}
+                            title={t.name}
+                            aside={`${t.duration_minutes} min`}
+                          />
+                        ))}
+                      </div>
+                    </ChoiceGroup>
+                  )}
+
+                  <ChoiceGroup legend="How would you like to meet?">
+                    <div className="mt-3 grid gap-3">
+                      {MEETING_MODES.map((m) => (
+                        <ChoiceCard
+                          key={m.id}
+                          name="meeting-mode"
+                          value={m.id}
+                          checked={m.id === meetingMode}
+                          onChange={(v) => setMeetingMode(v as MeetingMode)}
+                          title={m.label}
+                          description={m.description}
+                        />
+                      ))}
+                    </div>
+                  </ChoiceGroup>
+
+                  <div className="flex justify-end">
+                    <Button disabled={!type} onClick={() => goTo(1)}>
+                      Continue
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-12">
-            {/* Main Interactive Panel */}
-            <div className="lg:col-span-8">
-              <Card className="bg-white">
-                <CardHeader className="border-b border-[var(--hm-border-subtle)]">
-                  <CardTitle className="text-xl">
-                    Step {step} — {BOOKING_STEPS[step - 1]}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="p-6 sm:p-8">
-                  {/* Step 1: Select Consultation Type */}
-                  {step === 1 && (
-                    <div className="space-y-4">
-                      {loadingTypes ? (
-                        <div className="flex items-center justify-center py-10 text-sm text-[var(--hm-ink-muted)]">
-                          <RefreshCw className="mr-2 h-4 w-4 animate-spin text-[var(--hm-primary)]" aria-hidden="true" />
-                          Loading consultation options...
-                        </div>
-                      ) : typesError ? (
-                        <div className="rounded-lg border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-xs text-[var(--hm-danger-fg)]">
-                          <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 shrink-0 text-[var(--hm-danger-fg)]" aria-hidden="true" />
-                            <p>{typesError}</p>
-                          </div>
+              )}
+
+              {step === 1 && (
+                <div className="mt-6 space-y-8">
+                  <ChoiceGroup legend="Show times in">
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {TIMEZONES.map((tz) => (
+                        <ChoiceCard
+                          key={tz.id}
+                          name="timezone"
+                          value={tz.id}
+                          checked={tz.id === timezone}
+                          onChange={(v) => setTimezone(v as BookingTimezone)}
+                          title={tz.label}
+                        />
+                      ))}
+                    </div>
+                  </ChoiceGroup>
+
+                  <ChoiceGroup legend="Day">
+                    <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-7">
+                      {days.map((d) => (
+                        <label
+                          key={d.isoDate}
+                          className={cn(
+                            "relative flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-[var(--hm-radius-md)] border border-[var(--hm-border-strong)] bg-white px-1 py-2 text-center text-sm hover:bg-[var(--hm-bg-subtle)]",
+                            "has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-primary)] has-[:checked]:text-white",
+                            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--hm-focus)]"
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name="day"
+                            value={d.isoDate}
+                            checked={d.isoDate === date}
+                            onChange={() => setDate(d.isoDate)}
+                            className="sr-only"
+                            aria-label={longDate(d.isoDate)}
+                          />
+                          <span className="font-semibold" aria-hidden="true">{d.weekday}</span>
+                          <span aria-hidden="true">{d.day}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </ChoiceGroup>
+
+                  <ChoiceGroup legend={`Times on ${longDate(date)}, ${timezone === "Asia/Karachi" ? "Pakistan" : "Melbourne"} time`}>
+                    <div className="mt-3" aria-live="polite" aria-busy={slotsState === "loading"}>
+                      {slotsState === "loading" && (
+                        <p className="flex items-center gap-2 text-sm text-[var(--hm-ink-muted)]">
+                          <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                          Finding free times…
+                        </p>
+                      )}
+                      {slotsState === "error" && (
+                        <div className="rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-sm text-[var(--hm-danger-fg)]">
+                          <p>We couldn&apos;t load the times for this day.</p>
                           <Button
                             variant="secondary"
                             size="sm"
                             className="mt-3"
-                            onClick={loadConsultationTypes}
+                            onClick={() => setSlotsAttempt((n) => n + 1)}
                           >
-                            Retry Loading
+                            Try again
                           </Button>
                         </div>
-                      ) : (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          {types.map((opt) => {
-                            const selected = opt.id === selectedTypeId;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => setSelectedTypeId(opt.id)}
-                                aria-pressed={selected}
-                                className={cn(
-                                  "rounded-lg border p-4 text-left transition-all",
-                                  selected
-                                    ? "border-[var(--hm-primary)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-primary)]"
-                                    : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:bg-[var(--hm-sage)]"
-                                )}
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="text-sm font-semibold text-[var(--hm-primary)]">
-                                    {opt.name}
-                                  </span>
-                                  <Badge variant="neutral">{opt.duration_minutes}m</Badge>
-                                </div>
-                                <p className="mt-1.5 text-xs text-[var(--hm-ink-muted)]">
-                                  Includes {opt.buffer_after_minutes}m buffer window. Synchronized with live consultant availability.
-                                </p>
-                              </button>
-                            );
-                          })}
+                      )}
+                      {slotsState === "ready" && slots.length === 0 && (
+                        <div className="flex items-start gap-3 rounded-[var(--hm-radius-md)] border border-dashed border-[var(--hm-border-strong)] p-4 text-sm text-[var(--hm-ink-body)]">
+                          <CalendarX className="mt-0.5 h-5 w-5 shrink-0 text-[var(--hm-slate)]" aria-hidden="true" />
+                          <p>No free times on this day. Please choose another day.</p>
                         </div>
                       )}
-
-                      <div className="pt-2">
-                        <span className="block text-xs font-semibold text-[var(--hm-primary)]">
-                          Meeting Format
-                        </span>
-                        <div className="mt-2 flex flex-wrap gap-3">
-                          {[
-                            { id: "ONLINE_VIDEO" as const, label: "Online Video (Google Meet)" },
-                            { id: "PHONE" as const, label: "Phone Consultation" },
-                            { id: "IN_PERSON_MELBOURNE" as const, label: "Melbourne Office (360 Collins St)" },
-                          ].map((fmt) => (
-                            <button
-                              key={fmt.id}
-                              type="button"
-                              onClick={() => setMeetingFormat(fmt.id)}
-                              aria-pressed={meetingFormat === fmt.id}
-                              className={cn(
-                                "rounded-md border px-3.5 py-2 text-xs font-medium transition-colors",
-                                meetingFormat === fmt.id
-                                  ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
-                                  : "border-[var(--hm-border-strong)] bg-white text-[var(--hm-primary)] hover:bg-[var(--hm-sage)]"
-                              )}
-                            >
-                              {fmt.label}
-                            </button>
+                      {slotsState === "ready" && slots.length > 0 && (
+                        <div className="space-y-5">
+                          {groupByConsultant(slots).map(([consultant, group]) => (
+                            <div key={consultant}>
+                              <p className="text-sm font-semibold text-[var(--hm-ink-body)]">With {consultant}</p>
+                              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                                {group.map((s) => {
+                                  const t = describeTime(s.starts_at, timezone);
+                                  return (
+                                    <label
+                                      key={`${s.consultant_user_id}-${s.starts_at}`}
+                                      className={cn(
+                                        "relative flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--hm-radius-md)] border border-[var(--hm-border-strong)] bg-white px-2 text-sm font-medium text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]",
+                                        "has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-primary)] has-[:checked]:text-white",
+                                        "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--hm-focus)]"
+                                      )}
+                                    >
+                                      <input
+                                        type="radio"
+                                        name="time"
+                                        value={`${s.consultant_user_id}|${s.starts_at}`}
+                                        checked={sameSlot(slot, s)}
+                                        onChange={() => {
+                                          setSlot(s);
+                                          setStepError(null);
+                                        }}
+                                        className="sr-only"
+                                        aria-label={`${t.main}, ${t.other}, with ${s.consultant_name}`}
+                                      />
+                                      <span aria-hidden="true">{t.clock}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            </div>
                           ))}
-                        </div>
-                      </div>
-
-                      <div className="flex justify-end pt-4">
-                        <Button
-                          variant="primary"
-                          disabled={loadingTypes || !selectedTypeId}
-                          onClick={() => setStep(2)}
-                        >
-                          Continue to Date &amp; Time
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Step 2: Date & Available Slots */}
-                  {step === 2 && (
-                    <div className="space-y-6">
-                      {/* Timezone Switcher */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3">
-                        <div className="flex items-center gap-2 text-xs text-[var(--hm-primary)]">
-                          <Globe2 className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                          <span className="font-semibold">Display Timezone:</span>
-                        </div>
-                        <div className="flex gap-2">
-                          {[
-                            { id: "Australia/Melbourne", label: "Melbourne (AEDT/AEST)" },
-                            { id: "Asia/Karachi", label: "Pakistan (PKT)" },
-                          ].map((tz) => (
-                            <button
-                              key={tz.id}
-                              type="button"
-                              onClick={() => setApplicantTimezone(tz.id)}
-                              aria-pressed={applicantTimezone === tz.id}
-                              className={cn(
-                                "rounded px-2.5 py-1 text-xs font-medium transition-colors",
-                                applicantTimezone === tz.id
-                                  ? "bg-[var(--hm-primary)] text-white"
-                                  : "bg-white text-[var(--hm-ink-body)] border border-[var(--hm-border-subtle)] hover:bg-[var(--hm-sage)]"
-                              )}
-                            >
-                              {tz.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Date Selector Row */}
-                      <div>
-                        <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--hm-primary)]">
-                          <Calendar className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                          <span>Select Consultation Date</span>
-                        </p>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-7">
-                          {dateOptions.map((d) => {
-                            const selected = d.isoDate === selectedDate;
-                            return (
-                              <button
-                                key={d.isoDate}
-                                type="button"
-                                onClick={() => setSelectedDate(d.isoDate)}
-                                aria-pressed={selected}
-                                className={cn(
-                                  "rounded-lg border px-2.5 py-2 text-center text-xs font-medium transition-colors",
-                                  selected
-                                    ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
-                                    : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] text-[var(--hm-primary)] hover:bg-[var(--hm-sage)]"
-                                )}
-                              >
-                                {d.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {/* Live Slots Grid */}
-                      <div>
-                        <div className="mb-2.5 flex items-center justify-between">
-                          <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--hm-primary)]">
-                            <Clock className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                            <span>
-                              Available Slots ({applicantTimezone === "Asia/Karachi" ? "PKT" : "Melbourne"})
-                            </span>
-                          </p>
-                          {loadingSlots && (
-                            <span className="flex items-center text-[11px] text-[var(--hm-ink-muted)]">
-                              <RefreshCw className="mr-1 h-3 w-3 animate-spin" aria-hidden="true" />
-                              Checking live availability...
-                            </span>
+                          {slotTime && (
+                            <p className="rounded-[var(--hm-radius-md)] bg-[var(--hm-sage)] px-4 py-3 text-sm text-[var(--hm-ink-body)]">
+                              <span className="font-semibold">Chosen: {slotTime.main}</span>, which is{" "}
+                              {slotTime.other}.
+                            </p>
                           )}
                         </div>
-
-                        {loadingSlots ? (
-                          <div className="grid gap-3 sm:grid-cols-3">
-                            {[1, 2, 3].map((n) => (
-                              <div
-                                key={n}
-                                className="h-20 animate-pulse rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)]"
-                              />
-                            ))}
-                          </div>
-                        ) : slotsError ? (
-                          <div className="rounded-lg border border-[var(--hm-warning-border)] bg-[var(--hm-warning-bg)] p-4 text-xs text-[var(--hm-warning-fg)]">
-                            <div className="flex items-center gap-2">
-                              <AlertCircle className="h-4 w-4 shrink-0 text-[var(--hm-warning-fg)]" aria-hidden="true" />
-                              <p>{slotsError}</p>
-                            </div>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              className="mt-3"
-                              onClick={loadSlots}
-                            >
-                              Retry Slot Search
-                            </Button>
-                          </div>
-                        ) : slots.length === 0 ? (
-                          <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-6 text-center text-xs text-[var(--hm-ink-muted)]">
-                            <Calendar className="mx-auto mb-2 h-6 w-6 text-[var(--hm-ink-muted)]" aria-hidden="true" />
-                            <p className="font-semibold text-[var(--hm-primary)]">
-                              No slots available on {selectedDate}
-                            </p>
-                            <p className="mt-1">
-                              Consultants may have blackouts or external calendar bookings.
-                              Please select an alternative date above.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="grid gap-3 sm:grid-cols-3">
-                            {slots.map((slot) => {
-                              const tz = formatDualTimezoneInstant(new Date(slot.starts_at));
-                              const isSelected = selectedSlot?.starts_at === slot.starts_at && selectedSlot?.consultant_user_id === slot.consultant_user_id;
-                              return (
-                                <button
-                                  key={`${slot.consultant_user_id}-${slot.starts_at}`}
-                                  type="button"
-                                  onClick={() => setSelectedSlot(slot)}
-                                  aria-pressed={isSelected}
-                                  className={cn(
-                                    "rounded-lg border p-3 text-left transition-all",
-                                    isSelected
-                                      ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white shadow-sm"
-                                      : "border-[var(--hm-border-strong)] bg-white text-[var(--hm-primary)] hover:bg-[var(--hm-sage)]"
-                                  )}
-                                >
-                                  <div className="text-xs font-semibold">
-                                    {applicantTimezone === "Asia/Karachi"
-                                      ? `${tz.karachiTime} ${tz.karachiZone}`
-                                      : `${tz.melbourneTime} ${tz.melbourneZone}`}
-                                  </div>
-                                  <div
-                                    className={cn(
-                                      "mt-1 text-[11px]",
-                                      isSelected
-                                        ? "text-[var(--hm-gold-soft)]"
-                                        : "text-[var(--hm-ink-muted)]"
-                                    )}
-                                  >
-                                    {applicantTimezone === "Asia/Karachi"
-                                      ? `${tz.melbourneTime} Melb (${tz.dayShiftLabel})`
-                                      : `${tz.karachiTime} PKT (${tz.dayShiftLabel})`}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex justify-between pt-4">
-                        <Button variant="secondary" onClick={() => setStep(1)}>
-                          Back
-                        </Button>
-                        <Button
-                          variant="primary"
-                          disabled={!selectedSlot}
-                          onClick={() => setStep(3)}
-                        >
-                          Continue to Details
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Step 3: Contact Details */}
-                  {step === 3 && (
-                    <div className="space-y-5">
-                      <div className="rounded-lg border border-[var(--hm-success-border)] bg-[var(--hm-success-bg)] p-4 text-xs text-[var(--hm-success-fg)]">
-                        <div className="flex items-start gap-2">
-                          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-success-fg)]" aria-hidden="true" />
-                          <p>
-                            <strong>ADR-016 Security Enforcement:</strong> Public
-                            document uploads are permanently removed from initial booking.
-                            After your appointment is scheduled, confidential documents are
-                            uploaded strictly within your authenticated Applicant Portal.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <label
-                            htmlFor="bookingGuestName"
-                            className="block text-xs font-semibold text-[var(--hm-primary)]"
-                          >
-                            Full Name *
-                          </label>
-                          <input
-                            id="bookingGuestName"
-                            type="text"
-                            value={guestName}
-                            onChange={(e) => setGuestName(e.target.value)}
-                            placeholder="e.g., Usman Tariq"
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor="bookingGuestEmail"
-                            className="block text-xs font-semibold text-[var(--hm-primary)]"
-                          >
-                            Email Address *
-                          </label>
-                          <input
-                            id="bookingGuestEmail"
-                            type="email"
-                            value={guestEmail}
-                            onChange={(e) => setGuestEmail(e.target.value)}
-                            placeholder="e.g., applicant@example.com"
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                          />
-                        </div>
-                      </div>
-
-                      {detailError && (
-                        <p role="alert" className="text-xs font-medium text-[var(--hm-danger-fg)]">
-                          {detailError}
-                        </p>
                       )}
-
-                      <div className="flex justify-between pt-4">
-                        <Button variant="secondary" onClick={() => setStep(2)}>
-                          Back
-                        </Button>
-                        <Button variant="primary" onClick={handleStep3Continue}>
-                          Review Summary
-                        </Button>
-                      </div>
                     </div>
+                  </ChoiceGroup>
+
+                  {stepError && (
+                    <p role="alert" className="text-sm font-semibold text-[var(--hm-danger-fg)]">
+                      {stepError}
+                    </p>
                   )}
 
-                  {/* Step 4: Review & Final Confirmation */}
-                  {step === 4 && (
-                    <div className="space-y-5">
-                      <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-sm text-[var(--hm-ink-body)] space-y-2">
-                        <p>
-                          <strong>Consultation:</strong> {selectedType?.name} ({selectedType?.duration_minutes} min)
-                        </p>
-                        <p>
-                          <strong>Format:</strong>{" "}
-                          {meetingFormat === "ONLINE_VIDEO"
-                            ? "Online Video (Google Meet)"
-                            : meetingFormat === "PHONE"
-                            ? "Phone Consultation"
-                            : "Melbourne Office"}
-                        </p>
-                        {selectedSlotFormatted && (
-                          <p>
-                            <strong>Time:</strong> {selectedSlotFormatted.karachiTime} PKT /{" "}
-                            {selectedSlotFormatted.melbourneTime} {selectedSlotFormatted.melbourneZone} (
-                            {selectedSlotFormatted.dayShiftLabel})
-                          </p>
-                        )}
-                        <p>
-                          <strong>Contact:</strong> {guestName} ({guestEmail})
-                        </p>
-                      </div>
+                  <div className="flex flex-wrap justify-between gap-3">
+                    <Button variant="secondary" onClick={() => goTo(0)}>
+                      Back
+                    </Button>
+                    <Button onClick={continueFromTime}>
+                      Continue
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              )}
 
-                      <div className="flex items-start gap-2 rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-primary)]">
-                        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                        <span>
-                          Notification Channel: Automated email confirmations with encrypted Google Meet details
-                          are delivered securely via Amazon SES (`ap-southeast-2`).
-                        </span>
+              {step === 2 && slot && slotTime && (
+                <div className="mt-6 space-y-6">
+                  <dl className="divide-y divide-[var(--hm-border-subtle)] rounded-[var(--hm-radius-md)] border border-[var(--hm-border-subtle)] text-sm">
+                    {[
+                      ["Consultation", type ? `${type.name} (${type.duration_minutes} min)` : ""],
+                      ["Meeting", mode.label],
+                      ["Day", longDate(date)],
+                      ["Time", <span key="t">{slotTime.main}<span className="block text-[var(--hm-ink-muted)]">{slotTime.other}</span></span>],
+                      ["With", slot.consultant_name],
+                    ].map(([term, value]) => (
+                      <div key={term as string} className="grid gap-1 px-4 py-3 sm:grid-cols-3">
+                        <dt className="font-semibold text-[var(--hm-ink-body)]">{term}</dt>
+                        <dd className="text-[var(--hm-ink-body)] sm:col-span-2">{value}</dd>
                       </div>
+                    ))}
+                  </dl>
 
-                      <div className="rounded-lg border border-[var(--hm-info-border)] bg-[var(--hm-info-bg)] p-3.5 text-xs text-[var(--hm-info-fg)]">
-                        <div className="flex items-start gap-2">
-                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-info-fg)]" aria-hidden="true" />
-                          <p>
-                            To complete this reservation and lock the calendar slot, you will proceed to the
-                            Applicant Portal where your booking is verified and assigned to a registered MARA consultant.
-                          </p>
-                        </div>
-                      </div>
+                  <div className="rounded-[var(--hm-radius-md)] bg-[var(--hm-sage)] p-4 text-sm leading-relaxed text-[var(--hm-ink-body)]">
+                    <p className="font-semibold">This time is not booked yet.</p>
+                    <p className="mt-1">
+                      Sign in and your choices open in your account, ready to confirm. If someone
+                      books this time first, you can pick another. We email you once it&apos;s confirmed.
+                    </p>
+                  </div>
 
-                      <div className="flex justify-between pt-4">
-                        <Button variant="secondary" onClick={() => setStep(3)}>
-                          Back
-                        </Button>
-                        <Button
-                          variant="gold"
-                          onClick={() => setConfirmedRef("MOCK-BOOK-2026-019")}
-                        >
-                          Confirm Preview Slot
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Right Summary Panel */}
-            <div className="space-y-4 lg:col-span-4">
-              <Card className="bg-white">
-                <CardHeader>
-                  <Badge variant="neutral" className="w-fit">
-                    Lead MARN Consultant
-                  </Badge>
-                  <CardTitle className="mt-2 text-lg">
-                    {BUSINESS_PLACEHOLDER.leadConsultantName}
-                  </CardTitle>
-                  <p className="text-xs text-[var(--hm-ink-muted)]">
-                    {BUSINESS_PLACEHOLDER.marnDisplay}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Button variant="secondary" onClick={() => goTo(1)}>
+                      Back
+                    </Button>
+                    <Link href={signInHref} className={buttonVariants({ variant: "primary", size: "lg" })}>
+                      Sign in to confirm
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Link>
+                  </div>
+                  <p className="text-sm text-[var(--hm-ink-muted)]">
+                    New here?{" "}
+                    <Link href="/register" className="font-semibold text-[var(--hm-primary)] underline underline-offset-2">
+                      Create an account
+                    </Link>
+                    , confirm your email, then book from your account.
                   </p>
-                </CardHeader>
-                <CardContent className="space-y-3 text-xs text-[var(--hm-ink-body)]">
-                  <div className="flex items-center gap-2">
-                    <Video className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                    <span>{selectedType?.name || "Consultation"}</span>
-                  </div>
-                  {selectedSlotFormatted && (
-                    <div className="rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3">
-                      <div className="font-semibold text-[var(--hm-primary)]">
-                        {applicantTimezone === "Asia/Karachi"
-                          ? `${selectedSlotFormatted.karachiTime} ${selectedSlotFormatted.karachiZone}`
-                          : `${selectedSlotFormatted.melbourneTime} ${selectedSlotFormatted.melbourneZone}`}
-                      </div>
-                      <div className="mt-0.5 text-[var(--hm-ink-muted)]">
-                        {applicantTimezone === "Asia/Karachi"
-                          ? `${selectedSlotFormatted.melbourneTime} ${selectedSlotFormatted.melbourneZone} (${selectedSlotFormatted.dayShiftLabel})`
-                          : `${selectedSlotFormatted.karachiTime} ${selectedSlotFormatted.karachiZone} (${selectedSlotFormatted.dayShiftLabel})`}
-                      </div>
-                    </div>
-                  )}
-                  <div className="flex items-start gap-2 pt-2 text-[11px] text-[var(--hm-ink-muted)]">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--hm-success-fg)]" aria-hidden="true" />
-                    <span>
-                      Live PostgreSQL GiST exclusion engine guarantees zero double-booking and fail-closed calendar sync.
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <aside aria-label="About your consultation" className="space-y-4 lg:col-span-4">
+            <Card className="bg-white">
+              <CardContent className="flex items-center gap-4 p-5">
+                <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-[var(--hm-gold-soft)] bg-[var(--hm-primary)]">
+                  <Image
+                    src={BUSINESS_PLACEHOLDER.leadConsultantPhoto.src}
+                    alt=""
+                    width={BUSINESS_PLACEHOLDER.leadConsultantPhoto.width}
+                    height={BUSINESS_PLACEHOLDER.leadConsultantPhoto.height}
+                    sizes="64px"
+                    className="h-full w-full object-cover object-top"
+                  />
+                </div>
+                <div>
+                  <p className="font-semibold text-[var(--hm-ink-body)]">{BUSINESS_PLACEHOLDER.leadConsultantName}</p>
+                  <p className="text-sm text-[var(--hm-ink-muted)]">
+                    Registered migration agent · {BUSINESS_PLACEHOLDER.marnDisplay}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-white">
+              <CardContent className="p-5">
+                <h2 className="font-sans text-base font-semibold text-[var(--hm-ink-body)]">Good to know</h2>
+                <ul className="mt-3 space-y-2.5 text-sm text-[var(--hm-ink-body)]">
+                  {[
+                    "Nothing is booked until you confirm after signing in.",
+                    "You don't need any documents to book. If we need some, you upload them securely in your account.",
+                    "Every time is shown in both Pakistan and Melbourne time.",
+                  ].map((item) => (
+                    <li key={item} className="flex gap-2">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          </aside>
+        </div>
       </Container>
     </section>
   );

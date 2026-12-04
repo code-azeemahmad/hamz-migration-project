@@ -63,44 +63,42 @@ test("a time chosen on the public page carries through sign-in into the portal",
   const f = fixture();
   await page.goto("/book-consultation");
 
-  // Each change of type, timezone or date runs a live slot search; wait for it, so the
-  // page's placeholder times are never mistaken for real ones.
+  // Each change of type, timezone or date runs a live slot search; wait for it, so old
+  // results are never mistaken for the new ones.
   const slotSearch = () =>
     page.waitForResponse((r) => r.url().includes("/api/public/booking/slots") && r.ok());
 
   // Step 1: consultation (first live type is preselected) and meeting format.
-  await page.getByRole("button", { name: /Online Video/ }).click();
-  await Promise.all([slotSearch(), page.getByRole("button", { name: "Continue to Date & Time" }).click()]);
+  await page.getByRole("radio", { name: /^Online video/ }).check();
+  await Promise.all([slotSearch(), page.getByRole("button", { name: "Continue" }).click()]);
 
-  // Step 2: Pakistan time, then the first date that has free times (first time is preselected).
-  await Promise.all([slotSearch(), page.getByRole("button", { name: "Pakistan (PKT)" }).click()]);
-  const continueToDetails = page.getByRole("button", { name: "Continue to Details" });
-  const dates = page.locator("button[aria-pressed]", { hasText: /^[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2}$/ });
-  const slotButtons = page.locator("button[aria-pressed]", { hasText: /PKT|Melb \(/ });
-  const dateCount = await dates.count();
-  let found = (await slotButtons.count()) > 0; // the first date is already selected
-  for (let i = 1; i < dateCount && !found; i++) {
-    await Promise.all([slotSearch(), dates.nth(i).click()]);
-    found = (await slotButtons.count()) > 0;
+  // Step 2: show Pakistan time, then find the first day that has free times.
+  await Promise.all([slotSearch(), page.getByRole("radio", { name: "Pakistan time" }).check()]);
+  const days = page.getByRole("group", { name: "Day" }).getByRole("radio");
+  const times = page.getByRole("radio", { name: /with / });
+  const dayCount = await days.count();
+  let found = (await times.count()) > 0; // the first day is already selected
+  for (let i = 1; i < dayCount && !found; i++) {
+    await Promise.all([slotSearch(), days.nth(i).locator("xpath=..").click()]);
+    found = (await times.count()) > 0;
   }
-  expect(found, "a date with free times").toBe(true);
-  await expect(continueToDetails).toBeEnabled();
-  const chosen = slotButtons.and(page.locator('[aria-pressed="true"]'));
-  const chosenPkt = (await chosen.locator("div").first().innerText()).replace(/\s*PKT$/, "").trim();
-  await continueToDetails.click();
+  expect(found, "a day with free times").toBe(true);
+  // The radios are visually hidden inside their labels; click the label, as a user does.
+  await times.first().locator("xpath=..").click();
+  await expect(times.first()).toBeChecked();
+  const chosenPkt = (await times.first().locator("xpath=..").innerText())
+    .replace(/\s*PKT$/, "")
+    .trim();
+  await page.getByRole("button", { name: "Continue" }).click();
 
-  // Step 3 and 4: details, then the preview; nothing is booked yet.
-  await page.getByLabel("Full Name *").fill(f.applicant.full_name);
-  await page.getByLabel("Email Address *").fill(f.applicant.email);
-  await page.getByRole("button", { name: "Review Summary" }).click();
-  await page.getByRole("button", { name: "Confirm Preview Slot" }).click();
-
-  const signInLink = page.getByRole("link", { name: /Sign In to Complete Booking/ });
+  // Step 3: review; nothing is booked yet, and no name or email was asked for.
+  await expect(page.getByText("This time is not booked yet.")).toBeVisible();
+  const signInLink = page.getByRole("link", { name: /Sign in to confirm/ });
   const href = (await signInLink.getAttribute("href")) ?? "";
   expect(href).toMatch(/^\/login\?redirect=%2Fportal%3Fbook%3D1%26type%3D[0-9a-f-]{36}/);
   // Only catalogue ids, the time and display choices travel in the link.
   expect(decodeURIComponent(href)).not.toContain(f.applicant.email);
-  expect(decodeURIComponent(href)).not.toContain(encodeURIComponent(f.applicant.email));
+  expect(decodeURIComponent(href)).not.toContain("@");
   await signInLink.click();
 
   await page.getByLabel("Email Address").fill(f.applicant.email);

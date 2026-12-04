@@ -13,7 +13,7 @@ export function BrandLogo({ variant = "dark", className }: BrandLogoProps) {
     <Link
       href="/"
       className={cn("inline-flex items-center gap-2.5 group", className)}
-      aria-label="HAMZ Migration Home"
+      aria-label="HAMZ Migration, home"
     >
       <svg
         width="30"
@@ -38,7 +38,7 @@ export function BrandLogo({ variant = "dark", className }: BrandLogoProps) {
           "text-sm font-semibold tracking-[0.12em] uppercase transition-colors",
           isLight
             ? "text-white group-hover:text-[var(--hm-gold-soft)]"
-            : "text-[var(--hm-primary)] group-hover:text-[var(--hm-info-fg)]"
+            : "text-[var(--hm-primary)] group-hover:text-[var(--hm-primary-hover)]"
         )}
       >
         HAMZ Migration

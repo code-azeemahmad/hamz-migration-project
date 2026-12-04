@@ -13,12 +13,12 @@ import { CORE_SERVICES_MOCK } from "@/lib/mock-data/public-content";
 
 export function CoreServicesSection() {
   return (
-    <section className="py-14 sm:py-18">
+    <section className="py-14 sm:py-20">
       <Container>
         <SectionHeading
-          eyebrow="Practice Areas"
-          title="Structured Migration & Education Services"
-          description="Clear pathway guidance across skilled, student, employer-sponsored, and review matters. All service descriptions remain draft placeholders pending professional sign-off."
+          eyebrow="Services"
+          title="How we can help"
+          description="Help with skilled, student, employer sponsored and family visas, and with refusals and reviews."
         />
 
         <div className="mt-8 grid gap-6 md:grid-cols-2">
@@ -47,7 +47,9 @@ export function CoreServicesSection() {
                     href={service.href}
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--hm-primary)] hover:text-[var(--hm-gold-deep)]"
                   >
-                    <span>Explore {service.title}</span>
+                    <span>
+                      Learn more<span className="sr-only"> about {service.title}</span>
+                    </span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </div>

@@ -13,13 +13,13 @@ export function AustraliaMapMotif() {
           </span>
         </div>
 
-        {/* Australia stylized vector map with sweeping gold & navy flow lines */}
+        {/* Australia stylized vector map with sweeping gold and forest flow lines */}
         <svg
           viewBox="0 0 460 340"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          role="img"
-          aria-label="Stylized map of Australia with migration pathway lines"
+          aria-hidden="true"
+          focusable="false"
           className="h-auto w-full"
         >
           <defs>
@@ -89,17 +89,11 @@ export function AustraliaMapMotif() {
           <circle cx="96" cy="212" r="3.5" fill="var(--hm-primary-soft)" />
         </svg>
 
-        {/* Bottom editorial preview note */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hm-border-subtle)] pt-4 text-xs text-[var(--hm-ink-muted)]">
-          <div>
-            <span className="font-semibold text-[var(--hm-primary)]">Melbourne Practice Hub</span>
-            <span className="mx-1.5">·</span>
-            <span>Consultation Mockup Preview</span>
-          </div>
-          <span className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--hm-primary)] border border-[var(--hm-border-subtle)]">
-            Illustrative Visual
-          </span>
-        </div>
+        <p className="mt-4 border-t border-[var(--hm-border-subtle)] pt-4 text-sm text-[var(--hm-ink-muted)]">
+          <span className="font-semibold text-[var(--hm-primary)]">Based in Melbourne</span>
+          <span aria-hidden="true"> · </span>
+          <span>meeting clients across Australia and in Pakistan</span>
+        </p>
       </div>
     </div>
   );

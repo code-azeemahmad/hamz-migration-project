@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ClipboardList, Info, ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CheckCircle2, ClipboardList, Info } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
+import { controlClass, labelTextClass } from "@/components/ui/field";
 import { bffClient } from "@/lib/bff-client";
 import { ASSESSMENT_AREAS } from "@/lib/mock-data/prototype-data";
 import {
@@ -76,11 +76,11 @@ export function buildAssessmentAnswers(data: SmartAssessmentFormData): Record<st
 }
 
 const STEP_LABELS = [
-  "Area of Interest",
+  "Your goal",
   "Location",
-  "Circumstances",
-  "Contact Details",
-  "Review & Consent",
+  "Background",
+  "Contact details",
+  "Review and send",
 ];
 
 export function SmartAssessmentWizard() {
@@ -103,6 +103,15 @@ export function SmartAssessmentWizard() {
       return next;
     });
   }
+
+  // Keyboard and screen-reader users land on the new step's heading.
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    stepHeading.current?.focus();
+  }, [step]);
 
   function handleNext() {
     const stepErrors = validateAssessmentStep(step, formData);
@@ -166,17 +175,14 @@ export function SmartAssessmentWizard() {
     <section className="py-10 sm:py-14">
       <Container className="max-w-4xl">
         <div className="mb-8">
-          <Badge variant="placeholder">
-            Local Environment · Synthetic Data Only · Human Review
-          </Badge>
-          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
-            Smart Migration Assessment
+          <h1 className="font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
+            Visa assessment
           </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-[var(--hm-ink-body)] sm:text-base">
-            Complete this guided intake questionnaire to prepare an enquiry for
-            professional consultation review. It does{" "}
-            <strong>not</strong> calculate automated visa eligibility or
-            constitute migration advice.
+          <p className="mt-3 text-lg leading-relaxed text-[var(--hm-ink-secondary)]">
+            Answer five short sets of questions so your agent understands your
+            situation before contacting you. A person reads every answer; this
+            is <strong>not</strong> an automatic eligibility decision or
+            migration advice.
           </p>
         </div>
 
@@ -192,8 +198,9 @@ export function SmartAssessmentWizard() {
             return (
               <li
                 key={label}
+                aria-current={isActive ? "step" : undefined}
                 className={cn(
-                  "rounded-lg border px-3 py-2.5 text-xs transition-colors",
+                  "rounded-[var(--hm-radius-md)] border px-3 py-2.5 text-sm transition-colors",
                   isActive
                     ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
                     : isDone
@@ -202,7 +209,10 @@ export function SmartAssessmentWizard() {
                 )}
               >
                 <div className="font-semibold">Step {stepNum}</div>
-                <div className="mt-0.5 truncate">{label}</div>
+                <div className="mt-0.5">
+                  {label}
+                  {isDone && <span className="sr-only"> (done)</span>}
+                </div>
               </li>
             );
           })}
@@ -217,19 +227,17 @@ export function SmartAssessmentWizard() {
                   aria-hidden="true"
                 />
                 <div>
-                  <Badge variant="gold">Assessment received</Badge>
-                  <h2 className="mt-3 font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
+                  <h2 className="font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
                     Assessment submitted ({submittedRef})
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-[var(--hm-ink-body)]">
-                    Thank you. Your answers have been sent to our team for
-                    professional review. <strong>No automated visa eligibility
-                    outcome has been made</strong>; we will contact you to
-                    discuss your options.
+                    Thank you. Your agent will read your answers and contact you
+                    to discuss your options. <strong>No automated visa eligibility
+                    decision has been made.</strong>
                   </p>
-                  <div className="mt-5 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-xs text-[var(--hm-ink-body)] space-y-1">
+                  <div className="mt-5 rounded-[var(--hm-radius-md)] border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-sm text-[var(--hm-ink-body)] space-y-1">
                     <p>
-                      <strong>Selected Pathway:</strong> {selectedAreaLabel}
+                      <strong>Your goal:</strong> {selectedAreaLabel}
                     </p>
                     <p>
                       <strong>Location:</strong>{" "}
@@ -238,8 +246,8 @@ export function SmartAssessmentWizard() {
                         : "Outside Australia"}
                     </p>
                     <p>
-                      <strong>Preferred Contact:</strong>{" "}
-                      {formData.preferredContact.toUpperCase()}
+                      <strong>Contact by:</strong>{" "}
+                      {formData.preferredContact === "phone" ? "Phone" : "Email"}
                     </p>
                   </div>
                   <div className="mt-6 flex flex-wrap gap-3">
@@ -261,22 +269,31 @@ export function SmartAssessmentWizard() {
           <form onSubmit={handleSubmit} noValidate>
             <Card className="bg-white">
               <CardHeader className="border-b border-[var(--hm-border-subtle)]">
-                <CardTitle className="flex items-center gap-2 text-xl">
+                <h2
+                  ref={stepHeading}
+                  tabIndex={-1}
+                  className="flex items-center gap-2 font-sans text-xl font-semibold text-[var(--hm-ink-body)]"
+                >
                   <ClipboardList
                     className="h-5 w-5 text-[var(--hm-gold-deep)]"
                     aria-hidden="true"
                   />
                   <span>
-                    Step {step} of 5 — {STEP_LABELS[step - 1]}
+                    Step {step} of 5: {STEP_LABELS[step - 1]}
                   </span>
-                </CardTitle>
+                </h2>
               </CardHeader>
 
               <CardContent className="p-6 sm:p-8">
+                {step >= 3 && step <= 4 && (
+                  <p className="mb-5 text-sm text-[var(--hm-ink-muted)]">
+                    All fields are required unless marked optional.
+                  </p>
+                )}
                 {/* Step 1: Area of Interest */}
                 {step === 1 && (
                   <fieldset>
-                    <legend className="text-sm font-medium text-[var(--hm-primary)]">
+                    <legend className="text-base font-semibold text-[var(--hm-ink-body)]">
                       Which Australian migration area are you enquiring about?
                     </legend>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -289,16 +306,16 @@ export function SmartAssessmentWizard() {
                             onClick={() => updateField("areaOfInterest", area.id)}
                             aria-pressed={selected}
                             className={cn(
-                              "rounded-lg border p-4 text-left transition-all",
+                              "min-h-11 rounded-[var(--hm-radius-md)] border p-4 text-left transition-colors",
                               selected
-                                ? "border-[var(--hm-primary)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-primary)]"
+                                ? "border-2 border-[var(--hm-primary)] bg-[var(--hm-sage)]"
                                 : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:border-[var(--hm-border-strong)]"
                             )}
                           >
                             <div className="text-sm font-semibold text-[var(--hm-primary)]">
                               {area.label}
                             </div>
-                            <div className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                            <div className="mt-1 text-sm text-[var(--hm-ink-muted)]">
                               {area.hint}
                             </div>
                           </button>
@@ -306,7 +323,7 @@ export function SmartAssessmentWizard() {
                       })}
                     </div>
                     {errors.areaOfInterest && (
-                      <p role="alert" className="mt-3 text-xs font-medium text-[var(--hm-danger-fg)]">
+                      <p role="alert" className="mt-3 text-sm font-semibold text-[var(--hm-danger-fg)]">
                         {errors.areaOfInterest}
                       </p>
                     )}
@@ -316,7 +333,7 @@ export function SmartAssessmentWizard() {
                 {/* Step 2: Current Situation */}
                 {step === 2 && (
                   <fieldset>
-                    <legend className="text-sm font-medium text-[var(--hm-primary)]">
+                    <legend className="text-base font-semibold text-[var(--hm-ink-body)]">
                       Where are you currently located?
                     </legend>
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -340,16 +357,16 @@ export function SmartAssessmentWizard() {
                             onClick={() => updateField("locationStatus", loc.id)}
                             aria-pressed={selected}
                             className={cn(
-                              "rounded-lg border p-5 text-left transition-all",
+                              "min-h-11 rounded-[var(--hm-radius-md)] border p-5 text-left transition-colors",
                               selected
-                                ? "border-[var(--hm-primary)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-primary)]"
+                                ? "border-2 border-[var(--hm-primary)] bg-[var(--hm-sage)]"
                                 : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:border-[var(--hm-border-strong)]"
                             )}
                           >
                             <div className="text-sm font-semibold text-[var(--hm-primary)]">
                               {loc.title}
                             </div>
-                            <div className="mt-1 text-xs text-[var(--hm-ink-muted)]">
+                            <div className="mt-1 text-sm text-[var(--hm-ink-muted)]">
                               {loc.desc}
                             </div>
                           </button>
@@ -357,7 +374,7 @@ export function SmartAssessmentWizard() {
                       })}
                     </div>
                     {errors.locationStatus && (
-                      <p role="alert" className="mt-3 text-xs font-medium text-[var(--hm-danger-fg)]">
+                      <p role="alert" className="mt-3 text-sm font-semibold text-[var(--hm-danger-fg)]">
                         {errors.locationStatus}
                       </p>
                     )}
@@ -367,12 +384,11 @@ export function SmartAssessmentWizard() {
                 {/* Step 3: Conditional Circumstances */}
                 {step === 3 && (
                   <div className="space-y-5">
-                    <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-primary)]">
-                      <strong className="font-semibold">Privacy Notice (ADR-016):</strong>{" "}
-                      Do not enter passport numbers or upload identity files in
-                      this public assessment. Supporting documents are only
-                      uploaded later inside the authenticated Applicant Portal.
-                    </div>
+                    <p className="rounded-[var(--hm-radius-md)] bg-[var(--hm-sage)] p-3.5 text-sm text-[var(--hm-ink-body)]">
+                      Please don&apos;t enter passport numbers or other identity
+                      details here. If you become a client, you share documents
+                      in your private account.
+                    </p>
 
                     {(formData.areaOfInterest === "skilled" ||
                       formData.areaOfInterest === "employer_sponsored") && (
@@ -380,9 +396,9 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="occupationField"
-                            className="block text-xs font-semibold text-[var(--hm-primary)]"
+                            className={labelTextClass}
                           >
-                            General Occupation / Industry *
+                            General occupation or industry
                           </label>
                           <input
                             id="occupationField"
@@ -392,10 +408,10 @@ export function SmartAssessmentWizard() {
                               updateField("occupationField", e.target.value)
                             }
                             placeholder="e.g., Software Engineering, Nursing"
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                            className={cn(controlClass, "mt-1.5")}
                           />
                           {errors.occupationField && (
-                            <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                            <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                               {errors.occupationField}
                             </p>
                           )}
@@ -404,9 +420,9 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="experienceYears"
-                            className="block text-xs font-semibold text-[var(--hm-primary)]"
+                            className={labelTextClass}
                           >
-                            Skilled Work Experience *
+                            Skilled work experience
                           </label>
                           <select
                             id="experienceYears"
@@ -414,7 +430,7 @@ export function SmartAssessmentWizard() {
                             onChange={(e) =>
                               updateField("experienceYears", e.target.value)
                             }
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                            className={cn(controlClass, "mt-1.5")}
                           >
                             <option value="">Select range</option>
                             <option value="under_1">Under 1 year</option>
@@ -423,7 +439,7 @@ export function SmartAssessmentWizard() {
                             <option value="5_plus">5+ years</option>
                           </select>
                           {errors.experienceYears && (
-                            <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                            <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                               {errors.experienceYears}
                             </p>
                           )}
@@ -436,9 +452,9 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="studyGoalLevel"
-                            className="block text-xs font-semibold text-[var(--hm-primary)]"
+                            className={labelTextClass}
                           >
-                            Intended Study Level *
+                            Intended study level
                           </label>
                           <select
                             id="studyGoalLevel"
@@ -446,7 +462,7 @@ export function SmartAssessmentWizard() {
                             onChange={(e) =>
                               updateField("studyGoalLevel", e.target.value)
                             }
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                            className={cn(controlClass, "mt-1.5")}
                           >
                             <option value="">Select level</option>
                             <option value="bachelor">Bachelor Degree</option>
@@ -455,7 +471,7 @@ export function SmartAssessmentWizard() {
                             <option value="phd">Doctoral / Research</option>
                           </select>
                           {errors.studyGoalLevel && (
-                            <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                            <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                               {errors.studyGoalLevel}
                             </p>
                           )}
@@ -464,7 +480,7 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="hasOfferLetter"
-                            className="block text-xs font-semibold text-[var(--hm-primary)]"
+                            className={labelTextClass}
                           >
                             Australian Institution Offer Status
                           </label>
@@ -474,7 +490,7 @@ export function SmartAssessmentWizard() {
                             onChange={(e) =>
                               updateField("hasOfferLetter", e.target.value)
                             }
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                            className={cn(controlClass, "mt-1.5")}
                           >
                             <option value="">Not sure / researching</option>
                             <option value="no">Not yet applied</option>
@@ -489,9 +505,9 @@ export function SmartAssessmentWizard() {
                       <div>
                         <label
                           htmlFor="relationshipType"
-                          className="block text-xs font-semibold text-[var(--hm-primary)]"
+                          className={labelTextClass}
                         >
-                          General Family / Partner Context *
+                          General family or partner situation
                         </label>
                         <select
                           id="relationshipType"
@@ -499,7 +515,7 @@ export function SmartAssessmentWizard() {
                           onChange={(e) =>
                             updateField("relationshipType", e.target.value)
                           }
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                          className={cn(controlClass, "mt-1.5")}
                         >
                           <option value="">Select context</option>
                           <option value="spouse_partner">Spouse / De Facto Partner</option>
@@ -507,7 +523,7 @@ export function SmartAssessmentWizard() {
                           <option value="parent_child">Parent / Dependent Family</option>
                         </select>
                         {errors.relationshipType && (
-                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                          <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                             {errors.relationshipType}
                           </p>
                         )}
@@ -518,9 +534,9 @@ export function SmartAssessmentWizard() {
                       <div>
                         <label
                           htmlFor="decisionTimeline"
-                          className="block text-xs font-semibold text-[var(--hm-primary)]"
+                          className={labelTextClass}
                         >
-                          Approximate Decision Notification Timeframe *
+                          When were you told about the decision?
                         </label>
                         <select
                           id="decisionTimeline"
@@ -528,7 +544,7 @@ export function SmartAssessmentWizard() {
                           onChange={(e) =>
                             updateField("decisionTimeline", e.target.value)
                           }
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                          className={cn(controlClass, "mt-1.5")}
                         >
                           <option value="">Select timeframe</option>
                           <option value="within_7_days">Within the last 7 days (urgent)</option>
@@ -536,7 +552,7 @@ export function SmartAssessmentWizard() {
                           <option value="older">More than 28 days ago</option>
                         </select>
                         {errors.decisionTimeline && (
-                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                          <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                             {errors.decisionTimeline}
                           </p>
                         )}
@@ -546,15 +562,15 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="englishLevel"
-                        className="block text-xs font-semibold text-[var(--hm-primary)]"
+                        className={labelTextClass}
                       >
-                        English Proficiency Stage (Optional)
+                        English test stage <span className="font-normal text-[var(--hm-ink-muted)]">(optional)</span>
                       </label>
                       <select
                         id="englishLevel"
                         value={formData.englishLevel}
                         onChange={(e) => updateField("englishLevel", e.target.value)}
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                        className={cn(controlClass, "mt-1.5")}
                       >
                         <option value="">Not specified</option>
                         <option value="planned">Test planned / not yet taken</option>
@@ -566,9 +582,9 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="additionalNotes"
-                        className="block text-xs font-semibold text-[var(--hm-primary)]"
+                        className={labelTextClass}
                       >
-                        Brief Context for Consultant Review (Optional)
+                        Anything else your agent should know <span className="font-normal text-[var(--hm-ink-muted)]">(optional)</span>
                       </label>
                       <textarea
                         id="additionalNotes"
@@ -578,7 +594,7 @@ export function SmartAssessmentWizard() {
                           updateField("additionalNotes", e.target.value)
                         }
                         placeholder="Share high-level goals only (no passport or confidential identity numbers)."
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                        className={cn(controlClass, "mt-1.5")}
                       />
                     </div>
                   </div>
@@ -590,9 +606,9 @@ export function SmartAssessmentWizard() {
                     <div className="sm:col-span-2">
                       <label
                         htmlFor="assessFullName"
-                        className="block text-xs font-semibold text-[var(--hm-primary)]"
+                        className={labelTextClass}
                       >
-                        Full Name *
+                        Full name
                       </label>
                       <input
                         id="assessFullName"
@@ -600,10 +616,10 @@ export function SmartAssessmentWizard() {
                         value={formData.fullName}
                         onChange={(e) => updateField("fullName", e.target.value)}
                         placeholder="Fictional name for preview (e.g., Sana Tariq)"
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                        className={cn(controlClass, "mt-1.5")}
                       />
                       {errors.fullName && (
-                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                        <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                           {errors.fullName}
                         </p>
                       )}
@@ -612,9 +628,9 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="assessEmail"
-                        className="block text-xs font-semibold text-[var(--hm-primary)]"
+                        className={labelTextClass}
                       >
-                        Email Address *
+                        Email address
                       </label>
                       <input
                         id="assessEmail"
@@ -622,10 +638,10 @@ export function SmartAssessmentWizard() {
                         value={formData.email}
                         onChange={(e) => updateField("email", e.target.value)}
                         placeholder="demo@example.invalid"
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                        className={cn(controlClass, "mt-1.5")}
                       />
                       {errors.email && (
-                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                        <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                           {errors.email}
                         </p>
                       )}
@@ -634,9 +650,12 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="assessPhone"
-                        className="block text-xs font-semibold text-[var(--hm-primary)]"
+                        className={labelTextClass}
                       >
-                        Phone Number {formData.preferredContact === "phone" ? "*" : "(Optional)"}
+                        Phone number{" "}
+                        <span className="font-normal text-[var(--hm-ink-muted)]">
+                          {formData.preferredContact === "phone" ? "(needed for phone contact)" : "(optional)"}
+                        </span>
                       </label>
                       <input
                         id="assessPhone"
@@ -644,18 +663,18 @@ export function SmartAssessmentWizard() {
                         value={formData.phone}
                         onChange={(e) => updateField("phone", e.target.value)}
                         placeholder="+61 400 000 000"
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
+                        className={cn(controlClass, "mt-1.5")}
                       />
                       {errors.phone && (
-                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                        <p role="alert" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                           {errors.phone}
                         </p>
                       )}
                     </div>
 
                     <div className="sm:col-span-2">
-                      <span className="block text-xs font-semibold text-[var(--hm-primary)]">
-                        Preferred Contact Method
+                      <span className={labelTextClass}>
+                        How should we contact you?
                       </span>
                       <div className="mt-2 flex gap-4">
                         {(["email", "phone"] as const).map((method) => (
@@ -682,7 +701,7 @@ export function SmartAssessmentWizard() {
                   <div className="space-y-5">
                     <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-sm text-[var(--hm-ink-body)] space-y-1.5">
                       <p>
-                        <strong className="text-[var(--hm-primary)]">Pathway:</strong>{" "}
+                        <strong className="text-[var(--hm-primary)]">Your goal:</strong>{" "}
                         {selectedAreaLabel}
                       </p>
                       <p>
@@ -692,7 +711,7 @@ export function SmartAssessmentWizard() {
                           : "Outside Australia"}
                       </p>
                       <p>
-                        <strong className="text-[var(--hm-primary)]">Applicant Name:</strong>{" "}
+                        <strong className="text-[var(--hm-primary)]">Name:</strong>{" "}
                         {formData.fullName}
                       </p>
                       <p>
@@ -701,14 +720,13 @@ export function SmartAssessmentWizard() {
                       </p>
                     </div>
 
-                    <div className="rounded-lg border border-[var(--hm-warning-border)] bg-[var(--hm-warning-bg)] p-4 text-xs leading-relaxed text-[var(--hm-warning-fg)]">
+                    <div className="rounded-[var(--hm-radius-md)] bg-[var(--hm-sage)] p-4 text-sm leading-relaxed text-[var(--hm-ink-body)]">
                       <div className="flex items-start gap-2">
-                        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-slate)]" aria-hidden="true" />
                         <p>
-                          <strong>UNVERIFIED LEGAL DRAFT (LBV-11):</strong> When
-                          you submit, your answers and contact details are sent
-                          to HAMZ Migration for human review. This local
-                          environment accepts synthetic data only.
+                          When you send this, your answers and contact details go
+                          to HAMZ Migration so your agent can review them. (Draft
+                          wording, awaiting review.)
                         </p>
                       </div>
                     </div>
@@ -717,7 +735,7 @@ export function SmartAssessmentWizard() {
                       <label className="flex items-start gap-2.5 text-sm text-[var(--hm-ink-body)]">
                         <input
                           type="checkbox"
-                          className="mt-1"
+                          className="mt-1 h-4 w-4 shrink-0 accent-[var(--hm-primary)]"
                           checked={formData.privacyAcknowledged}
                           onChange={(e) =>
                             updateField("privacyAcknowledged", e.target.checked)
@@ -730,7 +748,7 @@ export function SmartAssessmentWizard() {
                         </span>
                       </label>
                       {errors.privacyAcknowledged && (
-                        <p role="alert" className="text-xs text-[var(--hm-danger-fg)]">
+                        <p role="alert" className="text-sm font-semibold text-[var(--hm-danger-fg)]">
                           {errors.privacyAcknowledged}
                         </p>
                       )}
@@ -738,22 +756,22 @@ export function SmartAssessmentWizard() {
                       <label className="flex items-start gap-2.5 text-sm text-[var(--hm-ink-body)]">
                         <input
                           type="checkbox"
-                          className="mt-1"
+                          className="mt-1 h-4 w-4 shrink-0 accent-[var(--hm-primary)]"
                           checked={formData.consentToContact}
                           onChange={(e) =>
                             updateField("consentToContact", e.target.checked)
                           }
                         />
                         <span>
-                          I acknowledge the{" "}
-                          <Link href="/privacy" className="underline">
-                            Privacy Policy (Draft)
+                          I have read the{" "}
+                          <Link href="/privacy" className="font-semibold text-[var(--hm-primary)] underline underline-offset-2">
+                            privacy policy
                           </Link>{" "}
-                          and consent to contact regarding this assessment.
+                          (draft) and agree to be contacted about this assessment.
                         </span>
                       </label>
                       {errors.consentToContact && (
-                        <p role="alert" className="text-xs text-[var(--hm-danger-fg)]">
+                        <p role="alert" className="text-sm font-semibold text-[var(--hm-danger-fg)]">
                           {errors.consentToContact}
                         </p>
                       )}
@@ -786,9 +804,8 @@ export function SmartAssessmentWizard() {
                         Continue
                       </Button>
                     ) : (
-                      <Button type="submit" variant="gold" disabled={submitting}>
-                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                        <span>{submitting ? "Submitting…" : "Submit assessment"}</span>
+                      <Button type="submit" variant="primary" loading={submitting}>
+                        {submitting ? "Sending…" : "Submit assessment"}
                       </Button>
                     )}
                   </div>

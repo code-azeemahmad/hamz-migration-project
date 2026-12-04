@@ -8,8 +8,13 @@ export default function PublicLayout({
 }>) {
   return (
     <div className="flex min-h-screen flex-col">
+      <a href="#main" className="hm-skip-link">
+        Skip to main content
+      </a>
       <SiteHeader />
-      <main className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+        {children}
+      </main>
       <SiteFooter />
     </div>
   );

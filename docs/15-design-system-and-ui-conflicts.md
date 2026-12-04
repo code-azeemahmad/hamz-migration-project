@@ -85,7 +85,17 @@ Status sets (foreground / background / border, all ≥ 4.5:1 for text on fill an
 - **ConfirmDialog** (`dialog.tsx`): native `<dialog>` with `showModal()` (focus trapped, page behind inert), named by its title, described by its body, focus starts on "Go back" and returns to the trigger; Escape cancels unless busy. Tone `danger` for destructive actions.
 - **NoticeBanner** (`components/workspace/workspace-ui.tsx`): keeps a `status` and an `alert` live region mounted at all times, so screen readers announce results reliably, and scrolls the message into view.
 
-### 4.4 Rules for new UI
+- **ChoiceGroup / ChoiceCard** (`choice.tsx`, phase 2): single-choice groups as native radios in a `<fieldset>` with a `<legend>`; cards show the selection with a 2 px forest border on sage and keep the focus ring on the card. Used for the booking steps.
+
+### 4.4 Public site patterns (phase 2)
+- **Header:** logo; main navigation (Services, Study in Australia, ART & appeals, About, Contact) from `xl` up with `aria-current="page"`; "Sign in" and "Book a consultation" from `sm` up. Below `xl` a disclosure menu (WAI-ARIA disclosure pattern: `aria-expanded`, Escape closes and returns focus to the button, choosing a link closes it). A modal focus trap is not used because the menu is an inline panel, not a dialog.
+- **Skip link** to `<main id="main">` in the public layout.
+- **Footer:** Services, Practice and Contact columns (`h2`), `tel:`/`mailto:` links, a Legal navigation, the general disclaimer and "This website is not yet launched". No demo or prototype links.
+- **Information pages** (`components/public/content-page.tsx`): h1, intro, a visible "Draft — awaiting review" badge and note, an "On this page" list for longer pages, sections with anchors, and a booking side panel. External links open in a new tab and say so to screen readers.
+- **Forms:** visible labels in sentence case, "(optional)" instead of asterisks, hints and errors tied to the control, one error summary on submit and focus on the first field with a problem, focus moved to each new step's heading in multi-step flows.
+- **Visitor copy:** no internal codes (ADR/ODR/HM/LBV), no "preview", "mock" or "placeholder" wording; `tests/homepage.test.tsx` checks every public page for these.
+
+### 4.5 Rules for new UI
 - Use tokens, never raw hex or Tailwind palette colours.
 - Small text on sage or subtle fills uses `--hm-ink-muted`, not `--hm-slate`.
 - Gold is never body text on light backgrounds; use `--hm-gold-deep`.

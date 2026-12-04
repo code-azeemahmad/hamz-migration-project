@@ -1,3 +1,6 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { totp } from "./totp";
 
@@ -28,16 +31,31 @@ export async function signInApplicant(page: Page, f: E2EFixture): Promise<void> 
 }
 
 // The backend refuses a TOTP code from an already-used 30 s step (replay protection),
-// so consecutive staff logins in one run wait for the next step.
-let lastTotpStep = -1;
+// so consecutive staff logins in one run wait for the next step. The last used step is
+// kept in a per-run file, because Playwright may start a new worker (and so lose module
+// state) between test files.
+const stepFile = () => path.join(tmpdir(), `hamz-e2e-totp-${fixture().uid}`);
+const currentStep = () => Math.floor(Date.now() / 30_000);
+
+function readLastStep(): number {
+  try {
+    return Number(readFileSync(stepFile(), "utf8")) || -1;
+  } catch {
+    return -1;
+  }
+}
+
+function recordStep(step: number) {
+  writeFileSync(stepFile(), String(Math.max(step, readLastStep())));
+}
 
 async function freshTotp(secret: string): Promise<string> {
-  let step = Math.floor(Date.now() / 30_000);
-  if (step <= lastTotpStep) {
-    await new Promise((r) => setTimeout(r, (lastTotpStep + 1) * 30_000 - Date.now() + 500));
-    step = Math.floor(Date.now() / 30_000);
+  const last = readLastStep();
+  // Also avoid the last 3 s of a step: the server may check the code in the next step.
+  while (currentStep() <= last || Date.now() % 30_000 > 27_000) {
+    await new Promise((r) => setTimeout(r, 500));
   }
-  lastTotpStep = step;
+  recordStep(currentStep());
   return totp(secret);
 }
 
@@ -47,4 +65,8 @@ export async function signInConsultant(page: Page, f: E2EFixture): Promise<void>
   await page.getByLabel("Verification or Recovery Code").fill(await freshTotp(f.consultant.totp_secret));
   await page.getByRole("button", { name: "Verify Identity" }).click();
   await expect(page).toHaveURL(/\/admin\/dashboard/);
+  // The backend marks the step in which it *checked* the code as used, which can be the
+  // step after the one the code was made in. Record that later step, or the next sign-in
+  // can reuse a burned step and be refused.
+  recordStep(currentStep());
 }

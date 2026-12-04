@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { MarnBadge } from "@/components/public/marn-badge";
 import { SectionHeading } from "@/components/public/section-heading";
 import {
   Card,
@@ -14,11 +13,12 @@ import { VISA_PATHWAYS_MOCK } from "@/lib/mock-data/public-content";
 
 export function VisaPathwaysSection() {
   return (
-    <section id="visa-pathways" className="py-14 sm:py-18">
+    <section id="visa-pathways" className="py-14 sm:py-20">
       <Container>
         <SectionHeading
-          title="Explore Visa Pathways"
-          rightSlot={<MarnBadge />}
+          eyebrow="Common visas"
+          title="Visas we often help with"
+          description="General information only. We confirm what applies to you in a consultation."
         />
 
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -32,21 +32,18 @@ export function VisaPathwaysSection() {
                 <p className="mt-1 text-sm font-medium text-[var(--hm-primary)]">
                   {pathway.title}
                 </p>
-                <CardDescription className="mt-2.5 text-xs">
+                <CardDescription className="mt-2.5 text-sm">
                   {pathway.summary}
                 </CardDescription>
-                {pathway.verificationNote && (
-                  <p className="mt-2 text-[11px] font-medium text-[var(--hm-warning-fg)]">
-                    {pathway.verificationNote}
-                  </p>
-                )}
               </CardHeader>
               <CardContent className="pt-2">
                 <Link
                   href={pathway.href}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hm-primary)] transition-colors hover:text-[var(--hm-gold-deep)]"
+                  className="inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-[var(--hm-primary)] transition-colors hover:text-[var(--hm-gold-deep)]"
                 >
-                  <span>Learn More</span>
+                  <span>
+                    Learn more<span className="sr-only"> about the {pathway.title}</span>
+                  </span>
                   <ArrowUpRight
                     className="h-3.5 w-3.5 text-[var(--hm-gold-deep)]"
                     aria-hidden="true"

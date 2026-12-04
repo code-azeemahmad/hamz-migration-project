@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock, Mail, MapPin, Phone, ShieldAlert } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { CheckCircle2, Clock, Mail, MapPin, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { ChoiceGroup } from "@/components/ui/choice";
 import { Container } from "@/components/ui/container";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { bffClient } from "@/lib/bff-client";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
 import { ENQUIRY_CATEGORIES } from "@/lib/mock-data/prototype-data";
@@ -28,6 +29,16 @@ const INITIAL_CONTACT: ContactEnquiryFormData = {
   consentToContact: false,
 };
 
+// Field order, used to move focus to the first field with a problem.
+const FIELD_IDS: Array<[keyof ContactEnquiryFormData, string]> = [
+  ["fullName", "contactFullName"],
+  ["email", "contactEmail"],
+  ["phone", "contactPhone"],
+  ["category", "contactCategory"],
+  ["message", "contactMessage"],
+  ["consentToContact", "contactConsent"],
+];
+
 export function ContactEnquirySection() {
   const [formData, setFormData] =
     useState<ContactEnquiryFormData>(INITIAL_CONTACT);
@@ -36,6 +47,21 @@ export function ContactEnquirySection() {
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [focusErrors, setFocusErrors] = useState(0);
+  const successHeading = useRef<HTMLHeadingElement>(null);
+
+  // After a failed check, take the user to the first field that needs attention.
+  useEffect(() => {
+    if (!focusErrors) return;
+    const first = FIELD_IDS.find(([key]) => errors[key]);
+    if (first) document.getElementById(first[1])?.focus();
+    // Only when a new check fails, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusErrors]);
+
+  useEffect(() => {
+    if (submittedRef) successHeading.current?.focus();
+  }, [submittedRef]);
 
   function updateField<K extends keyof ContactEnquiryFormData>(
     key: K,
@@ -56,6 +82,7 @@ export function ContactEnquirySection() {
     const validationErrors = validateContactEnquiry(formData);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
+      setFocusErrors((n) => n + 1);
       return;
     }
     setErrors({});
@@ -79,29 +106,26 @@ export function ContactEnquirySection() {
     setSubmittedRef(enquiryReference(res.data.id));
   }
 
+  const errorCount = Object.keys(errors).length;
+  const b = BUSINESS_PLACEHOLDER;
+
   return (
     <section className="py-10 sm:py-14">
       <Container>
         <div className="mb-8 max-w-3xl">
-          <Badge variant="placeholder">
-            Local Environment · Synthetic Data Only
-          </Badge>
-          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
-            Contact &amp; General Enquiry
+          <h1 className="font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
+            Contact us
           </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-[var(--hm-ink-body)] sm:text-base">
-            Send a general consultation enquiry. Per security policy (ADR-016
-            &amp; PRD §5), public enquiry forms never collect passport numbers or
-            document uploads.
+          <p className="mt-3 text-lg leading-relaxed text-[var(--hm-ink-secondary)]">
+            Ask a general question and we&apos;ll reply by email or phone. Please don&apos;t include
+            passport numbers or other identity details; if you become a client, you share those in
+            your private account.
           </p>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <Card className="bg-white">
-              <CardHeader className="border-b border-[var(--hm-border-subtle)]">
-                <CardTitle className="text-xl">General Enquiry Form</CardTitle>
-              </CardHeader>
               <CardContent className="p-6 sm:p-8">
                 {submittedRef ? (
                   <div className="space-y-4">
@@ -111,13 +135,16 @@ export function ContactEnquirySection() {
                         aria-hidden="true"
                       />
                       <div>
-                        <h2 className="font-editorial text-xl font-semibold text-[var(--hm-primary)]">
+                        <h2
+                          ref={successHeading}
+                          tabIndex={-1}
+                          className="font-editorial text-xl font-semibold text-[var(--hm-primary)]"
+                        >
                           Enquiry received ({submittedRef})
                         </h2>
-                        <p className="mt-1.5 text-sm text-[var(--hm-ink-body)]">
-                          Thank you. A member of our team will review your enquiry and
-                          contact you using your preferred method. Please keep this
-                          reference for your records.
+                        <p className="mt-1.5 text-base text-[var(--hm-ink-body)]">
+                          Thank you. We&apos;ll read your message and contact you by your preferred
+                          method. Keep this reference in case you need to follow up.
                         </p>
                       </div>
                     </div>
@@ -133,203 +160,157 @@ export function ContactEnquirySection() {
                   </div>
                 ) : (
                   <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                    <h2 className="font-sans text-lg font-semibold text-[var(--hm-ink-body)]">Send an enquiry</h2>
+                    <p className="text-sm text-[var(--hm-ink-muted)]">All fields are required unless marked optional.</p>
                     {submitError && (
                       <p
                         role="alert"
-                        className="rounded-lg border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-sm text-[var(--hm-danger-fg)]"
+                        className="rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-sm text-[var(--hm-danger-fg)]"
                       >
                         {submitError}
                       </p>
                     )}
-                    <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-primary)]">
-                      <div className="flex items-start gap-2">
-                        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>
-                          <strong>Security Boundary (ADR-016):</strong> Do not
-                          include passport numbers or attach files here.
-                          Document uploads occur inside the authenticated portal.
-                        </span>
-                      </div>
+                    {errorCount > 0 && (
+                      <p
+                        role="alert"
+                        className="rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-sm font-semibold text-[var(--hm-danger-fg)]"
+                      >
+                        {errorCount === 1
+                          ? "Please fix 1 problem below."
+                          : `Please fix ${errorCount} problems below.`}
+                      </p>
+                    )}
+
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field id="contactFullName" label="Full name" error={errors.fullName} required>
+                        {(p) => (
+                          <Input
+                            {...p}
+                            type="text"
+                            autoComplete="name"
+                            value={formData.fullName}
+                            onChange={(e) => updateField("fullName", e.target.value)}
+                          />
+                        )}
+                      </Field>
+                      <Field id="contactEmail" label="Email address" error={errors.email} required>
+                        {(p) => (
+                          <Input
+                            {...p}
+                            type="email"
+                            autoComplete="email"
+                            value={formData.email}
+                            onChange={(e) => updateField("email", e.target.value)}
+                          />
+                        )}
+                      </Field>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="contactFullName"
-                          className="block text-xs font-semibold text-[var(--hm-primary)]"
-                        >
-                          Full Name *
-                        </label>
-                        <input
-                          id="contactFullName"
-                          type="text"
-                          value={formData.fullName}
-                          onChange={(e) =>
-                            updateField("fullName", e.target.value)
-                          }
-                          aria-invalid={Boolean(errors.fullName)}
-                          placeholder="Fictional name (e.g., Ali Raza)"
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                        />
-                        {errors.fullName && (
-                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
-                            {errors.fullName}
-                          </p>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <Field
+                        id="contactPhone"
+                        label="Phone number"
+                        optional
+                        hint="Include the country code, e.g. +92 or +61."
+                        error={errors.phone}
+                      >
+                        {(p) => (
+                          <Input
+                            {...p}
+                            type="tel"
+                            autoComplete="tel"
+                            value={formData.phone}
+                            onChange={(e) => updateField("phone", e.target.value)}
+                          />
                         )}
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="contactEmail"
-                          className="block text-xs font-semibold text-[var(--hm-primary)]"
-                        >
-                          Email Address *
-                        </label>
-                        <input
-                          id="contactEmail"
-                          type="email"
-                          value={formData.email}
-                          onChange={(e) => updateField("email", e.target.value)}
-                          aria-invalid={Boolean(errors.email)}
-                          placeholder="demo@example.invalid"
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                        />
-                        {errors.email && (
-                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
-                            {errors.email}
-                          </p>
+                      </Field>
+                      <Field id="contactCategory" label="Topic" error={errors.category} required>
+                        {(p) => (
+                          <Select
+                            {...p}
+                            value={formData.category}
+                            onChange={(e) => updateField("category", e.target.value)}
+                          >
+                            <option value="">Choose a topic</option>
+                            {ENQUIRY_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </Select>
                         )}
-                      </div>
+                      </Field>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="contactPhone"
-                          className="block text-xs font-semibold text-[var(--hm-primary)]"
-                        >
-                          Phone Number (Optional)
-                        </label>
-                        <input
-                          id="contactPhone"
-                          type="tel"
-                          value={formData.phone}
-                          onChange={(e) => updateField("phone", e.target.value)}
-                          aria-invalid={Boolean(errors.phone)}
-                          placeholder="+61 400 000 000"
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                        />
-                        {errors.phone && (
-                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
-                            {errors.phone}
-                          </p>
-                        )}
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="contactCategory"
-                          className="block text-xs font-semibold text-[var(--hm-primary)]"
-                        >
-                          Enquiry Category *
-                        </label>
-                        <select
-                          id="contactCategory"
-                          value={formData.category}
-                          onChange={(e) =>
-                            updateField("category", e.target.value)
-                          }
-                          aria-invalid={Boolean(errors.category)}
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                        >
-                          <option value="">Select category</option>
-                          {ENQUIRY_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
-                        </select>
-                        {errors.category && (
-                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
-                            {errors.category}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <span className="block text-xs font-semibold text-[var(--hm-primary)]">
-                        Preferred Contact Method
-                      </span>
-                      <div className="mt-2 flex gap-4">
-                        {(["email", "phone"] as const).map((method) => (
+                    <ChoiceGroup legend="How should we contact you?">
+                      <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+                        {(
+                          [
+                            ["email", "Email"],
+                            ["phone", "Phone"],
+                          ] as const
+                        ).map(([method, label]) => (
                           <label
                             key={method}
-                            className="inline-flex items-center gap-2 text-sm text-[var(--hm-ink-body)]"
+                            className="inline-flex min-h-11 items-center gap-2 text-base text-[var(--hm-ink-body)]"
                           >
                             <input
                               type="radio"
                               name="contactPreferredMethod"
+                              className="h-4 w-4 accent-[var(--hm-primary)]"
                               checked={formData.preferredContact === method}
-                              onChange={() =>
-                                updateField("preferredContact", method)
-                              }
+                              onChange={() => updateField("preferredContact", method)}
                             />
-                            <span className="capitalize">{method}</span>
+                            {label}
                           </label>
                         ))}
                       </div>
-                    </div>
+                    </ChoiceGroup>
 
-                    <div>
-                      <label
-                        htmlFor="contactMessage"
-                        className="block text-xs font-semibold text-[var(--hm-primary)]"
-                      >
-                        Enquiry Message *
-                      </label>
-                      <textarea
-                        id="contactMessage"
-                        rows={4}
-                        value={formData.message}
-                        onChange={(e) => updateField("message", e.target.value)}
-                        aria-invalid={Boolean(errors.message)}
-                        placeholder="Describe your general question (min 15 characters; no passport numbers)."
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
-                      />
-                      {errors.message && (
-                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
-                          {errors.message}
-                        </p>
+                    <Field
+                      id="contactMessage"
+                      label="Your message"
+                      hint="At least 15 characters. Please don't include passport numbers."
+                      error={errors.message}
+                      required
+                    >
+                      {(p) => (
+                        <Textarea
+                          {...p}
+                          rows={5}
+                          value={formData.message}
+                          onChange={(e) => updateField("message", e.target.value)}
+                        />
                       )}
-                    </div>
+                    </Field>
 
                     <div>
-                      <label className="flex items-start gap-2.5 text-sm text-[var(--hm-ink-body)]">
+                      <label className="flex min-h-11 items-start gap-3 text-base text-[var(--hm-ink-body)]">
                         <input
+                          id="contactConsent"
                           type="checkbox"
-                          className="mt-1"
+                          className="mt-1 h-4 w-4 shrink-0 accent-[var(--hm-primary)]"
                           checked={formData.consentToContact}
-                          onChange={(e) =>
-                            updateField("consentToContact", e.target.checked)
-                          }
+                          aria-invalid={errors.consentToContact ? true : undefined}
+                          aria-describedby={errors.consentToContact ? "contactConsent-error" : undefined}
+                          onChange={(e) => updateField("consentToContact", e.target.checked)}
                         />
                         <span>
-                          I acknowledge the{" "}
-                          <Link href="/privacy" className="underline">
-                            Privacy Policy (Unverified Draft)
+                          I have read the{" "}
+                          <Link href="/privacy" className="font-semibold text-[var(--hm-primary)] underline underline-offset-2">
+                            privacy policy
                           </Link>{" "}
-                          and consent to being contacted about this enquiry.
+                          (draft) and agree to be contacted about this enquiry.
                         </span>
                       </label>
                       {errors.consentToContact && (
-                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
+                        <p id="contactConsent-error" className="mt-1 text-sm font-semibold text-[var(--hm-danger-fg)]">
                           {errors.consentToContact}
                         </p>
                       )}
                     </div>
 
-                    <Button type="submit" variant="primary" size="lg" disabled={submitting}>
+                    <Button type="submit" variant="primary" size="lg" loading={submitting}>
                       {submitting ? "Sending…" : "Send enquiry"}
                     </Button>
                   </form>
@@ -338,43 +319,42 @@ export function ContactEnquirySection() {
             </Card>
           </div>
 
-          <div className="lg:col-span-5">
+          <aside aria-labelledby="contact-details-heading" className="lg:col-span-5">
             <Card className="bg-[var(--hm-bg-subtle)]">
-              <CardHeader>
-                <Badge variant="placeholder" className="w-fit">
-                  Unverified Office Placeholders
-                </Badge>
-                <CardTitle className="mt-2 text-xl">
-                  Practice Contact Details
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-[var(--hm-ink-body)]">
-                <div className="flex items-start gap-3">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                  <span>{BUSINESS_PLACEHOLDER.officeAddress}</span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                  <span>{BUSINESS_PLACEHOLDER.phone}</span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                  <span>{BUSINESS_PLACEHOLDER.email}</span>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
-                  <span>{BUSINESS_PLACEHOLDER.officeHours}</span>
-                </div>
-                <p className="border-t border-[var(--hm-border-subtle)] pt-4 text-xs text-[var(--hm-ink-muted)]">
-                  Looking for structured pathway intake? Try the{" "}
-                  <Link href="/smart-assessment" className="font-semibold text-[var(--hm-primary)] underline">
-                    Smart Assessment
+              <CardContent className="space-y-4 p-6 text-base text-[var(--hm-ink-body)] sm:p-8">
+                <h2 id="contact-details-heading" className="font-editorial text-xl font-semibold text-[var(--hm-primary)]">
+                  Other ways to reach us
+                </h2>
+                <p className="flex items-start gap-3">
+                  <MapPin className="mt-1 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+                  <span>{b.officeAddress}</span>
+                </p>
+                <p className="flex items-start gap-3">
+                  <Phone className="mt-1 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+                  <a href={`tel:${b.phone.replace(/\s+/g, "")}`} className="font-medium text-[var(--hm-primary)] underline underline-offset-2">
+                    {b.phone}
+                  </a>
+                </p>
+                <p className="flex items-start gap-3">
+                  <Mail className="mt-1 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+                  <a href={`mailto:${b.email}`} className="font-medium text-[var(--hm-primary)] underline underline-offset-2">
+                    {b.email}
+                  </a>
+                </p>
+                <p className="flex items-start gap-3">
+                  <Clock className="mt-1 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
+                  <span>{b.officeHours}</span>
+                </p>
+                <p className="border-t border-[var(--hm-border-subtle)] pt-4 text-sm">
+                  Not sure which visa fits? Try the{" "}
+                  <Link href="/smart-assessment" className="font-semibold text-[var(--hm-primary)] underline underline-offset-2">
+                    visa assessment
                   </Link>
                   .
                 </p>
               </CardContent>
             </Card>
-          </div>
+          </aside>
         </div>
       </Container>
     </section>

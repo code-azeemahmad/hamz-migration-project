@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConsultationBookingFlow } from "@/components/public/consultation-booking-flow";
 import { ContactEnquirySection } from "@/components/public/contact-enquiry-form";
 import { SmartAssessmentWizard } from "@/components/public/smart-assessment-wizard";
@@ -25,6 +25,10 @@ const ACCEPTED = {
   },
   error: null,
 };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 beforeEach(() => {
   submitPublicEnquiry.mockReset().mockResolvedValue(ACCEPTED);
@@ -127,9 +131,14 @@ describe("ContactEnquirySection", () => {
     const { container } = render(<ContactEnquirySection />);
     expect(container.querySelector('input[type="file"]')).toBeNull();
 
-    // Submit empty form
+    // Submit empty form: one summary, each field marked and described, focus on the first.
     fireEvent.click(screen.getByRole("button", { name: /Send enquiry/i }));
-    expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Please fix \d+ problems below/);
+    const name = screen.getByLabelText(/Full Name/i);
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(name).toHaveAccessibleDescription(/.+/);
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(screen.getByLabelText(/Your message/i)).toHaveAttribute("aria-invalid", "true");
     expect(submitPublicEnquiry).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText(/Full Name/i), {
@@ -138,10 +147,10 @@ describe("ContactEnquirySection", () => {
     fireEvent.change(screen.getByLabelText(/Email Address/i), {
       target: { value: "ali@example.invalid" },
     });
-    fireEvent.change(screen.getByLabelText(/Enquiry Category/i), {
+    fireEvent.change(screen.getByLabelText(/^Topic/i), {
       target: { value: "General Migration Question" },
     });
-    fireEvent.change(screen.getByLabelText(/Enquiry Message/i), {
+    fireEvent.change(screen.getByLabelText(/Your message/i), {
       target: { value: "General enquiry regarding skilled visa consultation." },
     });
     fireEvent.click(screen.getByRole("checkbox"));
@@ -161,36 +170,87 @@ describe("ContactEnquirySection", () => {
 });
 
 describe("ConsultationBookingFlow", () => {
-  it("keeps ADR-004 OPEN, enforces ADR-016 without public uploads, excludes WhatsApp, and navigates 4 steps", () => {
+  const TYPE_ID = "6b0f1c2e-1111-4a6b-9c1d-000000000030";
+  const CONSULTANT_ID = "7c1e2d3f-2222-4b7c-8d2e-000000000001";
+  const STARTS_AT = "2026-12-14T04:00:00+00:00";
+
+  function mockBookingApi(slots: unknown[]) {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.startsWith("/api/public/booking/consultation-types")) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: TYPE_ID,
+              code: "INITIAL_30",
+              name: "Initial consultation",
+              duration_minutes: 30,
+              buffer_before_minutes: 0,
+              buffer_after_minutes: 15,
+              is_publicly_bookable: true,
+              is_active: true,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({ slots }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("books with live data only: chooses a type, mode and time, then hands off to sign-in with no personal data", async () => {
+    mockBookingApi([
+      {
+        consultant_user_id: CONSULTANT_ID,
+        consultant_name: "Demo Consultant",
+        starts_at: STARTS_AT,
+        ends_at: "2026-12-14T04:30:00+00:00",
+        local_starts_at: "09:00",
+        local_ends_at: "09:30",
+        duration_minutes: 30,
+      },
+    ]);
     const { container } = render(<ConsultationBookingFlow />);
     expect(container.querySelector('input[type="file"]')).toBeNull();
-    expect(screen.queryByText(/WhatsApp/i)).toBeNull();
-    expect(screen.getByText(/ADR-004 OPEN/i)).toBeInTheDocument();
+    expect(screen.queryByText(/WhatsApp|ADR-|ODR-|MOCK-BOOK|\bGiST\b|fail-closed/i)).toBeNull();
+    // No name or email is asked for on the public page.
+    expect(screen.queryByLabelText(/email/i)).toBeNull();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /Continue to Date & Time/i })
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: /Continue to Details/i })
-    );
+    expect(await screen.findByRole("radio", { name: /Initial consultation/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /^Phone/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(
-      screen.getByText(/ADR-016 Security Enforcement/i)
-    ).toBeInTheDocument();
+    // Step 2: no time is preselected, and continuing without one explains why.
+    fireEvent.click(await screen.findByRole("radio", { name: "Pakistan time" }));
+    const time = await screen.findByRole("radio", { name: /with Demo Consultant/ });
+    expect(time).not.toBeChecked();
+    expect(screen.getByRole("heading", { name: /Step 2 of 3/ })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Choose a time to continue.");
+    fireEvent.click(time);
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-    fireEvent.change(screen.getByLabelText(/Full Name/i), {
-      target: { value: "Usman Tariq" },
-    });
-    fireEvent.change(screen.getByLabelText(/Email Address/i), {
-      target: { value: "usman@example.invalid" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Review Summary/i }));
-    fireEvent.click(
-      screen.getByRole("button", { name: /Confirm Preview Slot/i })
-    );
+    // Step 3: review, nothing booked yet, sign-in link carries only ids and choices.
+    expect(screen.getByText(/This time is not booked yet/)).toBeInTheDocument();
+    const review = container.querySelector("dl")!;
+    expect(within(review).getByText("Phone")).toBeInTheDocument();
+    expect(within(review).getByText("Demo Consultant")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Sign in to confirm/ });
+    const redirect = decodeURIComponent(new URL(link.getAttribute("href")!, "http://x").searchParams.get("redirect")!);
+    expect(redirect).toContain(`type=${TYPE_ID}`);
+    expect(redirect).toContain(`consultant=${CONSULTANT_ID}`);
+    expect(redirect).toContain("mode=PHONE");
+    expect(redirect).toContain("tz=Asia/Karachi");
+    expect(redirect).not.toMatch(/@|name=|email=/);
+  });
 
-    expect(
-      screen.getByText(/Consultation Slot Preview Selected \(MOCK-BOOK-2026-019\)/i)
-    ).toBeInTheDocument();
+  it("shows no made-up times when a day has none", async () => {
+    mockBookingApi([]);
+    render(<ConsultationBookingFlow />);
+    await screen.findByRole("radio", { name: /Initial consultation/ });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/No free times on this day/)).toBeInTheDocument();
+    expect(screen.queryAllByRole("radio", { name: /with / })).toHaveLength(0);
   });
 });

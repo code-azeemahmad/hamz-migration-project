@@ -4,11 +4,12 @@ import { AuthProvider } from "@/components/auth/auth-provider";
 
 export const metadata: Metadata = {
   title: {
-    default: "HAMZ Migration | Australian Visa & Migration Pathways (Preview)",
-    template: "%s | HAMZ Migration (Preview)",
+    default: "HAMZ Migration | Australian migration and study services, Melbourne",
+    template: "%s | HAMZ Migration",
   },
   description:
-    "Local frontend preview for HAMZ Migration. Content uses unverified placeholders pending owner and legal sign-off.",
+    "Australian visa and study guidance from a registered migration agent in Melbourne, for applicants in Australia and Pakistan.",
+  // Not yet launched (ODR-009): keep search engines out until the owner approves launch.
   robots: {
     index: false,
     follow: false,

@@ -9,9 +9,9 @@ test.describe("Public contact form", () => {
     const fill = async () => {
       await page.getByLabel(/Full Name/i).fill(`E2E Contact ${f.uid}`);
       await page.getByLabel(/Email Address/i).fill(email);
-      await page.getByLabel(/Enquiry Category/i).selectOption("General Migration Question");
+      await page.getByLabel(/^Topic/i).selectOption("General Migration Question");
       await page
-        .getByLabel(/Enquiry Message/i)
+        .getByLabel(/Your message/i)
         .fill("Synthetic end-to-end enquiry about skilled migration options.");
       await page.getByRole("checkbox").check();
     };

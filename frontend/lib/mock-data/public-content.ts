@@ -8,10 +8,10 @@ import type {
 } from "@/types/public";
 
 export const PUBLIC_NAV_ITEMS: NavItem[] = [
-  { label: "Home", href: "/" },
-  { label: "Our Services", href: "/services" },
-  { label: "Visa Pathways", href: "/#visa-pathways" },
-  { label: "About Us", href: "/about" },
+  { label: "Services", href: "/services" },
+  { label: "Study in Australia", href: "/study-in-australia" },
+  { label: "ART & appeals", href: "/art-appeals" },
+  { label: "About", href: "/about" },
   { label: "Contact", href: "/contact" },
 ];
 
@@ -52,34 +52,29 @@ export const VISA_PATHWAYS_MOCK: VisaPathway[] = [
   {
     id: "subclass-189",
     subclass: "Subclass 189",
-    title: "Skilled Independent Visa",
-    summary:
-      "Points-tested permanent pathway for invited skilled workers without state or employer sponsorship.",
+    title: "Skilled Independent visa",
+    summary: "A points-tested permanent visa for invited skilled workers. No sponsor or nomination needed.",
     href: "/services#skilled-migration",
   },
   {
     id: "subclass-190",
     subclass: "Subclass 190",
-    title: "Skilled Nominated Visa",
-    summary:
-      "Permanent pathway supported by an Australian state or territory government nomination.",
+    title: "Skilled Nominated visa",
+    summary: "A permanent visa for skilled workers nominated by an Australian state or territory.",
     href: "/services#skilled-migration",
   },
   {
     id: "subclass-482",
     subclass: "Subclass 482",
-    title: "Skills in Demand Visa",
-    summary:
-      "Employer-sponsored temporary skilled pathway; exact stream details subject to MARA review.",
+    title: "Skills in Demand visa",
+    summary: "A temporary visa for skilled workers sponsored by an Australian employer.",
     href: "/services#employer-sponsored",
-    verificationNote: "Terminology pending MARA sign-off (LBV-08)",
   },
   {
     id: "subclass-500",
     subclass: "Subclass 500",
-    title: "Student Visa",
-    summary:
-      "Study in Australia pathway covering course alignment, genuine student preparation, and extensions.",
+    title: "Student visa",
+    summary: "For full-time study in Australia, from choosing a course to planning what comes next.",
     href: "/study-in-australia",
   },
 ];
@@ -87,98 +82,97 @@ export const VISA_PATHWAYS_MOCK: VisaPathway[] = [
 export const CORE_SERVICES_MOCK: ServiceCategory[] = [
   {
     id: "skilled",
-    title: "Skilled Migration Pathways",
+    title: "Skilled migration",
     description:
-      "Structured pathway planning across Subclass 189, 190, and regional skilled streams with clear documentation milestones.",
+      "For skilled workers looking at permanent or regional visas, such as subclasses 189, 190 and 491.",
     href: "/services#skilled-migration",
     highlights: [
       "Skills assessment planning",
-      "EOI & state nomination readiness",
-      "Points strategy review (non-automated)",
+      "Expression of interest and state nomination",
+      "Checking your points with you",
     ],
   },
   {
     id: "study",
     title: "Study in Australia",
     description:
-      "Guidance for Subclass 500 applicants connecting education goals with compliant post-study options.",
+      "For students applying for a subclass 500 visa, from choosing a course to options after graduation.",
     href: "/study-in-australia",
     highlights: [
-      "Institution & pathway alignment",
-      "Genuine Student narrative preparation",
-      "Post-study progression planning",
+      "Course and provider choice",
+      "Genuine Student requirement",
+      "Options after you graduate",
     ],
   },
   {
     id: "employer-family",
-    title: "Employer Sponsored & Family",
+    title: "Employer sponsored and family",
     description:
-      "Support for Subclass 482 employer sponsorship and partner or family visa preparation.",
+      "For workers with an employer willing to sponsor them, and for partners and family of Australians.",
     href: "/services#employer-sponsored",
     highlights: [
-      "Nomination & sponsorship coordination",
-      "Partner & family evidence checklists",
-      "Bridging & condition awareness",
+      "Sponsorship and nomination",
+      "Partner and family evidence",
+      "Bridging visas and conditions",
     ],
   },
   {
     id: "art-appeals",
-    title: "ART & Refusal Reviews",
+    title: "Refusals and ART appeals",
     description:
-      "Careful case review for visa refusals, cancellations, and Administrative Review Tribunal (ART) submissions.",
+      "For people whose visa was refused or cancelled and who are considering a review at the Administrative Review Tribunal.",
     href: "/art-appeals",
     highlights: [
-      "Decision-record review",
-      "Strict statutory deadline triage",
-      "Structured submission preparation",
+      "Reading the decision record",
+      "Checking review deadlines early",
+      "Preparing your submission",
     ],
   },
 ];
 
 export const HOW_IT_WORKS_MOCK: ProcessStep[] = [
   {
-    stepNumber: "01",
-    title: "Submit Smart Assessment or Enquiry",
+    stepNumber: "1",
+    title: "Tell us about your situation",
     description:
-      "Share your migration goal and current location via a guided intake form. No sensitive passport numbers or files are collected publicly.",
+      "Send an enquiry or answer the assessment questions. We don't ask for documents at this stage.",
   },
   {
-    stepNumber: "02",
-    title: "Timezone-Aware Consultation",
+    stepNumber: "2",
+    title: "Book a consultation",
     description:
-      "Review consultation options with clear PKT (Asia/Karachi) and Melbourne (AEST/AEDT) scheduling visibility once booking opens.",
+      "Choose a time online, shown in Pakistan and Melbourne time. Meet online, by phone or in Melbourne.",
   },
   {
-    stepNumber: "03",
-    title: "Authenticated Portal & Document Vault",
+    stepNumber: "3",
+    title: "Talk through your options",
     description:
-      "After engagement, upload identity and supporting evidence exclusively inside your private authenticated Applicant Portal.",
+      "Your agent explains the visas that may suit you, what each one involves and what to prepare.",
   },
   {
-    stepNumber: "04",
-    title: "Registered Agent Review & Case Tracking",
+    stepNumber: "4",
+    title: "Follow your case online",
     description:
-      "Track approved client-visible milestones, document requests, and secure portal communications with audit transparency.",
+      "As a client, you share documents, see progress and message your agent in your private account.",
   },
 ];
 
 export const TRUST_PILLARS_MOCK: TrustPillar[] = [
   {
     id: "omara",
-    title: "Professional Accountability",
-    description:
-      "Designed around Registered Migration Agent practice workflows and transparent scope boundaries (MARN details pending verification).",
+    title: "Registered migration agent",
+    description: `${BUSINESS_PLACEHOLDER.leadConsultantName} is registered with OMARA (${BUSINESS_PLACEHOLDER.marnDisplay}). You can check any agent's registration at mara.gov.au.`,
   },
   {
-    id: "residency",
-    title: "Australian Privacy Focus",
+    id: "privacy",
+    title: "Your documents stay private",
     description:
-      "Architected with strict Australian data residency priorities and zero public document upload exposure (ADR-016).",
+      "We never ask for documents on the public website. Clients upload them to a private account.",
   },
   {
     id: "timezone",
-    title: "Australia & Pakistan Ready",
+    title: "Australia and Pakistan",
     description:
-      "Built for applicants across Pakistan and Australia with unambiguous IANA timezone scheduling across PKT and AEST/AEDT.",
+      "Consultations online, by phone or in Melbourne, with every time shown in both Pakistan and Melbourne time.",
   },
 ];
