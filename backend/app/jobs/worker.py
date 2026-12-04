@@ -20,8 +20,12 @@ from app.models.intake import Applicant
 from app.models.operations import BackgroundJob
 from app.repositories.appointment_repo import AppointmentRepository
 from app.repositories.notification_repo import NotificationRepository
+from app.scanner.guardduty import GuardDutyVerdictReader, VerdictReader
 from app.security.encryption import LocalFernetEncryptor, SecretEncryptor
+from app.services.document_service import DocumentService
 from app.services.notification_service import NotificationService
+from app.storage.factory import get_storage
+from app.storage.s3 import S3StorageProvider
 
 logger = logging.getLogger("hamz.jobs.worker")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -295,10 +299,42 @@ class BackgroundJobRunner:
         current_time = now or datetime.now(UTC)
         reminders_count = self.process_reminders(max_reminders=max_reminders, now=current_time)
         jobs_count = self.process_batch(max_jobs=max_jobs, now=current_time)
+        scans_resolved = self.process_pending_scans(now=current_time)
         return {
             "reminders_processed": reminders_count,
             "jobs_processed": jobs_count,
+            "scans_resolved": scans_resolved,
         }
+
+    # -------------------------------------------------------------------------
+    # 3. Asynchronous malware verdicts (GuardDuty Malware Protection for S3, ODR-008)
+    # -------------------------------------------------------------------------
+    def process_pending_scans(
+        self,
+        reader: VerdictReader | None = None,
+        batch_size: int = 20,
+        now: datetime | None = None,
+    ) -> int:
+        """Resolve quarantined document versions whose malware verdict has arrived.
+
+        Runs only in `guardduty_s3` scanner mode (or when a reader is injected by tests).
+        Returns the number of versions finalised (clean, infected or failed).
+        """
+        if reader is None:
+            if get_settings().scanner_mode != "guardduty_s3":
+                return 0
+            storage = get_storage()
+            if not isinstance(storage, S3StorageProvider):
+                logger.error("guardduty_s3 scanner mode requires the S3 storage backend")
+                return 0
+            reader = GuardDutyVerdictReader(storage)
+        stats = DocumentService(self._db, storage=get_storage()).sweep_pending_scans(
+            reader, batch_size=batch_size, now=now
+        )
+        resolved = stats["clean"] + stats["infected"] + stats["failed"]
+        if resolved:
+            logger.info("Resolved %d pending malware scans: %s", resolved, stats)
+        return resolved
 
 
 def run_worker_loop(once: bool = False, batch_size: int = 10, poll_interval: float = 2.0) -> None:

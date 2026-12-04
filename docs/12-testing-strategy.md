@@ -47,5 +47,10 @@ Backend suites run destructive operations (including `alembic downgrade base`). 
 - Create or reset the local test database with `backend/scripts/create_local_test_db.sh [--reset]`, then run with `MIGRATION_DATABASE_URL`/`DATABASE_URL` pointing at `hamz_test`, `alembic upgrade head`, and `pytest`.
 - CI provisions its PostgreSQL service as `hamz_test`.
 
+### 4b. Frontend test tiers
+- **`npm test`** (CI, the default) runs self-contained Vitest suites: components, the BFF client and route handlers with mocked fetch. It needs no backend.
+- **`npm run test:integration`** is opt-in (`HAMZ_BFF_INTEGRATION=1`). It runs the five BFF integration suites (`tests/bff-{auth,cases,documents,appointments}-integration.test.ts` and `tests/bff-notifications.test.ts`). These seed data through `backend/.venv/bin/python` and call the live backend on `:8000`. Start the local backend first, and run from a shell **without** backend `DATABASE_URL` exported, so seeding and the backend use the same database. CI does not run them: it has no backend venv or server.
+- **`npm run test:e2e`** (Playwright) starts its own isolated backend (`hamz_test`, `:8001`) and production web build (`:3101`). It covers the live browser → BFF → API flows.
+
 ## 5. Evidence
 Record command, environment, commit, result and known exclusions. Do not claim a test passed if it was not run. A green test suite is not proof of legal compliance or absence of vulnerabilities.

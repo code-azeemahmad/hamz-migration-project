@@ -1,0 +1,117 @@
+# HAMZ Migration production stack on one EC2 t4g.small (2 GB RAM), ODR-008.
+#
+# Not used locally. Images come from ECR; configuration comes from Parameter Store via
+# deploy/fetch-params.sh, which writes one env file per service under /etc/hamz (mode
+# 600, root-owned). Each service receives only its own parameters.
+#
+#   sudo ./deploy/deploy.sh <image-tag>
+#
+# Memory limits total ~1.5 GB, leaving ~0.5 GB for the OS, Docker and the SSM and
+# CloudWatch agents.
+name: hamz
+
+x-logging: &logging
+  driver: awslogs
+  options:
+    awslogs-region: ap-southeast-2
+    awslogs-group: /hamz/prod/app
+    awslogs-create-group: "false"
+    tag: "{{.Name}}"
+
+x-hardening: &hardening
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  caddy:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?}/hamz-caddy:${IMAGE_TAG:?}
+    cap_add:
+      - NET_BIND_SERVICE
+    ports:
+      - "443:443"
+    env_file: /etc/hamz/caddy.env
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - edge
+
+  web:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?}/hamz-web:${IMAGE_TAG:?}
+    env_file: /etc/hamz/web.env
+    environment:
+      INTERNAL_API_BASE_URL: http://api:8000
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=10001,gid=10001
+    mem_limit: 512m
+    depends_on:
+      api:
+        condition: service_healthy
+    networks:
+      - edge
+      - backend
+
+  api:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?}/hamz-api:${IMAGE_TAG:?}
+    env_file: /etc/hamz/api.env
+    environment:
+      # Only the web container can reach the API (no published port).
+      FORWARDED_ALLOW_IPS: "*"
+      WEB_CONCURRENCY: "2"
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    networks:
+      - backend
+
+  worker:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?}/hamz-api:${IMAGE_TAG:?}
+    command: ["python", "-m", "app.jobs.worker", "--poll-interval", "5"]
+    env_file: /etc/hamz/api.env
+    tmpfs:
+      - /tmp
+    mem_limit: 320m
+    healthcheck:
+      disable: true
+    networks:
+      - backend
+
+  # One-off: `docker compose --profile migrate run --rm migrate` (deploy/migrate.sh).
+  # Uses the migration role; the running app never holds DDL rights (SEC-16).
+  migrate:
+    <<: *hardening
+    image: ${ECR_REGISTRY:?}/hamz-api:${IMAGE_TAG:?}
+    profiles: ["migrate"]
+    command: ["alembic", "upgrade", "head"]
+    env_file: /etc/hamz/migrate.env
+    restart: "no"
+    tmpfs:
+      - /tmp
+    healthcheck:
+      disable: true
+    networks:
+      - backend
+
+networks:
+  edge: {}
+  backend: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

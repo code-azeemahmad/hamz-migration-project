@@ -27,6 +27,27 @@ Per **`ODR-005` (2026-11-28)**, document management is built locally first using
 - **`ScannerProvider` Abstraction:** Malware scanning is abstracted via `ScannerProvider` (`scan_file`, `scan_bytes`). The local implementation uses open-source ClamAV daemon (`clamd`) or signature/heuristic scanning with EICAR test signature detection.
 - **Zero Cloud Coupling:** WP11 runs entirely locally with zero AWS credentials, network calls, or cloud costs.
 
+### 2b. AWS storage and asynchronous malware verdicts (`ODR-008`, implemented locally, not deployed)
+- **`S3StorageProvider`** (`backend/app/storage/s3.py`) is selected with `STORAGE_BACKEND=s3`. Its behaviour:
+  - Keys must match `^(quarantine|clean|rejected)/<hex id>$`. The existing local partition name `clean/` is kept, rather than a new `vault/`.
+  - Every write and copy sends SSE-KMS with the configured key ARN.
+  - `move` is copy-then-delete.
+  - `get_tags` reads the GuardDuty verdict tag.
+  - It is tested against moto.
+- **Uploads still stream through the BFF and API** (bounded by `max_upload_size_bytes`). Presigned browser uploads (§3, steps 5–6) are **not** implemented, and the API remains the only writer.
+- **`SCANNER_MODE=guardduty_s3`** (`backend/app/scanner/guardduty.py`):
+  1. The upload runs the synchronous local signature, MIME and heuristic checks. A mismatched or dangerous file is rejected at once.
+  2. Otherwise the object stays in `quarantine/`. The document and version are `SCANNING` / `QUARANTINED`, and the document request is not yet `RECEIVED`.
+  3. GuardDuty Malware Protection for S3 (plan scoped to `quarantine/`) tags the object `GuardDutyMalwareScanStatus`.
+  4. The worker (`BackgroundJobRunner.process_pending_scans` → `DocumentService.sweep_pending_scans` / `resolve_pending_scan`) reads the tag:
+     - `NO_THREATS_FOUND` → move to `clean/`, `CLEAN`/`AVAILABLE`. For a first version, the request becomes `RECEIVED`. For a later version, the document pointer moves to it only if it is the newest.
+     - `THREATS_FOUND` → move to `rejected/`, `INFECTED`, hidden from the client, audit `DOCUMENT_MALWARE_DETECTED`.
+     - `UNSUPPORTED`, `ACCESS_DENIED`, `FAILED`, an unknown value, a missing object, or no tag after `ASYNC_SCAN_TIMEOUT_MINUTES` (30) → `SCAN_ERROR`, kept in quarantine.
+  5. Resolution is idempotent and row-locked. A failed DB commit moves the object back to quarantine.
+  6. **Fail closed:** downloads require `CLEAN` + `AVAILABLE`, so nothing is served before an explicit clean verdict. The portal shows "Being checked".
+- **Migration `0012_document_version_file_meta`** adds nullable `original_filename` and `content_type` to `document_versions`. A version promoted later then carries its own name and type, and historical versions download with their own type.
+- Deployed environments (staging/production) must use `STORAGE_BACKEND=s3`, a bucket, a KMS key, no custom endpoint, `SCANNER_MODE=guardduty_s3` and region `ap-southeast-2`. The settings validator enforces this.
+
 ## 3. Upload workflow
 1. Applicant selects file.
 2. Frontend requests upload initialisation.

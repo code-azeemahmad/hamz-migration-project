@@ -1,5 +1,24 @@
 # Network and AWS Infrastructure Architecture
 
+> **Current target: ODR-008 lean topology (2026-12-04, not provisioned).** This section
+> replaces the ALB/NAT/private-EC2 design further below, which remains the growth path.
+
+## 0. ODR-008 lean topology
+- **VPC** `10.40.0.0/16` across two AZs.
+- **Public subnet (AZ a):** only the app host, with an Elastic IP. Its security group allows **443 only from the CloudFront origin-facing managed prefix list** and has no SSH rule. Admin access is through SSM Session Manager.
+- **Private subnets (AZ a and b):** RDS only. A DB subnet group needs two AZs even though the instance is single-AZ. These subnets have no route to the internet.
+- **No NAT gateway.** The host egresses through its own public IPv4. The S3 gateway endpoint (free) keeps document traffic on the AWS network.
+- **Request path:** viewer → CloudFront (TLS 1.2+, WAF from the flat-rate plan) → `origin.<domain>:443` → Caddy (ACME certificate via Route 53 DNS-01) → `web` (Next.js BFF) → `api` (FastAPI, never published) → RDS and S3.
+- **Origin lock:**
+  - The prefix-list security group rule.
+  - CloudFront adds a secret `X-Origin-Verify` header that Caddy requires; otherwise Caddy returns 403.
+  - Caddy trusts `X-Forwarded-For` only from CloudFront ranges and replaces it with the verified client IP.
+- **RDS** accepts 5432 only from the app security group and enforces TLS (`rds.force_ssl=1`).
+- **IMDSv2 is required.** The hop limit is 2 so containers can use the instance role.
+
+---
+
+
 ## 1. Proposed AWS region
 Primary region proposed by the source brief: `ap-southeast-2` (Sydney). This is a design choice pending business approval and a full data-location review.
 

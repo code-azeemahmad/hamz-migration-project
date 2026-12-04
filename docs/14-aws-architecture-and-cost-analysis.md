@@ -1,5 +1,44 @@
 # AWS Service Selection, Architecture & Cost Optimization Analysis
 
+> **Current target: ODR-008 lean baseline (2026-12-04).** One EC2 host, a single-AZ RDS
+> database and no NAT gateway, with a target under US$60/month. Nothing has been
+> provisioned, and provisioning still needs owner approval (ODR-007). The sections
+> below §0 are the earlier Phase 1 analysis. Fargate, ALB, NAT, Multi-AZ and a
+> separate staging account are now the **growth path**, not the baseline.
+
+## 0. ODR-008 lean baseline (Sydney, `ap-southeast-2`)
+
+| Component | Choice | USD/month |
+|---|---|---|
+| Compute | EC2 `t4g.small` (2 GB, arm64, AL2023), standard CPU credits, Docker Compose: `caddy`, `web`, `api`, `worker` | 15.48 |
+| Host disk | 30 GB gp3, KMS-encrypted; weekly DLM snapshots (keep 4) | 2.88 + snapshots |
+| Public IPv4 | Elastic IP on the host (replaces NAT for egress) | 3.65 |
+| Database | RDS PostgreSQL 16 `db.t4g.micro`, single-AZ, 20 GB gp3, 7-day PITR, deletion protection | 18.25 + 2.76 |
+| Documents | S3 with SSE-KMS and bucket key, versioning, Block Public Access; S3 gateway endpoint (free) | ~0.50 |
+| Malware scan | GuardDuty Malware Protection for S3 on `quarantine/` (asynchronous tag verdict) | < 1 (est.) |
+| Keys/secrets | 1 KMS CMK; SSM Parameter Store SecureString (standard tier, free); RDS master secret in Secrets Manager (break-glass) | 1.00 + 0.40 |
+| Edge | CloudFront flat-rate **Free** plan (CDN + WAF + DDoS); Caddy terminates origin TLS | 0 (Pro: 15) |
+| Email | SES (Sydney), configuration set, DKIM | < 1 |
+| Ops | CloudWatch Logs 30-day retention, alarms, CloudTrail (first trail), Budgets alerts at US$60, Route 53 zone, ECR (keep 5 images) | ~4–6 |
+| **Total** | | **≈ 48–55** (≈ 63–70 if CloudFront Pro is needed) |
+
+Prices for EC2, EBS, RDS, public IPv4, S3 and KMS were checked against the AWS Price
+List API on 2026-12-04. Lines marked as estimates must be checked again before go-live.
+Full detail and risks are in
+`project-management/AWS_PRODUCTION_TRANSITION_PLAN.md` (Parts L1–L4).
+
+**What we accept with this design:**
+- An AZ or host failure means downtime until the host is restored or recovered. EC2 auto-recovery covers hardware faults, and RDS PITR keeps us within ADR-013 (RPO 1 h, RTO 4 h).
+- There is no staging environment. The first production build runs a synthetic-data acceptance test and is wiped before any real data.
+- 2 GB of RAM limits growth. The first step up is `t4g.medium` (+US$15.5).
+
+**Growth path (unchanged design, deferred):** ALB plus ECS Fargate, Multi-AZ RDS, NAT or VPC endpoints for private compute, and a separate staging account.
+
+**Infrastructure as code:** `infra/terraform/` describes the topology. It has been validated offline only, never planned or applied.
+
+---
+
+
 **Status:** Phase 1 Baseline (`PROPOSED` — no AWS resources provisioned)  
 **Target Region (`ADR-009`):** `ap-southeast-2` (Sydney, Australia)  
 **Compliance Context:** Australian Privacy Principles (APPs) and sensitive immigration/identity document handling (`docs/10-data-residency-compliance.md`).

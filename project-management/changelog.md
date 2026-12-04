@@ -2,6 +2,66 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-04 (ODR-008 — Lean AWS under US$60/month: adapters, containers, Terraform; local, $0, nothing created in AWS)
+- **Decision recorded:** `ODR-008` in `decisions.md`. Supabase rejected; AWS kept in a lean shape:
+  - one EC2 `t4g.small` running Docker Compose, single-AZ RDS `db.t4g.micro`, no NAT/ALB/Fargate;
+  - GuardDuty Malware Protection for S3;
+  - no AWS staging;
+  - CloudFront flat-rate Free plan + Caddy.
+
+  ADR-010 amended (Caddy is the single proxy); the ADR-017 cost baseline is superseded. **No provisioning authorised** (ODR-007 still needs approval).
+- **Cost:** ≈ US$48–55/month (≈ 63–70 if CloudFront Pro is needed). EC2, EBS, RDS, IPv4, S3 and KMS prices were checked against the AWS Price List API (read-only). Detail in `AWS_PRODUCTION_TRANSITION_PLAN.md` Parts L1–L4; the WP14A design is kept as the growth path.
+- **Backend adapters:**
+  - `app/storage/s3.py` `S3StorageProvider`: SSE-KMS on every write and copy, strict `quarantine|clean|rejected/<hex>` keys, tag reads.
+  - `app/storage/factory.py`: `STORAGE_BACKEND=local|s3`, with path-style addressing for local emulators.
+  - `app/scanner/guardduty.py`: `GuardDutyS3Scanner` keeps the local signature/MIME checks and otherwise returns `PENDING`; `GuardDutyVerdictReader` maps the tag and treats unknown values as `FAILED`.
+  - `DocumentService`: pending upload and pending new-version paths; `resolve_pending_scan`, which is idempotent and row-locked and moves the object back if a commit fails; `sweep_pending_scans` with a timeout to `SCAN_ERROR` and per-object error isolation.
+  - Worker `process_pending_scans` runs only in `guardduty_s3` mode.
+- **Migration `0012_document_version_file_meta`:** nullable `original_filename` and `content_type` on `document_versions`. A promoted version carries its own name and type, and historical downloads use their own type.
+- **SES:** `AmazonSESEmailProvider` now uses the SES v2 `SendEmail` API with a configuration set and a template tag.
+  - Errors return retryable results that carry only AWS error codes, never recipient or content.
+  - It fails closed (`AWS_SES_NOT_AUTHORIZED`) outside staging/production unless a client is injected.
+- **Settings:** staging/production now require `STORAGE_BACKEND=s3` with a bucket, `S3_KMS_KEY_ID`, no custom S3 endpoint, `SCANNER_MODE=guardduty_s3` and `AWS_REGION=ap-southeast-2`.
+- **Containers:**
+  - `backend/Dockerfile`: multi-stage, venv copy, non-root UID 10001, root-owned code, healthcheck, `--proxy-headers` trusted only via `FORWARDED_ALLOW_IPS`.
+  - `frontend/Dockerfile`: Next.js `output: "standalone"`, non-root, `NEXT_PUBLIC_SITE_URL` build argument.
+  - `deploy/docker-compose.prod.yml`: read-only, cap-drop ALL, `no-new-privileges`, awslogs, memory limits for 2 GB.
+  - `deploy/caddy/`: DNS-01 via Route 53; trusts `X-Forwarded-For` only from CloudFront and rewrites it to the verified client IP; `X-Origin-Verify` lock.
+  - `deploy/fetch-params.sh`: Parameter Store → per-service env files, mode 600.
+  - `deploy/migrate.sh` and `deploy/deploy.sh`.
+  - `deploy/docker-compose.rehearsal.yml` and `rehearsal-verify.sh`: local production rehearsal using the moto S3 emulator. MinIO images are no longer on Docker Hub.
+- **Terraform** `infra/terraform/`: network, compute, database, storage + GuardDuty plan, edge, email, ops, GitHub OIDC deploy role. `fmt` and `validate` pass offline (Terraform 1.17.3, AWS provider 6.75.0); no NAT, ALB, ECS or Multi-AZ resources. **Not planned, not applied.**
+- **CI/CD:**
+  - `.github/workflows/deploy.yml`: manual, inert unless `HAMZ_DEPLOY_ENABLED`, `production` environment, OIDC, arm64 build, SSM Run Command with no Git credentials on the host.
+  - `ci.yml`: new offline Terraform job.
+- **Docs:**
+  - `docs/02` §7b, `docs/03` §0, `docs/09` §2b, `docs/10` §3a, `docs/11` §0, `docs/13` §0, `docs/14` §0.
+  - Gap register: SEC-08 (CloudFront WAF + client-IP integrity), SEC-13, SEC-14 (GuardDuty chosen, implemented locally), SEC-15.
+  - `tasks.md` `HM-029`.
+- **Tests:** new `backend/tests/test_aws_lean_adapters.py` (28 tests): moto S3 contract and key guard, GuardDuty tag mapping, scanner, settings validators, lifecycle on `hamz_test` (clean promotion, infected, timeout, pending new version, error isolation), SES Stubber.
+- **Verification evidence (2026-12-04):**
+
+  | Check | Result |
+  |---|---|
+  | Backend tests (`hamz_test` at `0012`) | **139/139** |
+  | ruff, ruff format, mypy | clean |
+  | Frontend tsc, ESLint | clean |
+  | Vitest | **115/115** |
+  | Playwright (includes `next build` with standalone output) | **8/8** |
+  | Terraform `fmt -check`, `validate` | pass |
+  | Production images (`backend/Dockerfile`, `frontend/Dockerfile`) | build |
+  | Local rehearsal (`deploy/rehearsal-verify.sh`) | **pass**: HTTPS 200 with HSTS via Caddy; `/login`, `/contact` and `/smart-assessment` 200; API unpublished; api/worker/web read-only as UID 10001; upload → `quarantine/` (SCANNING) → simulated GuardDuty tag → worker container promoted it to `clean/` (CLEAN/AVAILABLE) |
+
+  The rehearsal found and fixed two rehearsal-only issues: local email previews need a writable `/app/storage` (tmpfs), and bucket init was not idempotent. The stack was then removed (`down -v`). The `hamz-caddy` production image (xcaddy plugins) has **not** been built yet; build and pin plugin versions at WP-AWS-04L.
+- **Repository defect found and fixed (DEF-ODR8-01):** the root `.gitignore` rule `storage/` also matched the code package `backend/app/storage/`, so `base.py` and `local.py` (WP11) had never been committed. A fresh clone, including GitHub CI, could not import the app. The rule is now anchored (`/storage/`, `/backend/storage/`). Data directories and caches are still ignored, and the package shows as untracked, ready for the next commit. Not changed, but noted: the global `*.png` rule also excludes `frontend/public/images/team/hamza-asghar.png`. A GitHub-built web image would lack the portrait, so the owner should decide whether to commit it.
+- **CI fix (frontend job, failing on `main` before this work):** five Vitest BFF integration suites need `backend/.venv` and a live backend on `:8000`, which the frontend CI job does not have (`.venv/bin/python: not found`). They are now opt-in (`HAMZ_BFF_INTEGRATION=1`, `npm run test:integration`). `npm test` runs the 58 self-contained tests and the integration command runs the other 57, so the total is still 115 and both modes pass locally. Documented in `docs/12` §4b.
+- **Not done / owner decisions:**
+  - AWS account Paid plan; budget value; domain and DNS move to Route 53; SES production access; CloudFront flat-rate plan eligibility and WAF rate rules;
+  - LBV-08–14 before real data;
+  - approval to provision (WP-AWS-02L onward).
+
+  `hamz_local` was not migrated to `0012` (only `hamz_test` was), and the `hamz-local-backend` container was not rebuilt with the new Dockerfile. No commits made.
+
 ## 2026-12-04 (WP16 — Public forms, client-staff messaging, browser E2E tests; local, synthetic data)
 - **Public contact form** (`/contact`) now submits to `POST /api/v1/public/enquiries` through a new origin-checked BFF route; shows a short reference (`ENQ-xxxxxxxx`), and plain-language messages for duplicates (409), validation (400/422) and origin failures (403). "Preview / no data sent" copy removed.
 - **Smart Assessment** (`/smart-assessment`) now submits to the new `POST /api/v1/public/assessments`: creates a `SMART_ASSESSMENT` enquiry, an `assessments` row (closed `v1` answer schema; only the chosen pathway's answers are sent) and a consent record. Consent and the "not an automated eligibility outcome" acknowledgement are required server-side. Staff see the answers in the enquiry queue (`GET /admin/enquiries/{id}/assessment`).

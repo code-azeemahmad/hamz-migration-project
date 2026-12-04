@@ -59,6 +59,11 @@ def _production_settings(**overrides: object) -> Settings:
         "cookie_secure": True,
         "public_base_url": "https://portal.example.com.au",
         "email_provider_mode": "ses",
+        # ODR-008 lean AWS requirements
+        "storage_backend": "s3",
+        "s3_document_bucket": "hamz-prod-documents",
+        "s3_kms_key_id": "alias/hamz-prod",
+        "scanner_mode": "guardduty_s3",
     }
     values.update(overrides)
     return Settings(**values)  # type: ignore[arg-type]

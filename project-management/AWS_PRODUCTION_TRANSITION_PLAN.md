@@ -1,8 +1,111 @@
 # AWS Production Transition Plan (WP14A Deliverables 4, 5, 6 & 8)
 
 **Date:** 2026-12-04
-**Status:** `PROPOSED — PLANNING ONLY`. No AWS resources were provisioned, no AWS credentials were used for this plan, and no Git changes were committed. Implementation must not begin until the owner approves the **architecture, budget, region, account structure and implementation scope** (see `GOVERNANCE_DECISION_PROPOSAL_ODR-006.md`).
+**Status:** Lean baseline (Parts L1–L4) `APPROVED DIRECTION — ODR-008`; provisioning `NOT AUTHORISED` (`ODR-007` PROPOSED). Original WP14A status: `PROPOSED — PLANNING ONLY`. No AWS resources were provisioned, no AWS credentials were used for this plan, and no Git changes were committed. Implementation must not begin until the owner approves the **architecture, budget, region, account structure and implementation scope** (see `GOVERNANCE_DECISION_PROPOSAL_ODR-006.md`).
 **Inputs:** WP14A review, `PRODUCTION_SECURITY_GAP_REGISTER.md`, `AWS_DISCOVERY_REPORT_2026-12-04.md` (read-only discovery performed earlier the same day), `docs/02, 03, 07, 10, 11, 14`, ODR-001…005.
+
+---
+
+> **Current baseline: lean single-host AWS (`ODR-008`, 2026-12-04).** The owner replaced the WP14A design (Fargate, ALB, NAT, Multi-AZ RDS; ≈ US$330–560/month) with a single-environment setup targeting **≤ US$60/month**. Parts L1–L4 below are current. The original Parts A–D are kept further down under **"Superseded (WP14A) — growth path"** for history and as the scale-up path. Nothing here authorises provisioning (`ODR-007` still `PROPOSED`).
+
+## Part L1: Lean production architecture (ODR-008)
+
+### L1.1 Topology (`ap-southeast-2` only; CloudFront/ACM control plane in `us-east-1`)
+
+```mermaid
+flowchart LR
+    U["Applicants / staff (browser)"] --> CF["CloudFront flat-rate Free plan<br/>(CDN + WAF + DDoS)"]
+    CF -->|"HTTPS 443, CloudFront prefix list only"| EC2
+    subgraph VPC["VPC 10.20.0.0/16 (2 AZs, no NAT)"]
+      subgraph Pub["Public subnet (AZ a)"]
+        EC2["EC2 t4g.small, Docker Compose<br/>caddy → web (Next.js BFF) → api (FastAPI)<br/>worker"]
+      end
+      subgraph Priv["Private subnets (AZ a/b)"]
+        RDS[("RDS PostgreSQL 16<br/>db.t4g.micro single-AZ<br/>7-day PITR")]
+      end
+      S3GW["S3 gateway endpoint (free)"]
+    end
+    EC2 --> RDS
+    EC2 --> S3GW --> S3[("S3 document vault<br/>SSE-KMS, versioned")]
+    S3 --> GD["GuardDuty Malware Protection for S3<br/>(quarantine/ prefix)"]
+    EC2 --> SES["SES (Sydney)"]
+    EC2 --> SSM["SSM Parameter Store / Session Manager"]
+    EC2 --> CW["CloudWatch Logs (30 d)"]
+    EC2 -->|"egress via public IPv4"| G["Google Calendar / Meet APIs"]
+```
+
+- **Host:** EC2 `t4g.small` (2 vCPU burstable, 2 GB), Amazon Linux 2023 ARM, encrypted 30 GB gp3, IMDSv2 required, SSM agent; **no SSH key, port 22 closed**. Security group inbound: 443 from the CloudFront origin-facing managed prefix list only. Outbound: 443 (Google, SES, ECR, SSM, S3) and 5432 to the RDS security group.
+- **Containers (Docker Compose):** `caddy` (origin TLS, only public listener) → `web` (Next.js standalone; the BFF) → `api` (FastAPI, internal network only) and `worker` (outbox/email, reminders, calendar sync, malware-scan verdicts). Memory limits sized for 2 GB.
+- **Database:** RDS PostgreSQL 16 `db.t4g.micro`, single-AZ, 20 GB gp3 (autoscaling cap 50 GB), KMS-encrypted, 7-day automated backups (PITR), deletion protection, not publicly accessible; separate `hamz_app` and `hamz_migration` roles (SEC-16).
+- **Documents:** S3 bucket with Block Public Access, SSE-KMS with bucket key, versioning, non-current-version lifecycle, TLS-only bucket policy, no cross-region replication. Uploads land under `quarantine/`; GuardDuty tags each object (`GuardDutyMalwareScanStatus`); the worker promotes `NO_THREATS_FOUND` objects to `vault/` and rejects the rest (fail closed).
+- **Secrets:** SSM Parameter Store SecureString under `/hamz/prod/*` (KMS), read at container start into a mode-600 env file. No long-lived AWS keys: the host uses an instance profile; CI uses GitHub OIDC.
+- **Edge:** CloudFront flat-rate **Free** plan (1M requests and 100 GB/month, WAF and DDoS protection included); fallback **Pro** (US$15/month). Free Tier accounts may be ineligible: re-check after the Paid-plan upgrade.
+- **Ops:** CloudWatch Logs (awslogs driver, 30-day retention), CloudWatch agent memory/disk metrics, alarms (CPU credits, memory, disk, RDS storage/CPU, 5xx), CloudTrail (first management trail), AWS Budgets **US$60** with 50/80/100% alerts, DLM weekly EBS snapshots, SSM Patch Manager weekly.
+
+### L1.2 Recovery (`ADR-013`: RPO 1 h, RTO 4 h)
+- **Database loss / corruption:** RDS point-in-time restore (≈ 5-minute RPO) to a new instance, then repoint `DATABASE_URL`. Target < 1 h.
+- **Host loss or AZ outage:** rebuild the host from Terraform + latest images in ECR in the other AZ's public subnet; S3 and RDS snapshots are regional. Target < 2 h. RDS AZ outage: restore the latest snapshot/PITR into the other AZ.
+- Restore drill required before go-live and quarterly (runbook `docs/13`).
+
+### L1.3 What was removed and why
+| Removed (WP14A) | Saving/month | Replacement |
+|---|---|---|
+| NAT gateway | ≈ US$45–60 | Host in public subnet with its own IPv4; RDS stays private |
+| ALB | ≈ US$25–40 | Caddy on host; CloudFront in front |
+| Fargate (web/api/worker/clamav) | ≈ US$110–180 | One EC2 host with Docker Compose (`ADR-003`) |
+| Multi-AZ RDS | ≈ US$20–40 | Single-AZ + PITR (`ADR-013` still met) |
+| ClamAV container | (in Fargate) | GuardDuty Malware Protection for S3 |
+| Separate WAF ACL | ≈ US$10–30 | Included in the CloudFront flat-rate plan |
+| Secrets Manager | ≈ US$2–5 | Parameter Store SecureString |
+| Staging environment | ≈ US$120–310 | Local testing + synthetic production acceptance |
+
+## Part L2: Lean cost estimate (USD/month, Sydney, 730 h)
+
+Prices marked ✔ were read from the **AWS Price List API on 2026-12-04** (on-demand, `Asia Pacific (Sydney)`); "est." lines are usage-dependent estimates. GST excluded.
+
+| Line | Unit price | Monthly |
+|---|---|---|
+| EC2 `t4g.small` ✔ | US$0.0212/h | 15.48 |
+| EBS gp3 30 GB ✔ | US$0.096/GB-month | 2.88 |
+| Public IPv4 (host) ✔ | US$0.005/h | 3.65 |
+| RDS `db.t4g.micro` PostgreSQL single-AZ ✔ | US$0.025/h | 18.25 |
+| RDS gp3 20 GB ✔ | US$0.138/GB-month | 2.76 |
+| RDS backups ≤ provisioned size | included | 0.00 |
+| KMS customer-managed key ✔ | US$1/key-month (+US$0.03/10k requests) | 1.00 |
+| S3 Standard ~10 GB ✔ + requests | US$0.025/GB-month | ~0.50 |
+| CloudWatch Logs ~2 GB ingest + storage | est. | 1–3 |
+| EBS snapshots, ECR (~3 GB), Route 53 zone, SES (~1k emails), CloudTrail S3 | est. | 2–3 |
+| GuardDuty Malware Protection for S3 (per GB scanned + per object; price to verify) | est. | < 1 |
+| CloudFront flat-rate **Free** plan | flat | 0.00 |
+| **Total** | | **≈ 48–55** |
+
+- With CloudFront **Pro** (if Free is unavailable): **≈ 63–70**.
+- Upgrade path: `t4g.medium` host (US$0.0424/h ✔, +≈ US$15.5) or `db.t4g.small` (US$0.051/h ✔, +≈ US$19). A 1-year Savings Plan / RDS reservation would cut compute ~30–40% once usage is stable (owner decision).
+- **Cost risks:** CloudWatch log volume (keep `LOG_LEVEL=INFO`, 30-day retention); RDS storage autoscaling; EBS snapshot sprawl (DLM keeps 4); idle Elastic IPs; GuardDuty scanning of large uploads (25 MB cap); exceeding the CloudFront Free plan allowance (plan does not bill overages but may throttle).
+
+## Part L3: Work packages (lean, single environment)
+
+| WP | Scope | Cost | Gate |
+|---|---|---|---|
+| **WP-AWS-01L** (local, $0) | S3 storage adapter, GuardDuty scan-verdict flow, real SES provider, production settings validators, production Dockerfiles, `deploy/` compose + Caddy, Terraform modules (validated offline only), CI workflow (disabled) | $0 | Done locally (2026-12-04, `HM-029`) |
+| **WP-AWS-02L** | Account Paid-plan upgrade, budgets, CloudTrail, IAM Identity Center/MFA, GitHub OIDC role | ≈ $1 | `ODR-007` approval |
+| **WP-AWS-03L** | `terraform apply`: VPC, RDS, S3/KMS/GuardDuty, EC2, SES identity, CloudFront + ACM, Route 53 | ≈ $48–55 from here | Approval + domain/DNS decision |
+| **WP-AWS-04L** | First deploy; **synthetic-data acceptance run** (E2E against production URL), restore drill, then wipe data and rotate secrets | run-rate | Owner acceptance |
+| **WP-AWS-05L** | Live Google Calendar/Meet (closes Phase 6 exception), SES production access | run-rate | `LBV-12`, Google verification |
+| **WP-AWS-06L** | Phase 7 hardening on production-before-launch: permission matrix, rate limiting (`SEC-08`), CSP/HSTS, pen-test style review | run-rate | — |
+| **WP-AWS-07L** | Go-live and hypercare | run-rate | `LBV-08`–`LBV-14` approved; owner go-live |
+
+There is **no staging environment** (`ODR-008`). Pre-production confidence comes from local gates (backend/frontend tests, Playwright E2E, prod-like local compose in `deploy/`) and the WP-AWS-04L synthetic acceptance run on the real stack before any real data is loaded.
+
+## Part L4: Next step
+1. **Owner:** approve `ODR-007` (Paid-plan upgrade, US$60 budget, provisioning go-ahead), confirm DNS for `hamzmigration.com` can move to Route 53 (or delegate a subdomain), and request SES production access when ready.
+2. **Engineering after approval:** WP-AWS-02L then WP-AWS-03L using `infra/terraform/` (first a `terraform plan` reviewed by the owner).
+
+---
+
+# Superseded (WP14A) — growth path
+
+The sections below are the original WP14A plan (Fargate/ALB/NAT/Multi-AZ). They are superseded by `ODR-008` for the initial launch and kept unchanged as history and as the scale-up path.
 
 ---
 

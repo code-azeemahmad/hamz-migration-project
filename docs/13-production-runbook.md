@@ -1,5 +1,62 @@
 # Production Operations Runbook
 
+> **ODR-008 lean operations (2026-12-04, not provisioned).** These procedures apply to the
+> single EC2 host plus single-AZ RDS design. Fill in resource IDs at WP-AWS-02L.
+
+## 0. ODR-008 procedures
+
+### 0.1 Database bootstrap (once, after Terraform)
+1. Connect through SSM port forwarding to RDS, using the master user from Secrets Manager (break-glass only).
+2. Create `hamz_migration` (owner of schema `public`) and `hamz_app` (DML only) with strong generated passwords. This mirrors `docker/postgres/init-roles.sql`.
+3. Store the connection URLs only in Parameter Store:
+   - `/hamz/prod/api/DATABASE_URL` (as `hamz_app`, with `sslmode=require`);
+   - `/hamz/prod/migrate/MIGRATION_DATABASE_URL` and `/hamz/prod/migrate/DATABASE_URL` (as `hamz_migration`).
+4. Set `S3_KMS_KEY_ID` to the KMS key **ARN** (Terraform output `kms_key_arn`). The bucket policy compares ARNs, so an alias will not work.
+
+### 0.2 Restore drills (quarterly, and before go-live)
+- **RDS PITR:**
+  1. Restore to a new instance at a chosen time.
+  2. Point a temporary rehearsal API at it, or `pg_dump` it to verify.
+  3. Record the time taken against RTO 4 h.
+  4. Delete the restored instance.
+- **Documents:** restore an object from a non-current S3 version (30-day window) and check its checksum against `document_versions.checksum`.
+
+### 0.3 Host rebuild (host loss or AMI refresh)
+The host holds no unique data: documents are in S3, data is in RDS, and configuration is in Parameter Store.
+1. Run `terraform apply -replace=aws_instance.app` (approved change), or launch from the latest DLM snapshot.
+2. Wait for SSM registration, then re-run the deploy workflow with the current tag.
+3. Caddy re-issues its origin certificate via DNS-01.
+4. Expected time: under 1 hour.
+
+### 0.4 Patching
+- SSM Patch Manager runs `AWS-RunPatchBaseline` on Sundays at 03:00 AEST and reboots if needed. Compose services restart automatically (`restart: unless-stopped`).
+- Base images (`python:3.12-slim`, `node:24-alpine`, `caddy:2`) are refreshed by rebuilding monthly or on a CVE alert from ECR scan-on-push.
+- RDS minor versions update automatically in the Sunday maintenance window.
+
+### 0.5 Alarms → SNS email
+| Alarm | Action |
+|---|---|
+| EC2 system check failed | Auto-recover |
+| EC2 instance check failed | Auto-reboot |
+| CPU credit balance < 30 | Notify |
+| Memory > 90% (CloudWatch agent) | Notify |
+| RDS free storage < 2 GB | Notify |
+| RDS CPU > 80% | Notify |
+| CloudFront 5xx > 5% | Notify (us-east-1) |
+| AWS Budgets 50/80/100% actual, 100% forecast of US$60 | Notify |
+
+### 0.6 Malware verdicts
+The worker resolves GuardDuty tags every few seconds. If `SCAN_ERROR` documents build up:
+1. Check that the GuardDuty malware protection plan status is `ACTIVE`.
+2. Check its IAM role and the KMS key policy.
+
+A file stays quarantined and undownloadable until it receives an explicit `NO_THREATS_FOUND`.
+
+---
+
+> The sections below are the earlier generic baseline.
+
+
 ## 1. Purpose
 Operational baseline for deployment, monitoring, backup, restoration, rollback and incident handling. Final commands, account identifiers, resource names and contacts must be filled in for the actual environment.
 

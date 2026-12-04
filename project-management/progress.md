@@ -5,6 +5,17 @@
 **Git & Implementation status:** `main` is ahead of `origin/main` by commit `6a61e54` (WP8 exception commit) with local WP9.1–WP13 changes in working tree. Zero commits or pushes performed. Under explicit owner exception for local development, `backend/` implements the complete security, auth, RBAC, intake, case management, document, appointment scheduling, and communications/jobs engine baseline with transactional outbox, worker concurrency, and local zero-spend email preview vault. `frontend/` implements Milestone 1 & 2 UI prototypes, live public booking BFF integration, live notifications and queue metrics, and Next.js BFF integration (`HM-008`, `HM-009` `IN_PROGRESS`; `HM-010`, `HM-011`, `HM-012`, `HM-013`, `HM-014`, `HM-015`, `HM-016`, `HM-017` `DONE` locally). AWS infrastructure and CI/CD remote execution remain **0% implemented**.  
 **Current phase:** Phase 1 — Discovery and architecture (`HM-001`, `HM-004` DONE; `HM-002`, `HM-003`, `HM-005` BLOCKED) + Authorized Local Engineering Exceptions (`HM-008`, `HM-009` UI prototypes; `HM-010`, `HM-011`, `HM-012`, `HM-013`, `HM-014`, `HM-015`, `HM-016`, `HM-017` DONE locally).
 
+## ODR-008 — Lean AWS build work (2026-12-04, local, $0, uncommitted)
+- Decision: lean AWS under US$60/month (one EC2, single-AZ RDS, no NAT, GuardDuty S3, no AWS staging, CloudFront Free + Caddy). **Provisioning not authorised.**
+- Built and tested offline:
+  - S3 storage adapter, async GuardDuty verdict flow, SES v2 provider, production validators;
+  - production Dockerfiles and `deploy/` stack;
+  - Terraform (`validate` only) and an inert deploy workflow.
+
+  See `changelog.md` and `HM-029`.
+- Evidence: backend 139/139; Vitest 115/115; Playwright 8/8; Terraform validate passes; production images build; the local production rehearsal passes (Caddy HTTPS, read-only non-root containers, upload → quarantine → verdict → worker promotion).
+- Next (needs owner): Paid plan, domain/DNS, budget, then approval for WP-AWS-02L/03L (`terraform plan` reviewed first).
+
 ## WP16 — Public forms, messaging, browser E2E (2026-12-04, local, uncommitted)
 - Contact form and Smart Assessment persist through the backend; staff see assessment answers. Client-staff messaging live in the portal and staff workspace, separate from internal notes. See `changelog.md` and `HM-028`.
 - Browser E2E (Playwright) found and fixed `DEF-WP16-01` (browser sign-in never completed: `/auth/me` shape mismatch).

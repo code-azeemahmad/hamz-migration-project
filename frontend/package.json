@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:integration": "HAMZ_BFF_INTEGRATION=1 vitest run tests/bff-auth-integration.test.ts tests/bff-cases-integration.test.ts tests/bff-documents-integration.test.ts tests/bff-appointments-integration.test.ts tests/bff-notifications.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

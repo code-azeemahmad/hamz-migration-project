@@ -10,6 +10,9 @@ class ScanOutcome(StrEnum):
     INFECTED = "INFECTED"
     SCAN_ERROR = "SCAN_ERROR"
     REJECTED = "REJECTED"
+    # File passed local signature checks; the malware verdict arrives asynchronously
+    # (GuardDuty Malware Protection for S3). The file stays quarantined until then.
+    PENDING = "PENDING"
 
 
 @dataclass(frozen=True)
