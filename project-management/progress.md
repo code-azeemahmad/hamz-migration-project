@@ -5,7 +5,9 @@
 
 **Standing restrictions (ODR-006/007/008):** synthetic data only; no public launch; no live Google OAuth with real data; automated deletion disabled; **AWS provisioning, deployment and spend need separate owner approval**.
 
-**Git:** all work is committed and merged on GitHub `main` (PR #1, lean AWS; PR #2, local storage volume). CI is green on `main` (backend, frontend, scans, offline Terraform).
+**Git (2026-12-05):** GitHub `main` has PR #1 (lean AWS) and PR #2 (local storage volume); CI green there. Local `main` is ahead and **not pushed**: portal booking (`HM-032`), the UI/UX redesign (`HM-033` phases 1–5), the site images and the owner-acceptance records.
+
+**UI/UX redesign (`HM-033`, IN_REVIEW):** forest-green design system, plain-language public site, applicant portal built around next actions, staff tables with paging and confirmations; WCAG 2.2 AA work verified by automated checks (contrast of tokens, structure on 28 pages). Report: `docs/17-ui-ux-redesign-report.md`. Open: owner review of draft wording, screen-reader and cross-browser testing, the API gaps in `docs/17` §6.
 
 | Roadmap phase | Status | Key open items |
 |---|---|---|
@@ -74,7 +76,8 @@
    - choose the domain and move DNS to Route 53;
    - approve WP-AWS-02L/03L, starting with an owner-reviewed `terraform plan`.
 2. **Owner and legal/MARA counsel:** LBV-08–14 and ADR-012 (including APP 5/APP 8 disclosures for CloudFront, Google and any CAPTCHA) before any real data.
-3. **Local work that needs no approval:**
+3. **Owner:** review the draft website wording and case-status texts (`docs/17` §5); decide whether to push local `main` to GitHub.
+4. **Local work that needs no approval:**
    - `HM-031` application-level rate limiting;
    - `HM-030` applicant MFA enrolment UI;
    - Phase 7 permission-matrix tests (SEC-11);

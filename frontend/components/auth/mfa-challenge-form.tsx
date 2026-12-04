@@ -36,7 +36,7 @@ export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-gold-soft)]/20 text-[var(--hm-gold-deep)]">
           <KeyRound className="h-6 w-6" />
         </div>
-        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
+        <CardTitle as="h1" className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
           Two-Factor Authentication
         </CardTitle>
         <p className="text-xs text-[var(--hm-ink-muted)]">

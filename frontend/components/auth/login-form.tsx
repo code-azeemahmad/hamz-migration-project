@@ -64,7 +64,7 @@ export function LoginForm() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-primary)]/10 text-[var(--hm-primary)]">
           <Lock className="h-6 w-6" />
         </div>
-        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
+        <CardTitle as="h1" className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
           Sign In
         </CardTitle>
         <p className="text-xs text-[var(--hm-ink-muted)]">

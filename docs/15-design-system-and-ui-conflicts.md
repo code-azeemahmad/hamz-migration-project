@@ -48,6 +48,8 @@ Across the four supplied mockups, the visual direction aligns cleanly with `docs
 
 ## 4. Design System (2026-12-04, `ODR-009`, `HM-033`)
 
+Final report with audit findings, decisions, validation and remaining work: `docs/17-ui-ux-redesign-report.md`.
+
 Source of truth for colours: `frontend/styles/tokens.css` (CSS variables `--hm-*`), mapped into Tailwind in `frontend/styles/globals.css` (`@theme inline`). Components use the variables (`bg-[var(--hm-primary)]`); raw Tailwind palette classes (`red-*`, `slate-*` …) and hard-coded hex values are not used in components. `tests/design-tokens.test.ts` reads `tokens.css` and fails if any text pair drops below AA.
 
 ### 4.1 Colour

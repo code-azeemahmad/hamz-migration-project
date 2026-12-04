@@ -6,7 +6,7 @@
 | Unit | Domain services, validation, state transitions |
 | Integration | FastAPI, PostgreSQL, S3 adapter, Redis, worker |
 | API | Schemas, status codes, auth and error contracts |
-| E2E | Enquiry, assessment, booking, portal and admin workflows. Implemented with Playwright in `frontend/e2e/` (WP16): isolated stack on `hamz_test`, API `:8001`, Next.js `:3101`; `npm run test:e2e`. Booking flow not yet covered. |
+| E2E | Enquiry, assessment, booking, portal and admin workflows. Implemented with Playwright in `frontend/e2e/` (WP16): isolated stack on `hamz_test`, API `:8001`, Next.js `:3101`; `npm run test:e2e`. Covers booking hand-off, messaging, portal and staff navigation, phone layouts, and structural accessibility checks on every public page and workspace section (`e2e/accessibility.spec.ts`, HM-033). |
 | Security | Authentication, authorisation, IDOR, upload and webhook |
 | Concurrency | Simultaneous booking and idempotent event handling |
 | Performance | Concurrent users, API latency and background queues |

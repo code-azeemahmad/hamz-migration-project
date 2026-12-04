@@ -65,11 +65,11 @@ export function RegisterForm() {
       <Card className="w-full max-w-lg mx-auto bg-white shadow-md border border-[var(--hm-border-subtle)]">
         <CardContent className="pt-6 text-center space-y-4">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--hm-success-bg)] text-[var(--hm-success-fg)]">
-            <CheckCircle2 className="h-8 w-8" />
+            <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
           </div>
-          <h2 className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
+          <h1 className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
             Registration Submitted
-          </h2>
+          </h1>
           <p className="text-sm text-[var(--hm-ink-body)] leading-relaxed">
             Your applicant account for <strong>{registeredEmail}</strong> has been registered.
             A single-use email verification link has been dispatched to your email address.
@@ -96,7 +96,7 @@ export function RegisterForm() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-primary)]/10 text-[var(--hm-primary)]">
           <User className="h-6 w-6" />
         </div>
-        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
+        <CardTitle as="h1" className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
           Applicant Registration
         </CardTitle>
         <p className="text-xs text-[var(--hm-ink-muted)]">
