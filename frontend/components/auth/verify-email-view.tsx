@@ -53,10 +53,10 @@ export function VerifyEmailView() {
   return (
     <Card className="w-full max-w-md mx-auto bg-white shadow-md border border-[var(--hm-border-subtle)]">
       <CardHeader className="space-y-1 text-center pb-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-navy)]/10 text-[var(--hm-navy)]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-primary)]/10 text-[var(--hm-primary)]">
           <Sparkles className="h-6 w-6" />
         </div>
-        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-navy)]">
+        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
           Verify Email Address
         </CardTitle>
         <p className="text-xs text-[var(--hm-ink-muted)]">
@@ -66,10 +66,10 @@ export function VerifyEmailView() {
       <CardContent>
         {isSuccess ? (
           <div className="text-center space-y-4 py-2">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-success-bg)] text-[var(--hm-success-fg)]">
               <CheckCircle2 className="h-6 w-6" />
             </div>
-            <p className="text-sm font-semibold text-emerald-800">
+            <p className="text-sm font-semibold text-[var(--hm-success-fg)]">
               Your email has been verified successfully!
             </p>
             <p className="text-xs text-[var(--hm-ink-muted)]">
@@ -78,7 +78,7 @@ export function VerifyEmailView() {
             <div className="pt-2">
               <Link
                 href="/login"
-                className="inline-flex items-center justify-center rounded-md bg-[var(--hm-navy)] px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--hm-navy)]/90"
+                className="inline-flex items-center justify-center rounded-md bg-[var(--hm-primary)] px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[var(--hm-primary)]/90"
               >
                 Sign In Now
               </Link>
@@ -89,9 +89,9 @@ export function VerifyEmailView() {
             {errorMsg && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+                className="flex items-start gap-2.5 rounded-md border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-xs text-[var(--hm-danger-fg)]"
               >
-                <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+                <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--hm-danger-fg)] mt-0.5" />
                 <div>{errorMsg}</div>
               </div>
             )}
@@ -109,7 +109,7 @@ export function VerifyEmailView() {
                 value={token}
                 onChange={(e) => setToken(e.target.value)}
                 placeholder="Paste your single-use verification token"
-                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 px-3 text-sm font-mono text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 px-3 text-sm font-mono text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
               />
             </div>
 
@@ -117,7 +117,7 @@ export function VerifyEmailView() {
               type="button"
               disabled={isVerifying || !token.trim()}
               onClick={() => handleVerify(token)}
-              className="w-full bg-[var(--hm-navy)] text-white hover:bg-[var(--hm-navy)]/90"
+              className="w-full bg-[var(--hm-primary)] text-white hover:bg-[var(--hm-primary)]/90"
             >
               {isVerifying ? "Verifying..." : "Verify Token"}
             </Button>

@@ -102,6 +102,19 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 
 ---
 
+## Owner Decision Record (`ODR-009` — 2026-12-04: UI/UX Redesign — Brand Palette, Draft Pages, Preview Marks)
+- **Approval Date:** 4 December 2026
+- **Approval Authority:** Project owner (design brief and answers recorded in the session)
+- **Decision Status:** APPROVED for local implementation. Does not approve public launch, legal wording or marketing claims.
+- **Recorded Decisions:**
+  1. **Brand palette changes from navy to forest green**: Forest `#173D32`, Deep Green `#102C25`, Warm Ivory `#F8F7F2`, White, Muted Gold `#B99A62`, Soft Sage `#E7EDE7`, Slate `#66736C`, Text `#202B26`, Border `#E7E7E1`. This supersedes the navy reading of the reference mockups in `docs/15` §1. Spec: `docs/15` §4.
+  2. **WCAG 2.2 AA** is the accessibility target for every surface.
+  3. **Placeholder pages** (about, services, study in Australia, ART and appeals, privacy, terms, disclaimer) get factual draft copy, each marked "Draft — awaiting review". No invented claims, statistics or testimonials. Legal pages stay drafts until `LBV` review.
+  4. **Preview marks:** remove internal codes (ADR/ODR/HM/LBV), prototype links and "(Preview)" from visitor pages; **keep `robots: noindex`** and one small "not yet launched" note.
+  5. **Delivery:** design canvas first, then code in phases, each tested and committed on its own branch; no push without asking. Tracked as `HM-033`.
+
+---
+
 ## Owner Decision Record (`ODR-008` — 2026-12-04: Lean AWS Production Baseline Under US$60/Month)
 - **Approval Date:** 4 December 2026
 - **Approval Authority:** Project owner

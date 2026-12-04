@@ -296,7 +296,7 @@ export function ConsultationBookingFlow() {
             <Badge variant="gold">ADR-004 OPEN in M2 · Ratified via ODR-002 (FastAPI Direct Engine)</Badge>
             <Badge variant="neutral">ADR-016 Enforced · No Public File Upload</Badge>
           </div>
-          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-navy)] sm:text-4xl">
+          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
             Schedule Your Migration Consultation
           </h1>
           <p className="mt-2 text-sm text-[var(--hm-ink-body)] sm:text-base">
@@ -321,9 +321,9 @@ export function ConsultationBookingFlow() {
                 className={cn(
                   "rounded-lg border px-3 py-2.5 text-xs transition-colors",
                   active
-                    ? "border-[var(--hm-navy)] bg-[var(--hm-navy)] text-white"
+                    ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
                     : done
-                    ? "border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-navy)]"
+                    ? "border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-primary)]"
                     : "border-[var(--hm-border-subtle)] bg-white text-[var(--hm-ink-muted)]"
                 )}
               >
@@ -338,10 +338,10 @@ export function ConsultationBookingFlow() {
           <Card className="border-[var(--hm-gold-soft)] bg-white">
             <CardContent className="p-6 sm:p-10">
               <div className="flex items-start gap-4">
-                <CheckCircle2 className="mt-0.5 h-8 w-8 shrink-0 text-emerald-700" aria-hidden="true" />
+                <CheckCircle2 className="mt-0.5 h-8 w-8 shrink-0 text-[var(--hm-success-fg)]" aria-hidden="true" />
                 <div>
                   <Badge variant="gold">Reservation Ready</Badge>
-                  <h2 className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-navy)]">
+                  <h2 className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
                     Consultation Slot Preview Selected ({confirmedRef})
                   </h2>
                   <p className="mt-2 text-sm text-[var(--hm-ink-body)]">
@@ -402,13 +402,13 @@ export function ConsultationBookingFlow() {
                     <div className="space-y-4">
                       {loadingTypes ? (
                         <div className="flex items-center justify-center py-10 text-sm text-[var(--hm-ink-muted)]">
-                          <RefreshCw className="mr-2 h-4 w-4 animate-spin text-[var(--hm-navy)]" aria-hidden="true" />
+                          <RefreshCw className="mr-2 h-4 w-4 animate-spin text-[var(--hm-primary)]" aria-hidden="true" />
                           Loading consultation options...
                         </div>
                       ) : typesError ? (
-                        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-xs text-red-800">
+                        <div className="rounded-lg border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-xs text-[var(--hm-danger-fg)]">
                           <div className="flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+                            <AlertCircle className="h-4 w-4 shrink-0 text-[var(--hm-danger-fg)]" aria-hidden="true" />
                             <p>{typesError}</p>
                           </div>
                           <Button
@@ -433,12 +433,12 @@ export function ConsultationBookingFlow() {
                                 className={cn(
                                   "rounded-lg border p-4 text-left transition-all",
                                   selected
-                                    ? "border-[var(--hm-navy)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-navy)]"
-                                    : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:bg-slate-50"
+                                    ? "border-[var(--hm-primary)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-primary)]"
+                                    : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:bg-[var(--hm-sage)]"
                                 )}
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="text-sm font-semibold text-[var(--hm-navy)]">
+                                  <span className="text-sm font-semibold text-[var(--hm-primary)]">
                                     {opt.name}
                                   </span>
                                   <Badge variant="neutral">{opt.duration_minutes}m</Badge>
@@ -453,7 +453,7 @@ export function ConsultationBookingFlow() {
                       )}
 
                       <div className="pt-2">
-                        <span className="block text-xs font-semibold text-[var(--hm-navy)]">
+                        <span className="block text-xs font-semibold text-[var(--hm-primary)]">
                           Meeting Format
                         </span>
                         <div className="mt-2 flex flex-wrap gap-3">
@@ -470,8 +470,8 @@ export function ConsultationBookingFlow() {
                               className={cn(
                                 "rounded-md border px-3.5 py-2 text-xs font-medium transition-colors",
                                 meetingFormat === fmt.id
-                                  ? "border-[var(--hm-navy)] bg-[var(--hm-navy)] text-white"
-                                  : "border-[var(--hm-border-strong)] bg-white text-[var(--hm-navy)] hover:bg-slate-50"
+                                  ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
+                                  : "border-[var(--hm-border-strong)] bg-white text-[var(--hm-primary)] hover:bg-[var(--hm-sage)]"
                               )}
                             >
                               {fmt.label}
@@ -497,7 +497,7 @@ export function ConsultationBookingFlow() {
                     <div className="space-y-6">
                       {/* Timezone Switcher */}
                       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3">
-                        <div className="flex items-center gap-2 text-xs text-[var(--hm-navy)]">
+                        <div className="flex items-center gap-2 text-xs text-[var(--hm-primary)]">
                           <Globe2 className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
                           <span className="font-semibold">Display Timezone:</span>
                         </div>
@@ -514,8 +514,8 @@ export function ConsultationBookingFlow() {
                               className={cn(
                                 "rounded px-2.5 py-1 text-xs font-medium transition-colors",
                                 applicantTimezone === tz.id
-                                  ? "bg-[var(--hm-navy)] text-white"
-                                  : "bg-white text-[var(--hm-ink-body)] border border-[var(--hm-border-subtle)] hover:bg-slate-100"
+                                  ? "bg-[var(--hm-primary)] text-white"
+                                  : "bg-white text-[var(--hm-ink-body)] border border-[var(--hm-border-subtle)] hover:bg-[var(--hm-sage)]"
                               )}
                             >
                               {tz.label}
@@ -526,7 +526,7 @@ export function ConsultationBookingFlow() {
 
                       {/* Date Selector Row */}
                       <div>
-                        <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--hm-navy)]">
+                        <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--hm-primary)]">
                           <Calendar className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
                           <span>Select Consultation Date</span>
                         </p>
@@ -542,8 +542,8 @@ export function ConsultationBookingFlow() {
                                 className={cn(
                                   "rounded-lg border px-2.5 py-2 text-center text-xs font-medium transition-colors",
                                   selected
-                                    ? "border-[var(--hm-navy)] bg-[var(--hm-navy)] text-white"
-                                    : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] text-[var(--hm-navy)] hover:bg-slate-100"
+                                    ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
+                                    : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] text-[var(--hm-primary)] hover:bg-[var(--hm-sage)]"
                                 )}
                               >
                                 {d.label}
@@ -556,7 +556,7 @@ export function ConsultationBookingFlow() {
                       {/* Live Slots Grid */}
                       <div>
                         <div className="mb-2.5 flex items-center justify-between">
-                          <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--hm-navy)]">
+                          <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--hm-primary)]">
                             <Clock className="h-4 w-4 text-[var(--hm-gold-deep)]" aria-hidden="true" />
                             <span>
                               Available Slots ({applicantTimezone === "Asia/Karachi" ? "PKT" : "Melbourne"})
@@ -575,14 +575,14 @@ export function ConsultationBookingFlow() {
                             {[1, 2, 3].map((n) => (
                               <div
                                 key={n}
-                                className="h-20 animate-pulse rounded-lg border border-[var(--hm-border-subtle)] bg-slate-100"
+                                className="h-20 animate-pulse rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)]"
                               />
                             ))}
                           </div>
                         ) : slotsError ? (
-                          <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                          <div className="rounded-lg border border-[var(--hm-warning-border)] bg-[var(--hm-warning-bg)] p-4 text-xs text-[var(--hm-warning-fg)]">
                             <div className="flex items-center gap-2">
-                              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                              <AlertCircle className="h-4 w-4 shrink-0 text-[var(--hm-warning-fg)]" aria-hidden="true" />
                               <p>{slotsError}</p>
                             </div>
                             <Button
@@ -597,7 +597,7 @@ export function ConsultationBookingFlow() {
                         ) : slots.length === 0 ? (
                           <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-6 text-center text-xs text-[var(--hm-ink-muted)]">
                             <Calendar className="mx-auto mb-2 h-6 w-6 text-[var(--hm-ink-muted)]" aria-hidden="true" />
-                            <p className="font-semibold text-[var(--hm-navy)]">
+                            <p className="font-semibold text-[var(--hm-primary)]">
                               No slots available on {selectedDate}
                             </p>
                             <p className="mt-1">
@@ -619,8 +619,8 @@ export function ConsultationBookingFlow() {
                                   className={cn(
                                     "rounded-lg border p-3 text-left transition-all",
                                     isSelected
-                                      ? "border-[var(--hm-navy)] bg-[var(--hm-navy)] text-white shadow-sm"
-                                      : "border-[var(--hm-border-strong)] bg-white text-[var(--hm-navy)] hover:bg-[var(--hm-bg-subtle)]"
+                                      ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white shadow-sm"
+                                      : "border-[var(--hm-border-strong)] bg-white text-[var(--hm-primary)] hover:bg-[var(--hm-sage)]"
                                   )}
                                 >
                                   <div className="text-xs font-semibold">
@@ -665,9 +665,9 @@ export function ConsultationBookingFlow() {
                   {/* Step 3: Contact Details */}
                   {step === 3 && (
                     <div className="space-y-5">
-                      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-xs text-emerald-950">
+                      <div className="rounded-lg border border-[var(--hm-success-border)] bg-[var(--hm-success-bg)] p-4 text-xs text-[var(--hm-success-fg)]">
                         <div className="flex items-start gap-2">
-                          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-success-fg)]" aria-hidden="true" />
                           <p>
                             <strong>ADR-016 Security Enforcement:</strong> Public
                             document uploads are permanently removed from initial booking.
@@ -681,7 +681,7 @@ export function ConsultationBookingFlow() {
                         <div>
                           <label
                             htmlFor="bookingGuestName"
-                            className="block text-xs font-semibold text-[var(--hm-navy)]"
+                            className="block text-xs font-semibold text-[var(--hm-primary)]"
                           >
                             Full Name *
                           </label>
@@ -691,13 +691,13 @@ export function ConsultationBookingFlow() {
                             value={guestName}
                             onChange={(e) => setGuestName(e.target.value)}
                             placeholder="e.g., Usman Tariq"
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                           />
                         </div>
                         <div>
                           <label
                             htmlFor="bookingGuestEmail"
-                            className="block text-xs font-semibold text-[var(--hm-navy)]"
+                            className="block text-xs font-semibold text-[var(--hm-primary)]"
                           >
                             Email Address *
                           </label>
@@ -707,13 +707,13 @@ export function ConsultationBookingFlow() {
                             value={guestEmail}
                             onChange={(e) => setGuestEmail(e.target.value)}
                             placeholder="e.g., applicant@example.com"
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                           />
                         </div>
                       </div>
 
                       {detailError && (
-                        <p role="alert" className="text-xs font-medium text-red-700">
+                        <p role="alert" className="text-xs font-medium text-[var(--hm-danger-fg)]">
                           {detailError}
                         </p>
                       )}
@@ -756,7 +756,7 @@ export function ConsultationBookingFlow() {
                         </p>
                       </div>
 
-                      <div className="flex items-start gap-2 rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-navy)]">
+                      <div className="flex items-start gap-2 rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-primary)]">
                         <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-gold-deep)]" aria-hidden="true" />
                         <span>
                           Notification Channel: Automated email confirmations with encrypted Google Meet details
@@ -764,9 +764,9 @@ export function ConsultationBookingFlow() {
                         </span>
                       </div>
 
-                      <div className="rounded-lg border border-blue-200 bg-blue-50 p-3.5 text-xs text-blue-950">
+                      <div className="rounded-lg border border-[var(--hm-info-border)] bg-[var(--hm-info-bg)] p-3.5 text-xs text-[var(--hm-info-fg)]">
                         <div className="flex items-start gap-2">
-                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
+                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hm-info-fg)]" aria-hidden="true" />
                           <p>
                             To complete this reservation and lock the calendar slot, you will proceed to the
                             Applicant Portal where your booking is verified and assigned to a registered MARA consultant.
@@ -812,7 +812,7 @@ export function ConsultationBookingFlow() {
                   </div>
                   {selectedSlotFormatted && (
                     <div className="rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3">
-                      <div className="font-semibold text-[var(--hm-navy)]">
+                      <div className="font-semibold text-[var(--hm-primary)]">
                         {applicantTimezone === "Asia/Karachi"
                           ? `${selectedSlotFormatted.karachiTime} ${selectedSlotFormatted.karachiZone}`
                           : `${selectedSlotFormatted.melbourneTime} ${selectedSlotFormatted.melbourneZone}`}
@@ -825,7 +825,7 @@ export function ConsultationBookingFlow() {
                     </div>
                   )}
                   <div className="flex items-start gap-2 pt-2 text-[11px] text-[var(--hm-ink-muted)]">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--hm-success-fg)]" aria-hidden="true" />
                     <span>
                       Live PostgreSQL GiST exclusion engine guarantees zero double-booking and fail-closed calendar sync.
                     </span>

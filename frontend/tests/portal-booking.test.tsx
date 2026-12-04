@@ -68,6 +68,16 @@ vi.mock("@/lib/bff-client", () => ({ bffClient: client }));
 
 import { ApplicantPortal } from "@/components/portal/applicant-portal";
 
+/** Waits for an alert containing the text (empty live regions stay mounted, so pick by content). */
+async function expectAlert(text: string | RegExp) {
+  await waitFor(() => {
+    const matches = screen
+      .getAllByRole("alert")
+      .filter((el) => (typeof text === "string" ? el.textContent?.includes(text) : text.test(el.textContent ?? "")));
+    expect(matches.length).toBeGreaterThan(0);
+  });
+}
+
 const TYPE_ID = "11111111-1111-4111-8111-111111111111";
 const OTHER_TYPE_ID = "22222222-2222-4222-8222-222222222222";
 const CONSULTANT_ID = "33333333-3333-4333-8333-333333333333";
@@ -307,7 +317,7 @@ describe("Portal booking", () => {
     );
     render(<ApplicantPortal />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/no longer available/i);
+    await expectAlert(/no longer available/i);
     expect(screen.getByRole("button", { name: /confirm booking/i })).toBeDisabled();
     for (const radio of within(screen.getByRole("group", { name: /^time/i })).getAllByRole("radio")) {
       expect(radio).not.toBeChecked();
@@ -323,7 +333,7 @@ describe("Portal booking", () => {
     const before = client.getPublicBookingSlots.mock.calls.length;
     fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/just been taken/i);
+    await expectAlert(/just been taken/i);
     await waitFor(() => expect(client.getPublicBookingSlots.mock.calls.length).toBe(before + 1));
     expect(screen.getByRole("button", { name: /confirm booking/i })).toBeDisabled();
   });
@@ -334,6 +344,6 @@ describe("Portal booking", () => {
     await openBookingFromAppointments();
     fireEvent.click((await screen.findAllByRole("radio", { name: /Demo Consultant/i }))[0]);
     fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Case not found.");
+    await expectAlert("Case not found.");
   });
 });

@@ -63,7 +63,7 @@ export function AdminDocuments({ onOpenCase }: { onOpenCase: (caseId: string) =>
             queue.map((r) => (
               <div key={r.id} className="rounded-lg border border-[var(--hm-border-subtle)] p-4 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[var(--hm-navy)]">{r.title}</span>
+                  <span className="font-semibold text-[var(--hm-primary)]">{r.title}</span>
                   <span className="text-xs text-[var(--hm-ink-muted)]">received {formatDateTime(r.updated_at)}</span>
                 </div>
                 <p className="text-xs text-[var(--hm-ink-muted)]">{categoryLabel(r.category)}</p>
@@ -137,14 +137,14 @@ export function AdminDocuments({ onOpenCase }: { onOpenCase: (caseId: string) =>
                   className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--hm-border-subtle)] p-3 text-sm"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-[var(--hm-navy)]">{d.original_filename}</p>
+                    <p className="truncate font-medium text-[var(--hm-primary)]">{d.original_filename}</p>
                     <p className="text-xs text-[var(--hm-ink-muted)]">
                       {categoryLabel(d.document_category)} · {formatBytes(d.file_size)} · {formatDate(d.created_at)}
                       {d.is_client_visible ? "" : " · staff only"}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={d.scan_status === "CLEAN" ? "gold" : "placeholder"}>
+                    <Badge variant={d.scan_status === "CLEAN" ? "success" : "warning"}>
                       Scan: {formatStatus(d.scan_status)}
                     </Badge>
                     {d.case_id && (

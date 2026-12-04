@@ -58,7 +58,7 @@ export function PortalNotifications({ data }: { data: PortalData }) {
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-[var(--hm-navy)]">
+                <p className="text-sm font-semibold text-[var(--hm-primary)]">
                   {n.subject || formatStatus(n.template_code)}
                 </p>
                 <span className="text-xs text-[var(--hm-ink-muted)]">{formatDateTime(n.created_at)}</span>

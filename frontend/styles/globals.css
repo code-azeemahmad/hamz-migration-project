@@ -15,17 +15,21 @@
   --color-canvas: var(--hm-bg-canvas);
   --color-surface: var(--hm-bg-surface);
   --color-subtle: var(--hm-bg-subtle);
-  --color-navy: var(--hm-navy);
-  --color-navy-hover: var(--hm-navy-hover);
+  --color-primary: var(--hm-primary);
+  --color-primary-hover: var(--hm-primary-hover);
   --color-gold: var(--hm-gold);
   --color-gold-deep: var(--hm-gold-deep);
   --color-gold-soft: var(--hm-gold-soft);
   --color-gold-tint: var(--hm-gold-tint);
-  --color-teal: var(--hm-teal);
+  --color-sage: var(--hm-sage);
   --color-ink: var(--hm-ink-primary);
   --color-body: var(--hm-ink-body);
   --color-muted: var(--hm-ink-muted);
   --color-border-subtle: var(--hm-border-subtle);
+
+  --radius-sm: var(--hm-radius-sm);
+  --radius-md: var(--hm-radius-md);
+  --radius-lg: var(--hm-radius-lg);
 }
 
 @layer base {
@@ -47,5 +51,48 @@
   .font-editorial {
     font-family: var(--font-serif);
     color: var(--hm-ink-primary);
+  }
+
+  /* One visible focus style everywhere (WCAG 2.4.7 / 2.4.11): solid ring, offset from the element. */
+  :focus-visible {
+    outline: 2px solid var(--hm-focus);
+    outline-offset: 2px;
+  }
+
+  /* On dark (green) surfaces the ring switches to soft gold so it stays visible. */
+  .hm-on-dark :focus-visible {
+    outline-color: var(--hm-focus-on-dark);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* "Skip to main content": hidden until focused, then pinned top-left. */
+  .hm-skip-link {
+    position: absolute;
+    left: 0.75rem;
+    top: -3.5rem;
+    z-index: 100;
+    padding: 0.75rem 1rem;
+    border-radius: var(--hm-radius-md);
+    background: var(--hm-primary);
+    color: #ffffff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .hm-skip-link:focus {
+    top: 0.75rem;
   }
 }

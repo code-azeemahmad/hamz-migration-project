@@ -115,7 +115,7 @@ export function AdminOperations() {
                         <td className="py-2 pr-4">{formatStatus(row.action)}</td>
                         <td className="py-2 pr-4">{formatStatus(row.resource_type)}</td>
                         <td className="py-2">
-                          <Badge variant={row.outcome === "SUCCESS" ? "neutral" : "placeholder"}>
+                          <Badge variant={row.outcome === "SUCCESS" ? "neutral" : "danger"}>
                             {formatStatus(row.outcome)}
                           </Badge>
                         </td>

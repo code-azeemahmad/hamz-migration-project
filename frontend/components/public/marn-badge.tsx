@@ -21,7 +21,7 @@ export function MarnBadge({ compact = false, className }: MarnBadgeProps) {
         aria-hidden="true"
       />
       <div className="leading-tight">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[var(--hm-navy)]">
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-[var(--hm-primary)]">
           <span>{BUSINESS_PLACEHOLDER.marnDisplay}</span>
           <span className="rounded bg-[var(--hm-gold-tint)] px-1 py-0.2 text-[9px] font-medium uppercase tracking-wider text-[var(--hm-gold-deep)]">
             Draft

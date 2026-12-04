@@ -38,7 +38,7 @@ export function OfficeContactSection() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--hm-ink-muted)]">
                     Melbourne Office (Draft)
                   </p>
-                  <p className="mt-1 text-sm font-medium text-[var(--hm-navy)]">
+                  <p className="mt-1 text-sm font-medium text-[var(--hm-primary)]">
                     {BUSINESS_PLACEHOLDER.officeAddress}
                   </p>
                 </div>
@@ -53,7 +53,7 @@ export function OfficeContactSection() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--hm-ink-muted)]">
                     Office Hours (Draft)
                   </p>
-                  <p className="mt-1 text-sm font-medium text-[var(--hm-navy)]">
+                  <p className="mt-1 text-sm font-medium text-[var(--hm-primary)]">
                     {BUSINESS_PLACEHOLDER.officeHours}
                   </p>
                 </div>
@@ -68,7 +68,7 @@ export function OfficeContactSection() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--hm-ink-muted)]">
                     Phone (Draft)
                   </p>
-                  <p className="mt-1 text-sm font-medium text-[var(--hm-navy)]">
+                  <p className="mt-1 text-sm font-medium text-[var(--hm-primary)]">
                     {BUSINESS_PLACEHOLDER.phone}
                   </p>
                 </div>
@@ -83,7 +83,7 @@ export function OfficeContactSection() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-[var(--hm-ink-muted)]">
                     Email (Draft)
                   </p>
-                  <p className="mt-1 text-sm font-medium text-[var(--hm-navy)]">
+                  <p className="mt-1 text-sm font-medium text-[var(--hm-primary)]">
                     {BUSINESS_PLACEHOLDER.email}
                   </p>
                 </div>
@@ -97,7 +97,7 @@ export function OfficeContactSection() {
                 <p className="text-xs font-semibold uppercase tracking-wider text-[var(--hm-gold-deep)]">
                   Dual-Timezone Consultation Preview
                 </p>
-                <h3 className="mt-2 font-editorial text-xl font-semibold text-[var(--hm-navy)]">
+                <h3 className="mt-2 font-editorial text-xl font-semibold text-[var(--hm-primary)]">
                   Connecting Pakistan &amp; Australia
                 </h3>
                 <p className="mt-2 text-xs leading-relaxed text-[var(--hm-ink-muted)]">
@@ -110,7 +110,7 @@ export function OfficeContactSection() {
                     <span className="font-medium text-[var(--hm-ink-body)]">
                       Pakistan ({sampleSlot.karachiZone})
                     </span>
-                    <span className="font-semibold text-[var(--hm-navy)]">
+                    <span className="font-semibold text-[var(--hm-primary)]">
                       {sampleSlot.karachiTime}
                     </span>
                   </div>
@@ -118,7 +118,7 @@ export function OfficeContactSection() {
                     <span className="font-medium text-[var(--hm-ink-body)]">
                       Melbourne ({sampleSlot.melbourneZone})
                     </span>
-                    <span className="font-semibold text-[var(--hm-navy)]">
+                    <span className="font-semibold text-[var(--hm-primary)]">
                       {sampleSlot.melbourneTime} ({sampleSlot.dayShiftLabel})
                     </span>
                   </div>

@@ -2,6 +2,15 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-04 (HM-033 Phase 1 — Design foundations: forest-green tokens, accessible primitives)
+- **Owner decision `ODR-009`:** UI/UX redesign on the forest-green palette, WCAG 2.2 AA; draft copy for placeholder pages; remove visitor-facing jargon but keep `noindex`; design canvas first, then code by phase.
+- **Tokens (`frontend/styles/tokens.css`):** navy palette replaced by forest `#173D32`, deep green `#102C25`, ivory, muted gold, sage, slate; added gold-deep (gold-toned text), gold-soft, ink-muted `#5E6B64` (brand slate fails AA on sage and subtle fills), border-strong (3:1 control edges), success/warning/danger/info sets, focus, radius and shadow tokens. `--hm-navy*` renamed to `--hm-primary*`; `--hm-teal` to `--hm-info-fg`.
+- **Global styles:** one visible `:focus-visible` ring (2 px forest, gold-soft on dark surfaces); weak gold `focus:ring` and `focus:outline-none` overrides removed from components; `prefers-reduced-motion`; `.hm-skip-link`.
+- **Components:** Button adds `danger` and `loading` (`aria-busy`), heights 40/44/48 px; Badge adds status variants and `internal` ("Staff only"); new `components/ui/field.tsx` (`Field` wires label, hint, error, `aria-describedby`, `aria-invalid`) and `components/ui/dialog.tsx` (`ConfirmDialog` on native `<dialog>`); `NoticeBanner` keeps its live regions mounted; status badges now use meaning-based variants (rejected = danger, clean = success, confirmed = success); reject/cancel buttons use `danger`.
+- **Clean-up:** 133 raw Tailwind palette classes and all hard-coded hex colours in components (logo, map motif, hero, footer) replaced by tokens.
+- **No behaviour or API change.** Spec: `docs/15` §4.
+- **Evidence:** tsc and ESLint clean; Vitest 89/89 (21 new: `tests/design-tokens.test.ts` checks every text pair in `tokens.css` against AA, `tests/ui-primitives.test.tsx` covers Field, ConfirmDialog and NoticeBanner; booking tests now pick the alert by content); integration 57/57 on `hamz_test`; Playwright 10/10; `next build` passes.
+
 ## 2026-12-04 (HM-032 — Portal booking; booking security fixes; hamz_local clean-up; integration tests on hamz_test only)
 - **Portal booking (release scope "booking"):** applicants can now book inside the portal (Appointments → Book a consultation, also from the overview). Before this, no screen called the booking API: the public page's last step only linked to sign-in, and the portal's button linked back to the public page.
   - New `components/portal/portal-booking.tsx`: live types and 21 days of slots, PKT/Melbourne display, meeting mode, day/time, optional own case, notes, idempotency key per form (memory only). A taken or too-soon time is explained and the times reload.

@@ -61,7 +61,7 @@ function ThreadRow({ thread, onOpen }: { thread: BffMessageThreadSummary; onOpen
             className="flex w-full flex-wrap items-center justify-between gap-2 p-4 text-left"
           >
             <span>
-              <span className="block text-sm font-semibold text-[var(--hm-navy)]">
+              <span className="block text-sm font-semibold text-[var(--hm-primary)]">
                 {thread.applicant_name}
               </span>
               <span className="block text-xs text-[var(--hm-ink-muted)]">

@@ -57,7 +57,7 @@ export function DocumentRequestReview({
           <div className="flex gap-2">
             <Button
               size="sm"
-              className="bg-red-700"
+              variant="danger"
               disabled={submitting || !reason.trim()}
               onClick={() => void decide("REJECTED")}
             >

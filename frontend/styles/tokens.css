@@ -1,28 +1,63 @@
+/*
+ * HAMZ Migration design tokens (forest green, ivory, muted gold).
+ * One set for the public site, applicant portal and staff workspace.
+ * Contrast notes are WCAG ratios against the surface they are used on;
+ * every text pair here passes AA (4.5:1 body, 3:1 large text and UI edges).
+ * Spec: docs/15-design-system-and-ui-conflicts.md.
+ */
 :root {
-  /* Brand & Surface Palette (aligned with reference_ui/home.jpeg) */
-  --hm-bg-canvas: #f7f5f0;
-  --hm-bg-surface: #ffffff;
-  --hm-bg-subtle: #faf8f4;
-  --hm-bg-muted: #efeae0;
+  /* Brand */
+  --hm-primary: #173d32; /* forest: buttons, links, active nav. White on it 12:1 */
+  --hm-primary-hover: #102c25; /* deep green: hover, staff sidebar, footer */
+  --hm-primary-soft: #234e41; /* borders and dividers on green surfaces */
+  --hm-gold: #b99a62; /* decoration only (rules, icons, emblem): 2.7:1 on white, never text */
+  --hm-gold-deep: #7a5f2e; /* gold-toned TEXT: 6:1 on white, 5.3:1 on subtle */
+  --hm-gold-soft: #d9c7a0; /* gold text/borders on green: 7.2:1 on primary */
+  --hm-gold-tint: #f4eee1; /* pale gold fill */
+  --hm-sage: #e7ede7; /* selected rows, table heads, calm fills */
+  --hm-slate: #66736c; /* brand slate: icons and large text; use ink-muted for small text */
 
-  --hm-navy: #0f2342;
-  --hm-navy-hover: #0a1830;
-  --hm-navy-soft: #1a3661;
+  /* Surfaces */
+  --hm-bg-canvas: #f8f7f2; /* ivory page background */
+  --hm-bg-surface: #ffffff; /* cards, tables, dialogs */
+  --hm-bg-subtle: #f3f2ec; /* quiet fills inside cards, hover */
+  --hm-bg-muted: #e7ede7; /* sage */
 
-  --hm-gold: #c5a059;
-  --hm-gold-deep: #9c7a38;
-  --hm-gold-soft: #dfc99b;
-  --hm-gold-tint: #f6efe0;
+  /* Text */
+  --hm-ink-primary: #173d32; /* headings */
+  --hm-ink-body: #202b26; /* body: 13.6:1 on ivory */
+  --hm-ink-secondary: #3a4740; /* secondary paragraphs: 9.7:1 on white */
+  --hm-ink-muted: #5e6b64; /* hints, meta: 4.7:1 on sage, 5:1 on subtle */
+  --hm-ink-on-dark: #dce5df; /* body text on primary/primary-hover: 11.6:1 */
 
-  --hm-teal: #1e4d6b;
+  /* Lines */
+  --hm-border-subtle: #e7e7e1; /* dividers, card edges */
+  --hm-border-strong: #8c968f; /* form controls: 3:1 on white */
 
-  --hm-ink-primary: #0f2342;
-  --hm-ink-body: #334155;
-  --hm-ink-muted: #64748b;
+  /* Status: foreground / background / border. Words always accompany colour. */
+  --hm-success-fg: #1f6b45;
+  --hm-success-bg: #e3f1e8;
+  --hm-success-border: #a9d2b8;
+  --hm-warning-fg: #8a4f0e;
+  --hm-warning-bg: #fbeedc;
+  --hm-warning-border: #e9c48f;
+  --hm-danger-fg: #a6322a;
+  --hm-danger-bg: #f8e4e1;
+  --hm-danger-border: #e3aaa2;
+  --hm-danger-hover: #8a2921;
+  --hm-info-fg: #2c5c8a;
+  --hm-info-bg: #e2ecf5;
+  --hm-info-border: #a9c3dc;
 
-  --hm-border-subtle: #e6e0d4;
-  --hm-border-strong: #cfc6b4;
+  /* Focus: solid 2px ring with a 2px offset in the page colour. */
+  --hm-focus: #173d32;
+  --hm-focus-on-dark: #d9c7a0;
 
-  --hm-shadow-card: 0 10px 30px -12px rgba(15, 35, 66, 0.08);
-  --hm-shadow-card-hover: 0 16px 38px -12px rgba(15, 35, 66, 0.14);
+  /* Shape and depth */
+  --hm-radius-sm: 6px;
+  --hm-radius-md: 10px;
+  --hm-radius-lg: 14px;
+  --hm-shadow-card: 0 1px 2px rgba(16, 44, 37, 0.06);
+  --hm-shadow-card-hover: 0 6px 18px rgba(16, 44, 37, 0.1);
+  --hm-shadow-overlay: 0 12px 32px rgba(16, 44, 37, 0.14);
 }

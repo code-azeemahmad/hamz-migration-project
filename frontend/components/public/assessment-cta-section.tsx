@@ -7,7 +7,7 @@ export function AssessmentCtaSection() {
   return (
     <section className="pb-14 sm:pb-18">
       <Container>
-        <div className="relative overflow-hidden rounded-2xl border border-[var(--hm-gold)]/40 bg-[var(--hm-navy)] px-6 py-10 text-white shadow-lg sm:px-12 sm:py-12">
+        <div className="relative overflow-hidden rounded-2xl border border-[var(--hm-gold)]/40 bg-[var(--hm-primary)] px-6 py-10 text-white shadow-lg sm:px-12 sm:py-12">
           <div className="grid items-center gap-6 lg:grid-cols-12">
             <div className="lg:col-span-8">
               <div className="inline-flex items-center gap-2 rounded-full border border-[var(--hm-gold)]/40 bg-white/5 px-3 py-1 text-xs font-medium text-[var(--hm-gold-soft)]">
@@ -17,7 +17,7 @@ export function AssessmentCtaSection() {
               <h2 className="mt-4 font-editorial text-2xl font-semibold text-white sm:text-3xl">
                 Unsure Which Australian Visa Pathway Fits Your Situation?
               </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-[var(--hm-ink-on-dark)] sm:text-base">
                 Complete a structured Smart Assessment questionnaire to help
                 prepare your consultation enquiry for professional review. It
                 does not provide automated visa eligibility decisions or legal

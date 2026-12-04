@@ -29,14 +29,14 @@ export function VisaPathwaysSection() {
             >
               <CardHeader>
                 <CardTitle className="text-[1.4rem]">{pathway.subclass}</CardTitle>
-                <p className="mt-1 text-sm font-medium text-[var(--hm-navy)]">
+                <p className="mt-1 text-sm font-medium text-[var(--hm-primary)]">
                   {pathway.title}
                 </p>
                 <CardDescription className="mt-2.5 text-xs">
                   {pathway.summary}
                 </CardDescription>
                 {pathway.verificationNote && (
-                  <p className="mt-2 text-[11px] font-medium text-amber-800">
+                  <p className="mt-2 text-[11px] font-medium text-[var(--hm-warning-fg)]">
                     {pathway.verificationNote}
                   </p>
                 )}
@@ -44,7 +44,7 @@ export function VisaPathwaysSection() {
               <CardContent className="pt-2">
                 <Link
                   href={pathway.href}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hm-navy)] transition-colors hover:text-[var(--hm-gold-deep)]"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--hm-primary)] transition-colors hover:text-[var(--hm-gold-deep)]"
                 >
                   <span>Learn More</span>
                   <ArrowUpRight

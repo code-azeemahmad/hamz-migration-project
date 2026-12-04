@@ -1,10 +1,10 @@
 export function AustraliaMapMotif() {
   return (
     <div className="relative mx-auto w-full max-w-[540px]">
-      <div className="relative overflow-hidden rounded-2xl border border-[var(--hm-border-subtle)] bg-gradient-to-br from-white via-[#FAF8F4] to-[#EFEAE0] p-6 shadow-[var(--hm-shadow-card)] sm:p-8">
+      <div className="relative overflow-hidden rounded-2xl border border-[var(--hm-border-subtle)] bg-gradient-to-br from-white via-[var(--hm-bg-canvas)] to-[var(--hm-sage)] p-6 shadow-[var(--hm-shadow-card)] sm:p-8">
         {/* Top subtle status chip */}
         <div className="mb-4 flex items-center justify-between text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hm-gold-soft)] bg-white/90 px-3 py-1 font-medium text-[var(--hm-navy)]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--hm-gold-soft)] bg-white/90 px-3 py-1 font-medium text-[var(--hm-primary)]">
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--hm-gold)]" />
             Australia Migration Pathways
           </span>
@@ -24,19 +24,19 @@ export function AustraliaMapMotif() {
         >
           <defs>
             <linearGradient id="ausFill" x1="40" y1="30" x2="410" y2="300" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#FAF8F4" />
-              <stop offset="60%" stopColor="#EFECE4" />
-              <stop offset="100%" stopColor="#E4DFD3" />
+              <stop offset="0%" stopColor="var(--hm-bg-canvas)" />
+              <stop offset="60%" stopColor="var(--hm-sage)" />
+              <stop offset="100%" stopColor="var(--hm-border-subtle)" />
             </linearGradient>
             <linearGradient id="navyRibbon" x1="120" y1="220" x2="415" y2="110" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#0F2342" stopOpacity="0.15" />
-              <stop offset="55%" stopColor="#0F2342" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#1E4D6B" stopOpacity="0.95" />
+              <stop offset="0%" stopColor="var(--hm-primary)" stopOpacity="0.15" />
+              <stop offset="55%" stopColor="var(--hm-primary)" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="var(--hm-primary-soft)" stopOpacity="0.95" />
             </linearGradient>
             <linearGradient id="goldRibbon" x1="50" y1="260" x2="405" y2="95" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#C5A059" stopOpacity="0.2" />
-              <stop offset="50%" stopColor="#C5A059" stopOpacity="0.9" />
-              <stop offset="100%" stopColor="#DFC99B" stopOpacity="0.7" />
+              <stop offset="0%" stopColor="var(--hm-gold)" stopOpacity="0.2" />
+              <stop offset="50%" stopColor="var(--hm-gold)" stopOpacity="0.9" />
+              <stop offset="100%" stopColor="var(--hm-gold-soft)" stopOpacity="0.7" />
             </linearGradient>
           </defs>
 
@@ -44,22 +44,22 @@ export function AustraliaMapMotif() {
           <path
             d="M126 78 L168 58 L195 36 L224 44 L232 68 L268 72 L292 42 L316 58 L322 86 L349 112 L374 148 L377 188 L354 226 L326 254 L286 258 L264 242 L238 228 L208 214 L164 218 L112 232 L78 224 L74 188 L64 146 L86 106 Z"
             fill="url(#ausFill)"
-            stroke="#D6CFC1"
+            stroke="var(--hm-border-strong)"
             strokeWidth="1.5"
           />
           {/* Tasmania */}
           <path
             d="M312 282 L334 282 L331 304 L315 303 Z"
             fill="url(#ausFill)"
-            stroke="#D6CFC1"
+            stroke="var(--hm-border-strong)"
             strokeWidth="1.5"
           />
 
           {/* Subtle state boundary lines */}
-          <path d="M168 60 L164 218" stroke="#DED8CA" strokeWidth="1" strokeDasharray="3 3" />
-          <path d="M166 135 L254 135 L254 236" stroke="#DED8CA" strokeWidth="1" strokeDasharray="3 3" />
-          <path d="M254 135 L368 148" stroke="#DED8CA" strokeWidth="1" strokeDasharray="3 3" />
-          <path d="M254 196 L360 198" stroke="#DED8CA" strokeWidth="1" strokeDasharray="3 3" />
+          <path d="M168 60 L164 218" stroke="var(--hm-border-subtle)" strokeWidth="1" strokeDasharray="3 3" />
+          <path d="M166 135 L254 135 L254 236" stroke="var(--hm-border-subtle)" strokeWidth="1" strokeDasharray="3 3" />
+          <path d="M254 135 L368 148" stroke="var(--hm-border-subtle)" strokeWidth="1" strokeDasharray="3 3" />
+          <path d="M254 196 L360 198" stroke="var(--hm-border-subtle)" strokeWidth="1" strokeDasharray="3 3" />
 
           {/* Sweeping gold & navy pathway contours */}
           <path
@@ -76,27 +76,27 @@ export function AustraliaMapMotif() {
           />
           <path
             d="M52 256 C 180 250, 295 204, 420 144"
-            stroke="#0F2342"
+            stroke="var(--hm-primary)"
             strokeOpacity="0.22"
             strokeWidth="1.25"
             fill="none"
           />
 
           {/* Melbourne / Sydney corridor markers */}
-          <circle cx="322" cy="242" r="5" fill="#0F2342" />
-          <circle cx="322" cy="242" r="10" stroke="#C5A059" strokeWidth="1.5" strokeOpacity="0.8" />
-          <circle cx="355" cy="204" r="4" fill="#C5A059" />
-          <circle cx="96" cy="212" r="3.5" fill="#1E4D6B" />
+          <circle cx="322" cy="242" r="5" fill="var(--hm-primary)" />
+          <circle cx="322" cy="242" r="10" stroke="var(--hm-gold)" strokeWidth="1.5" strokeOpacity="0.8" />
+          <circle cx="355" cy="204" r="4" fill="var(--hm-gold)" />
+          <circle cx="96" cy="212" r="3.5" fill="var(--hm-primary-soft)" />
         </svg>
 
         {/* Bottom editorial preview note */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hm-border-subtle)] pt-4 text-xs text-[var(--hm-ink-muted)]">
           <div>
-            <span className="font-semibold text-[var(--hm-navy)]">Melbourne Practice Hub</span>
+            <span className="font-semibold text-[var(--hm-primary)]">Melbourne Practice Hub</span>
             <span className="mx-1.5">·</span>
             <span>Consultation Mockup Preview</span>
           </div>
-          <span className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--hm-navy)] border border-[var(--hm-border-subtle)]">
+          <span className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-[var(--hm-primary)] border border-[var(--hm-border-subtle)]">
             Illustrative Visual
           </span>
         </div>

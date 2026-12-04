@@ -2,6 +2,7 @@
 
 **Source Artifacts:** `reference_ui/home.jpeg`, `reference_ui/app.jpeg`, `reference_ui/schedule.jpeg`, `reference_ui/command center.jpeg`  
 **Status:** Phase 1 Design Baseline (`PROPOSED` — requires owner approval in `HM-002` / `HM-003` before Phase 3 UI implementation).
+**Update 2026-12-04 (`ODR-009`):** the palette in §1 (navy) is superseded by the forest-green design system in §4, which is what the code now uses.
 
 ---
 
@@ -42,3 +43,50 @@ Across the four supplied mockups, the visual direction aligns cleanly with `docs
 | **UIC-04** | `home.jpeg`: Subclass 482 labeled `"Temporary Skill Shortage Visa"` | Australian migration framework replaced TSS 482 with **Skills in Demand** visa (`docs/10` §7 requires accurate legal content) | **OUTSTANDING (`HM-003`):** Registered Migration Agent / owner must verify and approve updated Subclass 482 naming and all visa pathway descriptions. |
 | **UIC-05** | `schedule.jpeg`: Static `"AEST / AEDT - UTC+10/11"` label | `docs/08` §6 prohibits fixed offsets and requires date-specific IANA DST display | **REQUIRED ALIGNMENT:** Compute and render exact zone abbreviation (`AEST` vs `AEDT`) for the selected date using IANA `Australia/Melbourne` and `Asia/Karachi`. |
 | **UIC-06** | `command center.jpeg`: Sidebar omits `Enquiries`, `Assessments`, `Cases`, `Tasks`, `Reports`, `Messages` listed in `docs/01` §8 | `docs/01` §8 specifies fuller operational sections | **PHASE 3/5 UI SCOPE:** Group `Enquiries` / `Assessments` / `Cases` cleanly in the admin sidebar while keeping `ADR-005` focused MVP scope. |
+
+---
+
+## 4. Design System (2026-12-04, `ODR-009`, `HM-033`)
+
+Source of truth for colours: `frontend/styles/tokens.css` (CSS variables `--hm-*`), mapped into Tailwind in `frontend/styles/globals.css` (`@theme inline`). Components use the variables (`bg-[var(--hm-primary)]`); raw Tailwind palette classes (`red-*`, `slate-*` …) and hard-coded hex values are not used in components. `tests/design-tokens.test.ts` reads `tokens.css` and fails if any text pair drops below AA.
+
+### 4.1 Colour
+
+| Token | Value | Use | Contrast |
+|---|---|---|---|
+| `--hm-primary` | `#173D32` forest | primary buttons, links, active nav, headings (`--hm-ink-primary`), focus ring | white on it 12:1 |
+| `--hm-primary-hover` | `#102C25` deep green | hover, staff sidebar, footer | white on it 14.9:1 |
+| `--hm-gold` | `#B99A62` | **decoration only** (rules, icons, emblem) | 2.7:1 on white: never text |
+| `--hm-gold-deep` | `#7A5F2E` | gold-toned text on light surfaces | 6:1 on white |
+| `--hm-gold-soft` | `#D9C7A0` | gold text, borders and focus ring on green; gold button fill | 7.2:1 on primary |
+| `--hm-bg-canvas` | `#F8F7F2` ivory | page background | body text 13.6:1 |
+| `--hm-bg-surface` | `#FFFFFF` | cards, tables, dialogs | |
+| `--hm-bg-subtle` | `#F3F2EC` | quiet fills, hover | |
+| `--hm-sage` / `--hm-bg-muted` | `#E7EDE7` | selected rows, table heads | |
+| `--hm-ink-body` | `#202B26` | body text | |
+| `--hm-ink-muted` | `#5E6B64` | hints, metadata | ≥ 4.7:1 on every light surface |
+| `--hm-slate` | `#66736C` brand slate | icons, large text only | 4.6:1 on ivory but 4.2:1 on sage: not for small text on fills |
+| `--hm-border-subtle` | `#E7E7E1` | dividers, card edges | |
+| `--hm-border-strong` | `#8C968F` | form control borders | 3:1 on white (WCAG 1.4.11) |
+
+Status sets (foreground / background / border, all ≥ 4.5:1 for text on fill and on white): success `#1F6B45/#E3F1E8/#A9D2B8`, warning `#8A4F0E/#FBEEDC/#E9C48F`, danger `#A6322A/#F8E4E1/#E3AAA2` (button hover `#8A2921`), info `#2C5C8A/#E2ECF5/#A9C3DC`. A status is always shown with words, never colour alone.
+
+### 4.2 Type, shape, focus, motion
+- Headings Playfair Display (500–700); body and UI Inter (400–700). Both self-hosted via `@fontsource` (no external font requests).
+- Radius `--hm-radius-sm/md/lg` = 6 / 10 / 14 px. Shadows `--hm-shadow-card`, `-card-hover`, `-overlay` (green-tinted, low opacity).
+- **Focus:** one global `:focus-visible` style, a 2 px solid forest outline with a 2 px offset. Inside `.hm-on-dark` containers it switches to gold-soft. Components must not remove outlines.
+- `prefers-reduced-motion` turns off smooth scrolling and shortens animations and transitions.
+- `.hm-skip-link` class for "Skip to main content" (wired into layouts in later phases).
+
+### 4.3 Components (`frontend/components/ui/`)
+- **Button** variants `primary`, `secondary`, `gold`, `danger`, `ghost`, `link`; sizes `sm/md/lg` = 40 / 44 / 48 px tall (touch target ≥ 44 px for default size); `loading` sets `aria-busy` and disables.
+- **Badge** variants `neutral`, `primary`, `gold`, `success`, `warning`, `danger`, `info`, `internal` (dark, for "Staff only" items), `placeholder`.
+- **Field / Input / Select / Textarea / Label** (`field.tsx`): every control has a visible label; `Field` connects hint and error through `aria-describedby` and sets `aria-invalid` on error; controls are ≥ 44 px tall with a 3:1 border.
+- **ConfirmDialog** (`dialog.tsx`): native `<dialog>` with `showModal()` (focus trapped, page behind inert), named by its title, described by its body, focus starts on "Go back" and returns to the trigger; Escape cancels unless busy. Tone `danger` for destructive actions.
+- **NoticeBanner** (`components/workspace/workspace-ui.tsx`): keeps a `status` and an `alert` live region mounted at all times, so screen readers announce results reliably, and scrolls the message into view.
+
+### 4.4 Rules for new UI
+- Use tokens, never raw hex or Tailwind palette colours.
+- Small text on sage or subtle fills uses `--hm-ink-muted`, not `--hm-slate`.
+- Gold is never body text on light backgrounds; use `--hm-gold-deep`.
+- Destructive or hard-to-undo actions use `variant="danger"` and, from Phase 3, a `ConfirmDialog`.

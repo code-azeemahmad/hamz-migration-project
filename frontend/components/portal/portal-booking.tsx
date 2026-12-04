@@ -241,8 +241,8 @@ export function PortalBooking({
                 role={message.tone === "error" ? "alert" : "status"}
                 className={
                   message.tone === "error"
-                    ? "rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-                    : "rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-sm text-[var(--hm-navy)]"
+                    ? "rounded-md border border-[var(--hm-warning-border)] bg-[var(--hm-warning-bg)] p-3 text-sm text-[var(--hm-warning-fg)]"
+                    : "rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-3 text-sm text-[var(--hm-primary)]"
                 }
               >
                 {message.text}
@@ -298,7 +298,7 @@ export function PortalBooking({
                 {MEETING_MODES.map((m) => (
                   <label
                     key={m}
-                    className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] px-3 py-2 text-sm has-[:checked]:border-[var(--hm-navy)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
+                    className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] px-3 py-2 text-sm has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
                   >
                     <input
                       type="radio"
@@ -347,7 +347,7 @@ export function PortalBooking({
                       {daySlots.map((slot) => (
                         <label
                           key={slotKey(slot)}
-                          className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] p-2 text-sm has-[:checked]:border-[var(--hm-navy)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
+                          className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] p-2 text-sm has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
                         >
                           <input
                             type="radio"

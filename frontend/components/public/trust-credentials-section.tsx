@@ -13,11 +13,11 @@ export function TrustCredentialsSection() {
             const Icon = PILLAR_ICONS[index] ?? ShieldCheck;
             return (
               <div key={pillar.id} className="flex items-start gap-4">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-navy)]">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-primary)]">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="font-editorial text-lg font-semibold text-[var(--hm-navy)]">
+                  <h3 className="font-editorial text-lg font-semibold text-[var(--hm-primary)]">
                     {pillar.title}
                   </h3>
                   <p className="mt-1.5 text-sm leading-relaxed text-[var(--hm-ink-body)]">

@@ -102,7 +102,7 @@ export function MessageThread({
                   className={cn(
                     "max-w-[85%] rounded-lg border p-3 text-sm",
                     mine
-                      ? "border-[var(--hm-navy)]/20 bg-[var(--hm-navy)] text-white"
+                      ? "border-[var(--hm-primary)]/20 bg-[var(--hm-primary)] text-white"
                       : "border-[var(--hm-border-subtle)] bg-white text-[var(--hm-ink-body)]"
                   )}
                 >
@@ -132,7 +132,7 @@ export function MessageThread({
             onChange={(e) => setDraft(e.target.value)}
           />
           {sendError && (
-            <p role="alert" className="text-xs text-red-700">
+            <p role="alert" className="text-xs text-[var(--hm-danger-fg)]">
               {sendError}
             </p>
           )}

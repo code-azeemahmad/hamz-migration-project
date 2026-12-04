@@ -103,19 +103,19 @@ export function PortalDocuments({ data }: { data: PortalData }) {
               <div key={r.id} className="rounded-lg border border-[var(--hm-border-subtle)] p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-[var(--hm-navy)]">{r.title}</p>
+                    <p className="text-sm font-semibold text-[var(--hm-primary)]">{r.title}</p>
                     <p className="text-xs text-[var(--hm-ink-muted)]">
                       {categoryLabel(r.category)}
                       {r.due_at ? ` · Due ${formatDate(r.due_at)}` : ""}
                     </p>
                     {r.instructions && <p className="mt-2 text-sm text-[var(--hm-ink-body)]">{r.instructions}</p>}
                     {r.status === "REJECTED" && r.rejection_reason && (
-                      <p className="mt-2 rounded-md bg-red-50 p-2 text-sm text-red-800">
+                      <p className="mt-2 rounded-md bg-[var(--hm-danger-bg)] p-2 text-sm text-[var(--hm-danger-fg)]">
                         Please upload again: {r.rejection_reason}
                       </p>
                     )}
                   </div>
-                  <Badge variant={r.status === "REJECTED" ? "placeholder" : "gold"}>
+                  <Badge variant={r.status === "REJECTED" ? "danger" : "warning"}>
                     {r.status === "REJECTED" ? "Needs re-upload" : "Requested"}
                   </Badge>
                 </div>
@@ -172,14 +172,14 @@ export function PortalDocuments({ data }: { data: PortalData }) {
                 className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--hm-border-subtle)] p-4 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[var(--hm-navy)]">{doc.original_filename}</p>
+                  <p className="truncate text-sm font-semibold text-[var(--hm-primary)]">{doc.original_filename}</p>
                   <p className="text-xs text-[var(--hm-ink-muted)]">
                     {categoryLabel(doc.document_category)} · {formatBytes(doc.file_size)} · Uploaded{" "}
                     {formatDate(doc.created_at)}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={doc.scan_status === "CLEAN" ? "gold" : "placeholder"}>
+                  <Badge variant={doc.scan_status === "CLEAN" ? "success" : "warning"}>
                     {SCAN_LABELS[doc.scan_status] ?? formatStatus(doc.scan_status)}
                   </Badge>
                   {doc.document_status === "AVAILABLE" ? (
@@ -292,11 +292,11 @@ function UploadForm({
           accept={ACCEPTED_UPLOAD_EXTENSIONS.join(",")}
           aria-invalid={fieldError ? true : undefined}
           aria-describedby={fieldError ? `${ids}-error` : undefined}
-          className="mt-1 w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-[var(--hm-navy)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+          className="mt-1 w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-[var(--hm-primary)] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
         />
         {fieldError && (
-          <p id={`${ids}-error`} className="mt-1 text-xs text-red-700">
+          <p id={`${ids}-error`} className="mt-1 text-xs text-[var(--hm-danger-fg)]">
             {fieldError}
           </p>
         )}

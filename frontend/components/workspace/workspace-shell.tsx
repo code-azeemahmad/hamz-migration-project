@@ -42,7 +42,7 @@ export function WorkspaceShell<T extends string>({
       <aside
         className={cn(
           "flex flex-col justify-between p-5 lg:min-h-screen",
-          staff ? "bg-[var(--hm-navy)] text-white" : "border-r border-[var(--hm-border-subtle)] bg-white"
+          staff ? "bg-[var(--hm-primary)] text-white" : "border-r border-[var(--hm-border-subtle)] bg-white"
         )}
       >
         <div>
@@ -72,9 +72,9 @@ export function WorkspaceShell<T extends string>({
                     staff
                       ? isActive
                         ? "bg-white/15 text-white ring-1 ring-[var(--hm-gold)]/50"
-                        : "text-slate-300 hover:bg-white/10 hover:text-white"
+                        : "text-[var(--hm-ink-on-dark)] hover:bg-white/10 hover:text-white"
                       : isActive
-                        ? "bg-[var(--hm-navy)] text-white"
+                        ? "bg-[var(--hm-primary)] text-white"
                         : "text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]"
                   )}
                 >
@@ -84,7 +84,7 @@ export function WorkspaceShell<T extends string>({
                   </span>
                   {item.count !== undefined && item.count > 0 && (
                     <span
-                      className="rounded-full bg-[var(--hm-gold)] px-2 py-0.5 text-[10px] font-semibold text-[var(--hm-navy)]"
+                      className="rounded-full bg-[var(--hm-gold)] px-2 py-0.5 text-[10px] font-semibold text-[var(--hm-primary)]"
                       aria-label={`${item.count} pending`}
                     >
                       {item.count}
@@ -99,10 +99,10 @@ export function WorkspaceShell<T extends string>({
         <div className={cn("mt-6 space-y-3 border-t pt-4 text-xs", staff ? "border-white/10" : "border-[var(--hm-border-subtle)]")}>
           {user && (
             <div>
-              <p className={cn("font-semibold", staff ? "text-white" : "text-[var(--hm-navy)]")}>
+              <p className={cn("font-semibold", staff ? "text-white" : "text-[var(--hm-primary)]")}>
                 {user.full_name}
               </p>
-              <p className={staff ? "text-slate-300" : "text-[var(--hm-ink-muted)]"}>{user.email}</p>
+              <p className={staff ? "text-[var(--hm-ink-on-dark)]" : "text-[var(--hm-ink-muted)]"}>{user.email}</p>
               {staff && roles.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1">
                   {roles.map((r) => (
@@ -119,7 +119,7 @@ export function WorkspaceShell<T extends string>({
             onClick={() => void logout()}
             className={cn(
               "flex w-full items-center gap-2 rounded-md px-3 py-2 font-medium",
-              staff ? "text-red-200 hover:bg-white/10" : "text-red-700 hover:bg-red-50"
+              staff ? "text-[var(--hm-ink-on-dark)] hover:bg-white/10" : "text-[var(--hm-danger-fg)] hover:bg-[var(--hm-danger-bg)]"
             )}
           >
             <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -129,7 +129,7 @@ export function WorkspaceShell<T extends string>({
             href="/"
             className={cn(
               "flex items-center gap-2 rounded-md px-3 py-2 font-medium",
-              staff ? "text-slate-300 hover:bg-white/10" : "text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]"
+              staff ? "text-[var(--hm-ink-on-dark)] hover:bg-white/10" : "text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]"
             )}
           >
             <Home className="h-3.5 w-3.5" aria-hidden="true" />

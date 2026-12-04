@@ -94,7 +94,7 @@ function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="text-xs text-[var(--hm-ink-muted)]">{label}</dt>
-      <dd className="font-medium text-[var(--hm-navy)]">{value}</dd>
+      <dd className="font-medium text-[var(--hm-primary)]">{value}</dd>
     </div>
   );
 }
@@ -173,7 +173,7 @@ function ChangePasswordForm({ onNotice }: { onNotice: (n: Notice) => void }) {
         />
       </div>
       {error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-[var(--hm-danger-fg)]">
           {error}
         </p>
       )}

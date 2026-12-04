@@ -86,7 +86,7 @@ export function ContactEnquirySection() {
           <Badge variant="placeholder">
             Local Environment · Synthetic Data Only
           </Badge>
-          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-navy)] sm:text-4xl">
+          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
             Contact &amp; General Enquiry
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-[var(--hm-ink-body)] sm:text-base">
@@ -107,11 +107,11 @@ export function ContactEnquirySection() {
                   <div className="space-y-4">
                     <div className="flex items-start gap-3">
                       <CheckCircle2
-                        className="mt-0.5 h-7 w-7 shrink-0 text-emerald-700"
+                        className="mt-0.5 h-7 w-7 shrink-0 text-[var(--hm-success-fg)]"
                         aria-hidden="true"
                       />
                       <div>
-                        <h2 className="font-editorial text-xl font-semibold text-[var(--hm-navy)]">
+                        <h2 className="font-editorial text-xl font-semibold text-[var(--hm-primary)]">
                           Enquiry received ({submittedRef})
                         </h2>
                         <p className="mt-1.5 text-sm text-[var(--hm-ink-body)]">
@@ -136,12 +136,12 @@ export function ContactEnquirySection() {
                     {submitError && (
                       <p
                         role="alert"
-                        className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                        className="rounded-lg border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-sm text-[var(--hm-danger-fg)]"
                       >
                         {submitError}
                       </p>
                     )}
-                    <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-navy)]">
+                    <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-primary)]">
                       <div className="flex items-start gap-2">
                         <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>
@@ -156,7 +156,7 @@ export function ContactEnquirySection() {
                       <div>
                         <label
                           htmlFor="contactFullName"
-                          className="block text-xs font-semibold text-[var(--hm-navy)]"
+                          className="block text-xs font-semibold text-[var(--hm-primary)]"
                         >
                           Full Name *
                         </label>
@@ -169,10 +169,10 @@ export function ContactEnquirySection() {
                           }
                           aria-invalid={Boolean(errors.fullName)}
                           placeholder="Fictional name (e.g., Ali Raza)"
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                         />
                         {errors.fullName && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
+                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                             {errors.fullName}
                           </p>
                         )}
@@ -181,7 +181,7 @@ export function ContactEnquirySection() {
                       <div>
                         <label
                           htmlFor="contactEmail"
-                          className="block text-xs font-semibold text-[var(--hm-navy)]"
+                          className="block text-xs font-semibold text-[var(--hm-primary)]"
                         >
                           Email Address *
                         </label>
@@ -192,10 +192,10 @@ export function ContactEnquirySection() {
                           onChange={(e) => updateField("email", e.target.value)}
                           aria-invalid={Boolean(errors.email)}
                           placeholder="demo@example.invalid"
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                         />
                         {errors.email && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
+                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                             {errors.email}
                           </p>
                         )}
@@ -206,7 +206,7 @@ export function ContactEnquirySection() {
                       <div>
                         <label
                           htmlFor="contactPhone"
-                          className="block text-xs font-semibold text-[var(--hm-navy)]"
+                          className="block text-xs font-semibold text-[var(--hm-primary)]"
                         >
                           Phone Number (Optional)
                         </label>
@@ -217,10 +217,10 @@ export function ContactEnquirySection() {
                           onChange={(e) => updateField("phone", e.target.value)}
                           aria-invalid={Boolean(errors.phone)}
                           placeholder="+61 400 000 000"
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                         />
                         {errors.phone && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
+                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                             {errors.phone}
                           </p>
                         )}
@@ -229,7 +229,7 @@ export function ContactEnquirySection() {
                       <div>
                         <label
                           htmlFor="contactCategory"
-                          className="block text-xs font-semibold text-[var(--hm-navy)]"
+                          className="block text-xs font-semibold text-[var(--hm-primary)]"
                         >
                           Enquiry Category *
                         </label>
@@ -240,7 +240,7 @@ export function ContactEnquirySection() {
                             updateField("category", e.target.value)
                           }
                           aria-invalid={Boolean(errors.category)}
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                         >
                           <option value="">Select category</option>
                           {ENQUIRY_CATEGORIES.map((cat) => (
@@ -250,7 +250,7 @@ export function ContactEnquirySection() {
                           ))}
                         </select>
                         {errors.category && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
+                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                             {errors.category}
                           </p>
                         )}
@@ -258,7 +258,7 @@ export function ContactEnquirySection() {
                     </div>
 
                     <div>
-                      <span className="block text-xs font-semibold text-[var(--hm-navy)]">
+                      <span className="block text-xs font-semibold text-[var(--hm-primary)]">
                         Preferred Contact Method
                       </span>
                       <div className="mt-2 flex gap-4">
@@ -284,7 +284,7 @@ export function ContactEnquirySection() {
                     <div>
                       <label
                         htmlFor="contactMessage"
-                        className="block text-xs font-semibold text-[var(--hm-navy)]"
+                        className="block text-xs font-semibold text-[var(--hm-primary)]"
                       >
                         Enquiry Message *
                       </label>
@@ -295,10 +295,10 @@ export function ContactEnquirySection() {
                         onChange={(e) => updateField("message", e.target.value)}
                         aria-invalid={Boolean(errors.message)}
                         placeholder="Describe your general question (min 15 characters; no passport numbers)."
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                       />
                       {errors.message && (
-                        <p role="alert" className="mt-1 text-xs text-red-700">
+                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                           {errors.message}
                         </p>
                       )}
@@ -323,7 +323,7 @@ export function ContactEnquirySection() {
                         </span>
                       </label>
                       {errors.consentToContact && (
-                        <p role="alert" className="mt-1 text-xs text-red-700">
+                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                           {errors.consentToContact}
                         </p>
                       )}
@@ -367,7 +367,7 @@ export function ContactEnquirySection() {
                 </div>
                 <p className="border-t border-[var(--hm-border-subtle)] pt-4 text-xs text-[var(--hm-ink-muted)]">
                   Looking for structured pathway intake? Try the{" "}
-                  <Link href="/smart-assessment" className="font-semibold text-[var(--hm-navy)] underline">
+                  <Link href="/smart-assessment" className="font-semibold text-[var(--hm-primary)] underline">
                     Smart Assessment
                   </Link>
                   .

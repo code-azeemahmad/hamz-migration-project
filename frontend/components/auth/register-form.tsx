@@ -64,23 +64,23 @@ export function RegisterForm() {
     return (
       <Card className="w-full max-w-lg mx-auto bg-white shadow-md border border-[var(--hm-border-subtle)]">
         <CardContent className="pt-6 text-center space-y-4">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--hm-success-bg)] text-[var(--hm-success-fg)]">
             <CheckCircle2 className="h-8 w-8" />
           </div>
-          <h2 className="font-serif text-2xl font-bold text-[var(--hm-navy)]">
+          <h2 className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
             Registration Submitted
           </h2>
           <p className="text-sm text-[var(--hm-ink-body)] leading-relaxed">
             Your applicant account for <strong>{registeredEmail}</strong> has been registered.
             A single-use email verification link has been dispatched to your email address.
           </p>
-          <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 text-left">
+          <div className="rounded-md bg-[var(--hm-warning-bg)] border border-[var(--hm-warning-border)] p-3 text-xs text-[var(--hm-warning-fg)] text-left">
             <strong>Local Development Mode:</strong> Live external email delivery is not configured ($0 cloud budget). In tests or local verification, inspect the local mock outbox or activate the account via the verification token.
           </div>
           <div className="pt-4">
             <Link
               href="/login"
-              className="inline-flex items-center justify-center rounded-md bg-[var(--hm-navy)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--hm-navy)]/90"
+              className="inline-flex items-center justify-center rounded-md bg-[var(--hm-primary)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[var(--hm-primary)]/90"
             >
               Go to Sign In
             </Link>
@@ -93,10 +93,10 @@ export function RegisterForm() {
   return (
     <Card className="w-full max-w-lg mx-auto bg-white shadow-md border border-[var(--hm-border-subtle)]">
       <CardHeader className="space-y-1 text-center pb-4">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-navy)]/10 text-[var(--hm-navy)]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-primary)]/10 text-[var(--hm-primary)]">
           <User className="h-6 w-6" />
         </div>
-        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-navy)]">
+        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
           Applicant Registration
         </CardTitle>
         <p className="text-xs text-[var(--hm-ink-muted)]">
@@ -107,9 +107,9 @@ export function RegisterForm() {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2.5 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+            className="mb-4 flex items-start gap-2.5 rounded-md border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-xs text-[var(--hm-danger-fg)]"
           >
-            <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+            <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--hm-danger-fg)] mt-0.5" />
             <div>{errorMsg}</div>
           </div>
         )}
@@ -131,7 +131,7 @@ export function RegisterForm() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="Jane Citizen"
-                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
               />
             </div>
           </div>
@@ -153,7 +153,7 @@ export function RegisterForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="applicant@example.com"
-                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
               />
             </div>
           </div>
@@ -173,7 +173,7 @@ export function RegisterForm() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="+61 400 000 000"
-                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+                className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
               />
             </div>
           </div>
@@ -196,7 +196,7 @@ export function RegisterForm() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+                  className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
                 />
               </div>
             </div>
@@ -218,7 +218,7 @@ export function RegisterForm() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+                  className="w-full rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2 pl-9 pr-3 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
                 />
               </div>
             </div>
@@ -232,7 +232,7 @@ export function RegisterForm() {
                 required
                 checked={consentPrivacy}
                 onChange={(e) => setConsentPrivacy(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[var(--hm-gold)] focus:ring-[var(--hm-gold)]"
+                className="mt-0.5 h-4 w-4 rounded border-[var(--hm-border-strong)] accent-[var(--hm-primary)]"
               />
               <span>
                 I have read and consent to the{" "}
@@ -249,7 +249,7 @@ export function RegisterForm() {
                 required
                 checked={consentTerms}
                 onChange={(e) => setConsentTerms(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[var(--hm-gold)] focus:ring-[var(--hm-gold)]"
+                className="mt-0.5 h-4 w-4 rounded border-[var(--hm-border-strong)] accent-[var(--hm-primary)]"
               />
               <span>
                 I agree to the{" "}
@@ -266,7 +266,7 @@ export function RegisterForm() {
                 required
                 checked={consentElectronic}
                 onChange={(e) => setConsentElectronic(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-[var(--hm-gold)] focus:ring-[var(--hm-gold)]"
+                className="mt-0.5 h-4 w-4 rounded border-[var(--hm-border-strong)] accent-[var(--hm-primary)]"
               />
               <span>
                 I consent to receiving electronic communications regarding my visa enquiry and account.
@@ -277,7 +277,7 @@ export function RegisterForm() {
           <Button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-[var(--hm-navy)] text-white hover:bg-[var(--hm-navy)]/90 pt-2"
+            className="w-full bg-[var(--hm-primary)] text-white hover:bg-[var(--hm-primary)]/90 pt-2"
           >
             {isSubmitting ? "Creating Account..." : "Register Applicant Account"}
           </Button>

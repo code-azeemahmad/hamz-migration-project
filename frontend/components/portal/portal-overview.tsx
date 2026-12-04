@@ -30,7 +30,7 @@ export function PortalOverview({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-navy)] sm:text-3xl">
+        <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-primary)] sm:text-3xl">
           Welcome{user ? `, ${user.full_name}` : ""}
         </h1>
         <p className="mt-1 text-sm text-[var(--hm-ink-muted)]">
@@ -71,14 +71,14 @@ export function PortalOverview({
       )}
 
       {openRequests.length > 0 && (
-        <Card className="border-amber-300 bg-white">
+        <Card className="border-[var(--hm-warning-border)] bg-white">
           <CardHeader>
             <CardTitle className="text-base">Documents we need from you</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {openRequests.slice(0, 3).map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="font-medium text-[var(--hm-navy)]">{r.title}</span>
+                <span className="font-medium text-[var(--hm-primary)]">{r.title}</span>
                 <span className="text-xs text-[var(--hm-ink-muted)]">
                   {r.status === "REJECTED" ? "Please upload again" : r.due_at ? `Due ${formatDateTime(r.due_at)}` : "Requested"}
                 </span>
@@ -113,7 +113,7 @@ export function PortalOverview({
               >
                 <div>
                   <p className="text-xs font-semibold text-[var(--hm-gold-deep)]">{c.case_reference}</p>
-                  <p className="text-sm font-semibold text-[var(--hm-navy)]">
+                  <p className="text-sm font-semibold text-[var(--hm-primary)]">
                     Subclass {c.visa_subclass_code} · {c.title}
                   </p>
                 </div>

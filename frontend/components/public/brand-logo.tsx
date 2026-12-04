@@ -26,11 +26,11 @@ export function BrandLogo({ variant = "dark", className }: BrandLogoProps) {
       >
         <path
           d="M5 4H11V14L19 7V4H27V28H21V18L13 25V28H5V4Z"
-          fill={isLight ? "#C5A059" : "#0F2342"}
+          fill={isLight ? "var(--hm-gold)" : "var(--hm-primary)"}
         />
         <path
           d="M11 14L21 6V12L11 20V14Z"
-          fill={isLight ? "#FAF8F4" : "#C5A059"}
+          fill={isLight ? "var(--hm-bg-canvas)" : "var(--hm-gold)"}
         />
       </svg>
       <span
@@ -38,7 +38,7 @@ export function BrandLogo({ variant = "dark", className }: BrandLogoProps) {
           "text-sm font-semibold tracking-[0.12em] uppercase transition-colors",
           isLight
             ? "text-white group-hover:text-[var(--hm-gold-soft)]"
-            : "text-[var(--hm-navy)] group-hover:text-[var(--hm-teal)]"
+            : "text-[var(--hm-primary)] group-hover:text-[var(--hm-info-fg)]"
         )}
       >
         HAMZ Migration

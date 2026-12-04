@@ -6,12 +6,12 @@ import { cn } from "@/lib/utilities/cn";
 
 export function HeroSection() {
   return (
-    <section className="relative overflow-hidden border-b border-[var(--hm-border-subtle)] bg-gradient-to-b from-[var(--hm-bg-canvas)] to-[#F2EEE5] py-12 sm:py-16 lg:py-20">
+    <section className="relative overflow-hidden border-b border-[var(--hm-border-subtle)] bg-gradient-to-b from-[var(--hm-bg-canvas)] to-[var(--hm-bg-subtle)] py-12 sm:py-16 lg:py-20">
       <Container>
         <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left Headline & CTAs */}
           <div className="min-w-0 lg:col-span-6">
-            <h1 className="font-editorial text-[2rem] font-semibold leading-[1.14] tracking-tight text-[var(--hm-navy)] sm:text-5xl lg:text-[3.35rem]">
+            <h1 className="font-editorial text-[2rem] font-semibold leading-[1.14] tracking-tight text-[var(--hm-primary)] sm:text-5xl lg:text-[3.35rem]">
               Trusted{" "}
               <span className="relative inline-block max-w-full">
                 Australian Visa

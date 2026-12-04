@@ -45,7 +45,7 @@ export function CoreServicesSection() {
                 <div className="mt-5">
                   <Link
                     href={service.href}
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--hm-navy)] hover:text-[var(--hm-gold-deep)]"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--hm-primary)] hover:text-[var(--hm-gold-deep)]"
                   >
                     <span>Explore {service.title}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -176,7 +176,7 @@ function AppointmentItem({
     <div className="rounded-lg border border-[var(--hm-border-subtle)] p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-[var(--hm-navy)]">
+          <p className="text-sm font-semibold text-[var(--hm-primary)]">
             {appt.consultation_type_name || "Consultation"}
           </p>
           <p className="text-sm text-[var(--hm-ink-body)]">{formatDateTime(start, appt.applicant_timezone)}</p>
@@ -188,7 +188,7 @@ function AppointmentItem({
             <p className="text-xs text-[var(--hm-ink-muted)]">{appt.meeting_details.office_location}</p>
           )}
         </div>
-        <Badge variant={appt.status === "CONFIRMED" ? "gold" : "neutral"}>{formatStatus(appt.status)}</Badge>
+        <Badge variant={appt.status === "CONFIRMED" ? "success" : "neutral"}>{formatStatus(appt.status)}</Badge>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -207,7 +207,7 @@ function AppointmentItem({
             <Button size="sm" variant="secondary" onClick={() => onMode("reschedule")}>
               Reschedule
             </Button>
-            <Button size="sm" variant="secondary" className="text-red-700" onClick={() => onMode("cancel")}>
+            <Button size="sm" variant="secondary" className="text-[var(--hm-danger-fg)]" onClick={() => onMode("cancel")}>
               Cancel
             </Button>
           </>
@@ -274,7 +274,7 @@ function CancelForm({
         />
       </div>
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={submitting || !reason.trim()} className="bg-red-700">
+        <Button type="submit" size="sm" variant="danger" disabled={submitting || !reason.trim()}>
           {submitting ? "Cancelling…" : "Confirm cancellation"}
         </Button>
         <Button type="button" size="sm" variant="secondary" onClick={onClose}>
@@ -357,7 +357,7 @@ function RescheduleForm({
             {slots.map((slot) => (
               <label
                 key={`${slot.consultant_user_id}-${slot.starts_at}`}
-                className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] p-2 text-sm has-[:checked]:border-[var(--hm-navy)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
+                className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] p-2 text-sm has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
               >
                 <input
                   type="radio"

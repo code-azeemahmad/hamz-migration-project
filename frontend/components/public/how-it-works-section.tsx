@@ -18,10 +18,10 @@ export function HowItWorksSection() {
               key={item.stepNumber}
               className="rounded-xl border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-6"
             >
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--hm-navy)] text-xs font-semibold text-[var(--hm-gold-soft)]">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--hm-primary)] text-xs font-semibold text-[var(--hm-gold-soft)]">
                 {item.stepNumber}
               </span>
-              <h3 className="mt-4 font-editorial text-lg font-semibold text-[var(--hm-navy)]">
+              <h3 className="mt-4 font-editorial text-lg font-semibold text-[var(--hm-primary)]">
                 {item.title}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-[var(--hm-ink-body)]">

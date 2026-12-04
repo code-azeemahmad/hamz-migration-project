@@ -8,7 +8,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-surface)] shadow-[var(--hm-shadow-card)] transition-shadow duration-200",
+        "rounded-[var(--hm-radius-lg)] border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-surface)] shadow-[var(--hm-shadow-card)] transition-shadow duration-200",
         className
       )}
       {...props}
@@ -30,7 +30,7 @@ export function CardTitle({
   return (
     <h3
       className={cn(
-        "font-editorial text-xl font-semibold tracking-tight text-[var(--hm-navy)]",
+        "font-editorial text-xl font-semibold tracking-tight text-[var(--hm-primary)]",
         className
       )}
       {...props}

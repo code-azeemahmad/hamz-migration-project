@@ -122,7 +122,7 @@ export function AdminCases({
                   <td className="px-4 py-3">
                     <button
                       type="button"
-                      className="text-left font-semibold text-[var(--hm-navy)] underline-offset-2 hover:underline"
+                      className="text-left font-semibold text-[var(--hm-primary)] underline-offset-2 hover:underline"
                       onClick={() => onFocusCase(c.id)}
                     >
                       {c.case_reference}

@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, Inbox, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { controlClass, labelTextClass } from "@/components/ui/field";
 import { cn } from "@/lib/utilities/cn";
 import type { BffError } from "@/lib/bff-client";
 
@@ -29,7 +30,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-sm text-[var(--hm-danger-fg)]"
     >
       <span className="flex items-center gap-2">
         <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -46,10 +47,10 @@ export function ErrorState({
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-[var(--hm-border-subtle)] p-8 text-center">
-      <Inbox className="mx-auto h-6 w-6 text-[var(--hm-ink-muted)]" aria-hidden="true" />
-      <p className="mt-2 text-sm font-medium text-[var(--hm-navy)]">{title}</p>
-      {children && <div className="mt-1 text-xs text-[var(--hm-ink-muted)]">{children}</div>}
+    <div className="rounded-[var(--hm-radius-lg)] border border-dashed border-[var(--hm-border-strong)] p-8 text-center">
+      <Inbox className="mx-auto h-6 w-6 text-[var(--hm-slate)]" aria-hidden="true" />
+      <p className="mt-2 text-sm font-semibold text-[var(--hm-primary)]">{title}</p>
+      {children && <div className="mt-1 text-sm text-[var(--hm-ink-muted)]">{children}</div>}
     </div>
   );
 }
@@ -61,17 +62,24 @@ export interface Notice {
   message: string;
 }
 
+/**
+ * Outcome of the last action. Both live regions stay mounted (screen readers often miss
+ * regions inserted together with their text); when a notice appears it is scrolled into
+ * view, because the action that caused it may be far down the page.
+ */
 export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null; onDismiss?: () => void }) {
-  if (!notice) return null;
-  const success = notice.tone === "success";
-  return (
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (notice) ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [notice]);
+  const success = notice?.tone === "success";
+  const body = notice && (
     <div
-      role={success ? "status" : "alert"}
       className={cn(
-        "flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm",
+        "flex items-start justify-between gap-3 rounded-[var(--hm-radius-md)] border px-4 py-3 text-sm font-medium",
         success
-          ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-          : "border-red-200 bg-red-50 text-red-800"
+          ? "border-[var(--hm-success-border)] bg-[var(--hm-success-bg)] text-[var(--hm-success-fg)]"
+          : "border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] text-[var(--hm-danger-fg)]"
       )}
     >
       <span className="flex items-center gap-2">
@@ -86,11 +94,17 @@ export function NoticeBanner({ notice, onDismiss }: { notice: Notice | null; onD
         <button
           type="button"
           onClick={onDismiss}
-          className="text-xs font-medium underline underline-offset-2"
+          className="min-h-6 shrink-0 text-sm font-semibold underline underline-offset-2"
         >
           Dismiss
         </button>
       )}
+    </div>
+  );
+  return (
+    <div ref={ref} className={notice ? "scroll-mt-24" : undefined}>
+      <div role="status">{success ? body : null}</div>
+      <div role="alert">{notice && !success ? body : null}</div>
     </div>
   );
 }
@@ -107,7 +121,7 @@ export function SectionHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h2 className="font-editorial text-xl font-semibold text-[var(--hm-navy)]">{title}</h2>
+        <h2 className="font-editorial text-xl font-semibold text-[var(--hm-primary)]">{title}</h2>
         {description && <p className="mt-1 text-sm text-[var(--hm-ink-muted)]">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -129,18 +143,17 @@ export function StatCard({
   return (
     <div
       className={cn(
-        "rounded-xl border bg-white p-5",
-        tone === "attention" ? "border-amber-300" : "border-[var(--hm-border-subtle)]"
+        "rounded-[var(--hm-radius-lg)] border bg-white p-5",
+        tone === "attention" ? "border-2 border-[var(--hm-warning-fg)]" : "border-[var(--hm-border-subtle)]"
       )}
     >
       <p className="text-xs font-medium text-[var(--hm-ink-muted)]">{label}</p>
-      <p className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-navy)]">{value}</p>
+      <p className="mt-2 font-editorial text-2xl font-semibold text-[var(--hm-primary)]">{value}</p>
       {hint && <p className="mt-1 text-xs text-[var(--hm-ink-muted)]">{hint}</p>}
     </div>
   );
 }
 
-/** Shared form control classes. */
-export const fieldClass =
-  "mt-1 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-ink-body)] focus:border-[var(--hm-navy)] focus:outline-none focus:ring-2 focus:ring-[var(--hm-gold)]/40";
-export const labelClass = "block text-xs font-medium text-[var(--hm-ink-muted)]";
+/** Shared form control classes (same look as components/ui/field.tsx). */
+export const fieldClass = cn(controlClass, "mt-1");
+export const labelClass = labelTextClass;

@@ -64,7 +64,7 @@ export function AdminCaseDetail({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold text-[var(--hm-gold-deep)]">{c.case_reference}</p>
-          <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-navy)]">
+          <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
             Subclass {c.visa_subclass_code} · {c.title}
           </h1>
           <p className="mt-1 text-sm text-[var(--hm-ink-muted)]">
@@ -104,7 +104,7 @@ export function AdminCaseDetail({
                       {formatDateTime(e.created_at)} · {formatStatus(e.event_type)}
                     </p>
                   </div>
-                  <Badge variant={e.is_client_visible ? "gold" : "neutral"}>
+                  <Badge variant={e.is_client_visible ? "gold" : "internal"}>
                     {e.is_client_visible ? "Visible to client" : "Staff only"}
                   </Badge>
                 </li>
@@ -115,13 +115,13 @@ export function AdminCaseDetail({
       </Card>
 
       {hasPermission("message:read") && (
-        <Card className="border-sky-300 bg-white">
+        <Card className="border-[var(--hm-info-border)] bg-white">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <MessageSquare className="h-4 w-4 text-sky-700" aria-hidden="true" />
+              <MessageSquare className="h-4 w-4 text-[var(--hm-info-fg)]" aria-hidden="true" />
               Client messages
             </CardTitle>
-            <p className="text-xs text-sky-900">
+            <p className="text-xs text-[var(--hm-info-fg)]">
               Visible to the client. Use internal notes for anything staff-only.
             </p>
           </CardHeader>
@@ -368,13 +368,13 @@ function NotesPanel({
   const list = [...(notes.data ?? [])].sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned));
 
   return (
-    <Card className="border-amber-300 bg-white">
+    <Card className="border-[var(--hm-warning-border)] bg-white">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Lock className="h-4 w-4 text-amber-700" aria-hidden="true" />
+          <Lock className="h-4 w-4 text-[var(--hm-warning-fg)]" aria-hidden="true" />
           Internal notes
         </CardTitle>
-        <p className="text-xs text-amber-900">Staff only. Never shown to the client.</p>
+        <p className="text-xs text-[var(--hm-warning-fg)]">Staff only. Never shown to the client.</p>
       </CardHeader>
       <CardContent className="space-y-3">
         {canWrite && (
@@ -411,15 +411,15 @@ function NotesPanel({
         ) : (
           <ul className="max-h-96 space-y-2 overflow-y-auto">
             {list.map((n) => (
-              <li key={n.id} className="rounded-md border border-amber-200 bg-amber-50/70 p-3 text-sm">
-                <div className="flex items-center justify-between gap-2 text-xs text-amber-900">
+              <li key={n.id} className="rounded-md border border-[var(--hm-warning-border)] bg-[var(--hm-warning-bg)] p-3 text-sm">
+                <div className="flex items-center justify-between gap-2 text-xs text-[var(--hm-warning-fg)]">
                   <span className="flex items-center gap-1 font-medium">
                     {n.is_pinned && <Pin className="h-3 w-3" aria-label="Pinned" />}
                     {n.author_name || "Staff"}
                   </span>
                   <span>{formatDateTime(n.created_at)}</span>
                 </div>
-                <p className="mt-1 whitespace-pre-wrap text-amber-950">{n.body}</p>
+                <p className="mt-1 whitespace-pre-wrap text-[var(--hm-warning-fg)]">{n.body}</p>
               </li>
             ))}
           </ul>
@@ -547,7 +547,7 @@ function TasksPanel({
             {(tasks.data ?? []).map((t) => (
               <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--hm-border-subtle)] p-3 text-sm">
                 <div>
-                  <p className={t.status === "DONE" ? "text-[var(--hm-ink-muted)] line-through" : "font-medium text-[var(--hm-navy)]"}>
+                  <p className={t.status === "DONE" ? "text-[var(--hm-ink-muted)] line-through" : "font-medium text-[var(--hm-primary)]"}>
                     {t.title}
                   </p>
                   <p className="text-xs text-[var(--hm-ink-muted)]">
@@ -634,7 +634,7 @@ function CaseDocumentsPanel({
       <CardContent className="space-y-6">
         {hasPermission("document:request") && (
           <form onSubmit={createRequest} className="grid gap-3 rounded-lg border border-[var(--hm-border-subtle)] p-4 sm:grid-cols-2">
-            <p className="text-sm font-semibold text-[var(--hm-navy)] sm:col-span-2">Request a document from the client</p>
+            <p className="text-sm font-semibold text-[var(--hm-primary)] sm:col-span-2">Request a document from the client</p>
             <div>
               <label htmlFor={`${ids}-title`} className={labelClass}>
                 What do you need?
@@ -681,7 +681,7 @@ function CaseDocumentsPanel({
         )}
 
         <div>
-          <h3 className="text-sm font-semibold text-[var(--hm-navy)]">Requests</h3>
+          <h3 className="text-sm font-semibold text-[var(--hm-primary)]">Requests</h3>
           {requests.isLoading ? (
             <LoadingState />
           ) : requests.error ? (
@@ -693,7 +693,7 @@ function CaseDocumentsPanel({
               {(requests.data ?? []).map((r) => (
                 <li key={r.id} className="rounded-md border border-[var(--hm-border-subtle)] p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-[var(--hm-navy)]">{r.title}</span>
+                    <span className="font-medium text-[var(--hm-primary)]">{r.title}</span>
                     <Badge variant={r.status === "RECEIVED" ? "gold" : "neutral"}>{formatStatus(r.status)}</Badge>
                   </div>
                   <p className="text-xs text-[var(--hm-ink-muted)]">
@@ -716,7 +716,7 @@ function CaseDocumentsPanel({
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-[var(--hm-navy)]">Files</h3>
+          <h3 className="text-sm font-semibold text-[var(--hm-primary)]">Files</h3>
           {documents.isLoading ? (
             <LoadingState />
           ) : documents.error ? (
@@ -728,7 +728,7 @@ function CaseDocumentsPanel({
               {(documents.data ?? []).map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--hm-border-subtle)] p-3 text-sm">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-[var(--hm-navy)]">{d.original_filename}</p>
+                    <p className="truncate font-medium text-[var(--hm-primary)]">{d.original_filename}</p>
                     <p className="text-xs text-[var(--hm-ink-muted)]">
                       {categoryLabel(d.document_category)} · {formatBytes(d.file_size)} · {formatDate(d.created_at)} · scan{" "}
                       {formatStatus(d.scan_status).toLowerCase()}

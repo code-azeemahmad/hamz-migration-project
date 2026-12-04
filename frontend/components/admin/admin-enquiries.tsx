@@ -111,7 +111,7 @@ export function AdminEnquiries({
                   onClick={() => setExpanded(expanded === enq.id ? null : enq.id)}
                 >
                   <span>
-                    <span className="block text-sm font-semibold text-[var(--hm-navy)]">{enq.full_name}</span>
+                    <span className="block text-sm font-semibold text-[var(--hm-primary)]">{enq.full_name}</span>
                     <span className="block text-xs text-[var(--hm-ink-muted)]">
                       {enq.enquiry_type === "SMART_ASSESSMENT" ? "Smart Assessment · " : ""}
                       {formatStatus(enq.category)} · received {formatDateTime(enq.created_at)}

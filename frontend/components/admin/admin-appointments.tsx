@@ -156,10 +156,10 @@ export function AdminAppointments() {
                     <span>
                       {formatStatus(conn.provider)} · last synced {formatDateTime(conn.last_synced_at)}
                       {conn.consecutive_failures > 0 && (
-                        <span className="text-red-700"> · {conn.consecutive_failures} failures</span>
+                        <span className="text-[var(--hm-danger-fg)]"> · {conn.consecutive_failures} failures</span>
                       )}
                     </span>
-                    <Badge variant={conn.sync_status === "ACTIVE" ? "gold" : "placeholder"}>
+                    <Badge variant={conn.sync_status === "ACTIVE" ? "success" : "warning"}>
                       {formatStatus(conn.sync_status)}
                     </Badge>
                   </li>
@@ -212,7 +212,7 @@ function AppointmentRow({
       <CardContent className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <p className="text-sm font-semibold text-[var(--hm-navy)]">{appt.applicant_name || "Applicant"}</p>
+            <p className="text-sm font-semibold text-[var(--hm-primary)]">{appt.applicant_name || "Applicant"}</p>
             <p className="text-sm text-[var(--hm-ink-body)]">{formatDateTime(appt.starts_at, appt.consultant_timezone)}</p>
             <p className="text-xs text-[var(--hm-ink-muted)]">
               {appt.consultation_type_name || appt.consultation_type_code} · {formatStatus(appt.meeting_mode)} ·{" "}
@@ -222,7 +222,7 @@ function AppointmentRow({
                 : ""}
             </p>
           </div>
-          <Badge variant={appt.status === "CONFIRMED" ? "gold" : "neutral"}>{formatStatus(appt.status)}</Badge>
+          <Badge variant={appt.status === "CONFIRMED" ? "success" : "neutral"}>{formatStatus(appt.status)}</Badge>
         </div>
 
         {canManage && active && !outcome && (
@@ -237,7 +237,7 @@ function AppointmentRow({
                 </Button>
               </>
             )}
-            <Button size="sm" variant="secondary" className="text-red-700" onClick={() => setOutcome("CANCELLED")}>
+            <Button size="sm" variant="secondary" className="text-[var(--hm-danger-fg)]" onClick={() => setOutcome("CANCELLED")}>
               {OUTCOME_LABELS.CANCELLED}
             </Button>
           </div>

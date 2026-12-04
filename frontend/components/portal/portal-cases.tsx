@@ -73,7 +73,7 @@ export function PortalCases({ data }: { data: PortalData }) {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--hm-border-subtle)] p-3 text-sm"
               >
                 <div className="min-w-0">
-                  <p className="font-medium text-[var(--hm-navy)]">{formatStatus(enq.category)}</p>
+                  <p className="font-medium text-[var(--hm-primary)]">{formatStatus(enq.category)}</p>
                   {enq.message && <p className="truncate text-xs text-[var(--hm-ink-muted)]">{enq.message}</p>}
                 </div>
                 <Badge>{formatStatus(enq.status)}</Badge>

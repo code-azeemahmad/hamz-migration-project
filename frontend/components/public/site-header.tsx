@@ -19,7 +19,7 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--hm-border-subtle)] bg-[var(--hm-bg-canvas)]/95 backdrop-blur-sm">
       {/* Subtle owner-verification preview bar */}
-      <div className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-navy)] px-4 py-1.5 text-center text-[11px] text-[#E8DFCE]">
+      <div className="border-b border-[var(--hm-border-subtle)] bg-[var(--hm-primary)] px-4 py-1.5 text-center text-[11px] text-[var(--hm-ink-on-dark)]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1">
           <span>
             Local UI Preview · Unverified placeholders only ·{" "}
@@ -27,7 +27,7 @@ export function SiteHeader() {
               ADR-016: No public uploads
             </strong>
           </span>
-          <span className="hidden text-slate-400 sm:inline">|</span>
+          <span className="hidden text-[var(--hm-ink-on-dark)] sm:inline">|</span>
           <span className="inline-flex items-center gap-2">
             <Link
               href="/smart-assessment"
@@ -64,7 +64,7 @@ export function SiteHeader() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="text-sm font-medium text-[var(--hm-ink-body)] transition-colors hover:text-[var(--hm-navy)]"
+                className="text-sm font-medium text-[var(--hm-ink-body)] transition-colors hover:text-[var(--hm-primary)]"
               >
                 {item.label}
               </Link>
@@ -77,7 +77,7 @@ export function SiteHeader() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((open) => !open)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[var(--hm-border-subtle)] bg-white text-[var(--hm-navy)] lg:hidden"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-[var(--hm-border-subtle)] bg-white text-[var(--hm-primary)] lg:hidden"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
               aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -105,7 +105,7 @@ export function SiteHeader() {
                 key={item.href}
                 href={item.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="rounded-md px-3 py-2 text-sm font-medium text-[var(--hm-navy)] hover:bg-white"
+                className="rounded-md px-3 py-2 text-sm font-medium text-[var(--hm-primary)] hover:bg-white"
               >
                 {item.label}
               </Link>

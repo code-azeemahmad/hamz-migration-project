@@ -169,7 +169,7 @@ export function SmartAssessmentWizard() {
           <Badge variant="placeholder">
             Local Environment · Synthetic Data Only · Human Review
           </Badge>
-          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-navy)] sm:text-4xl">
+          <h1 className="mt-3 font-editorial text-3xl font-semibold text-[var(--hm-primary)] sm:text-4xl">
             Smart Migration Assessment
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-[var(--hm-ink-body)] sm:text-base">
@@ -195,9 +195,9 @@ export function SmartAssessmentWizard() {
                 className={cn(
                   "rounded-lg border px-3 py-2.5 text-xs transition-colors",
                   isActive
-                    ? "border-[var(--hm-navy)] bg-[var(--hm-navy)] text-white"
+                    ? "border-[var(--hm-primary)] bg-[var(--hm-primary)] text-white"
                     : isDone
-                    ? "border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-navy)]"
+                    ? "border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)] text-[var(--hm-primary)]"
                     : "border-[var(--hm-border-subtle)] bg-white text-[var(--hm-ink-muted)]"
                 )}
               >
@@ -213,12 +213,12 @@ export function SmartAssessmentWizard() {
             <CardContent className="p-6 sm:p-10">
               <div className="flex items-start gap-4">
                 <CheckCircle2
-                  className="mt-0.5 h-8 w-8 shrink-0 text-emerald-700"
+                  className="mt-0.5 h-8 w-8 shrink-0 text-[var(--hm-success-fg)]"
                   aria-hidden="true"
                 />
                 <div>
                   <Badge variant="gold">Assessment received</Badge>
-                  <h2 className="mt-3 font-editorial text-2xl font-semibold text-[var(--hm-navy)]">
+                  <h2 className="mt-3 font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
                     Assessment submitted ({submittedRef})
                   </h2>
                   <p className="mt-2 text-sm leading-relaxed text-[var(--hm-ink-body)]">
@@ -276,7 +276,7 @@ export function SmartAssessmentWizard() {
                 {/* Step 1: Area of Interest */}
                 {step === 1 && (
                   <fieldset>
-                    <legend className="text-sm font-medium text-[var(--hm-navy)]">
+                    <legend className="text-sm font-medium text-[var(--hm-primary)]">
                       Which Australian migration area are you enquiring about?
                     </legend>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -291,11 +291,11 @@ export function SmartAssessmentWizard() {
                             className={cn(
                               "rounded-lg border p-4 text-left transition-all",
                               selected
-                                ? "border-[var(--hm-navy)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-navy)]"
+                                ? "border-[var(--hm-primary)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-primary)]"
                                 : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:border-[var(--hm-border-strong)]"
                             )}
                           >
-                            <div className="text-sm font-semibold text-[var(--hm-navy)]">
+                            <div className="text-sm font-semibold text-[var(--hm-primary)]">
                               {area.label}
                             </div>
                             <div className="mt-1 text-xs text-[var(--hm-ink-muted)]">
@@ -306,7 +306,7 @@ export function SmartAssessmentWizard() {
                       })}
                     </div>
                     {errors.areaOfInterest && (
-                      <p role="alert" className="mt-3 text-xs font-medium text-red-700">
+                      <p role="alert" className="mt-3 text-xs font-medium text-[var(--hm-danger-fg)]">
                         {errors.areaOfInterest}
                       </p>
                     )}
@@ -316,7 +316,7 @@ export function SmartAssessmentWizard() {
                 {/* Step 2: Current Situation */}
                 {step === 2 && (
                   <fieldset>
-                    <legend className="text-sm font-medium text-[var(--hm-navy)]">
+                    <legend className="text-sm font-medium text-[var(--hm-primary)]">
                       Where are you currently located?
                     </legend>
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -342,11 +342,11 @@ export function SmartAssessmentWizard() {
                             className={cn(
                               "rounded-lg border p-5 text-left transition-all",
                               selected
-                                ? "border-[var(--hm-navy)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-navy)]"
+                                ? "border-[var(--hm-primary)] bg-[var(--hm-gold-tint)]/60 ring-1 ring-[var(--hm-primary)]"
                                 : "border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] hover:border-[var(--hm-border-strong)]"
                             )}
                           >
-                            <div className="text-sm font-semibold text-[var(--hm-navy)]">
+                            <div className="text-sm font-semibold text-[var(--hm-primary)]">
                               {loc.title}
                             </div>
                             <div className="mt-1 text-xs text-[var(--hm-ink-muted)]">
@@ -357,7 +357,7 @@ export function SmartAssessmentWizard() {
                       })}
                     </div>
                     {errors.locationStatus && (
-                      <p role="alert" className="mt-3 text-xs font-medium text-red-700">
+                      <p role="alert" className="mt-3 text-xs font-medium text-[var(--hm-danger-fg)]">
                         {errors.locationStatus}
                       </p>
                     )}
@@ -367,7 +367,7 @@ export function SmartAssessmentWizard() {
                 {/* Step 3: Conditional Circumstances */}
                 {step === 3 && (
                   <div className="space-y-5">
-                    <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-navy)]">
+                    <div className="rounded-lg border border-[var(--hm-gold-soft)] bg-[var(--hm-gold-tint)]/50 p-3.5 text-xs text-[var(--hm-primary)]">
                       <strong className="font-semibold">Privacy Notice (ADR-016):</strong>{" "}
                       Do not enter passport numbers or upload identity files in
                       this public assessment. Supporting documents are only
@@ -380,7 +380,7 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="occupationField"
-                            className="block text-xs font-semibold text-[var(--hm-navy)]"
+                            className="block text-xs font-semibold text-[var(--hm-primary)]"
                           >
                             General Occupation / Industry *
                           </label>
@@ -392,10 +392,10 @@ export function SmartAssessmentWizard() {
                               updateField("occupationField", e.target.value)
                             }
                             placeholder="e.g., Software Engineering, Nursing"
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                           />
                           {errors.occupationField && (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                               {errors.occupationField}
                             </p>
                           )}
@@ -404,7 +404,7 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="experienceYears"
-                            className="block text-xs font-semibold text-[var(--hm-navy)]"
+                            className="block text-xs font-semibold text-[var(--hm-primary)]"
                           >
                             Skilled Work Experience *
                           </label>
@@ -414,7 +414,7 @@ export function SmartAssessmentWizard() {
                             onChange={(e) =>
                               updateField("experienceYears", e.target.value)
                             }
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                           >
                             <option value="">Select range</option>
                             <option value="under_1">Under 1 year</option>
@@ -423,7 +423,7 @@ export function SmartAssessmentWizard() {
                             <option value="5_plus">5+ years</option>
                           </select>
                           {errors.experienceYears && (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                               {errors.experienceYears}
                             </p>
                           )}
@@ -436,7 +436,7 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="studyGoalLevel"
-                            className="block text-xs font-semibold text-[var(--hm-navy)]"
+                            className="block text-xs font-semibold text-[var(--hm-primary)]"
                           >
                             Intended Study Level *
                           </label>
@@ -446,7 +446,7 @@ export function SmartAssessmentWizard() {
                             onChange={(e) =>
                               updateField("studyGoalLevel", e.target.value)
                             }
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                           >
                             <option value="">Select level</option>
                             <option value="bachelor">Bachelor Degree</option>
@@ -455,7 +455,7 @@ export function SmartAssessmentWizard() {
                             <option value="phd">Doctoral / Research</option>
                           </select>
                           {errors.studyGoalLevel && (
-                            <p role="alert" className="mt-1 text-xs text-red-700">
+                            <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                               {errors.studyGoalLevel}
                             </p>
                           )}
@@ -464,7 +464,7 @@ export function SmartAssessmentWizard() {
                         <div>
                           <label
                             htmlFor="hasOfferLetter"
-                            className="block text-xs font-semibold text-[var(--hm-navy)]"
+                            className="block text-xs font-semibold text-[var(--hm-primary)]"
                           >
                             Australian Institution Offer Status
                           </label>
@@ -474,7 +474,7 @@ export function SmartAssessmentWizard() {
                             onChange={(e) =>
                               updateField("hasOfferLetter", e.target.value)
                             }
-                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                            className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                           >
                             <option value="">Not sure / researching</option>
                             <option value="no">Not yet applied</option>
@@ -489,7 +489,7 @@ export function SmartAssessmentWizard() {
                       <div>
                         <label
                           htmlFor="relationshipType"
-                          className="block text-xs font-semibold text-[var(--hm-navy)]"
+                          className="block text-xs font-semibold text-[var(--hm-primary)]"
                         >
                           General Family / Partner Context *
                         </label>
@@ -499,7 +499,7 @@ export function SmartAssessmentWizard() {
                           onChange={(e) =>
                             updateField("relationshipType", e.target.value)
                           }
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                         >
                           <option value="">Select context</option>
                           <option value="spouse_partner">Spouse / De Facto Partner</option>
@@ -507,7 +507,7 @@ export function SmartAssessmentWizard() {
                           <option value="parent_child">Parent / Dependent Family</option>
                         </select>
                         {errors.relationshipType && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
+                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                             {errors.relationshipType}
                           </p>
                         )}
@@ -518,7 +518,7 @@ export function SmartAssessmentWizard() {
                       <div>
                         <label
                           htmlFor="decisionTimeline"
-                          className="block text-xs font-semibold text-[var(--hm-navy)]"
+                          className="block text-xs font-semibold text-[var(--hm-primary)]"
                         >
                           Approximate Decision Notification Timeframe *
                         </label>
@@ -528,7 +528,7 @@ export function SmartAssessmentWizard() {
                           onChange={(e) =>
                             updateField("decisionTimeline", e.target.value)
                           }
-                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                          className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                         >
                           <option value="">Select timeframe</option>
                           <option value="within_7_days">Within the last 7 days (urgent)</option>
@@ -536,7 +536,7 @@ export function SmartAssessmentWizard() {
                           <option value="older">More than 28 days ago</option>
                         </select>
                         {errors.decisionTimeline && (
-                          <p role="alert" className="mt-1 text-xs text-red-700">
+                          <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                             {errors.decisionTimeline}
                           </p>
                         )}
@@ -546,7 +546,7 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="englishLevel"
-                        className="block text-xs font-semibold text-[var(--hm-navy)]"
+                        className="block text-xs font-semibold text-[var(--hm-primary)]"
                       >
                         English Proficiency Stage (Optional)
                       </label>
@@ -554,7 +554,7 @@ export function SmartAssessmentWizard() {
                         id="englishLevel"
                         value={formData.englishLevel}
                         onChange={(e) => updateField("englishLevel", e.target.value)}
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                       >
                         <option value="">Not specified</option>
                         <option value="planned">Test planned / not yet taken</option>
@@ -566,7 +566,7 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="additionalNotes"
-                        className="block text-xs font-semibold text-[var(--hm-navy)]"
+                        className="block text-xs font-semibold text-[var(--hm-primary)]"
                       >
                         Brief Context for Consultant Review (Optional)
                       </label>
@@ -578,7 +578,7 @@ export function SmartAssessmentWizard() {
                           updateField("additionalNotes", e.target.value)
                         }
                         placeholder="Share high-level goals only (no passport or confidential identity numbers)."
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                       />
                     </div>
                   </div>
@@ -590,7 +590,7 @@ export function SmartAssessmentWizard() {
                     <div className="sm:col-span-2">
                       <label
                         htmlFor="assessFullName"
-                        className="block text-xs font-semibold text-[var(--hm-navy)]"
+                        className="block text-xs font-semibold text-[var(--hm-primary)]"
                       >
                         Full Name *
                       </label>
@@ -600,10 +600,10 @@ export function SmartAssessmentWizard() {
                         value={formData.fullName}
                         onChange={(e) => updateField("fullName", e.target.value)}
                         placeholder="Fictional name for preview (e.g., Sana Tariq)"
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                       />
                       {errors.fullName && (
-                        <p role="alert" className="mt-1 text-xs text-red-700">
+                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                           {errors.fullName}
                         </p>
                       )}
@@ -612,7 +612,7 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="assessEmail"
-                        className="block text-xs font-semibold text-[var(--hm-navy)]"
+                        className="block text-xs font-semibold text-[var(--hm-primary)]"
                       >
                         Email Address *
                       </label>
@@ -622,10 +622,10 @@ export function SmartAssessmentWizard() {
                         value={formData.email}
                         onChange={(e) => updateField("email", e.target.value)}
                         placeholder="demo@example.invalid"
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                       />
                       {errors.email && (
-                        <p role="alert" className="mt-1 text-xs text-red-700">
+                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                           {errors.email}
                         </p>
                       )}
@@ -634,7 +634,7 @@ export function SmartAssessmentWizard() {
                     <div>
                       <label
                         htmlFor="assessPhone"
-                        className="block text-xs font-semibold text-[var(--hm-navy)]"
+                        className="block text-xs font-semibold text-[var(--hm-primary)]"
                       >
                         Phone Number {formData.preferredContact === "phone" ? "*" : "(Optional)"}
                       </label>
@@ -644,17 +644,17 @@ export function SmartAssessmentWizard() {
                         value={formData.phone}
                         onChange={(e) => updateField("phone", e.target.value)}
                         placeholder="+61 400 000 000"
-                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-navy)] focus:border-[var(--hm-navy)] focus:outline-none"
+                        className="mt-1.5 w-full rounded-md border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-sm text-[var(--hm-primary)] focus:border-[var(--hm-primary)]"
                       />
                       {errors.phone && (
-                        <p role="alert" className="mt-1 text-xs text-red-700">
+                        <p role="alert" className="mt-1 text-xs text-[var(--hm-danger-fg)]">
                           {errors.phone}
                         </p>
                       )}
                     </div>
 
                     <div className="sm:col-span-2">
-                      <span className="block text-xs font-semibold text-[var(--hm-navy)]">
+                      <span className="block text-xs font-semibold text-[var(--hm-primary)]">
                         Preferred Contact Method
                       </span>
                       <div className="mt-2 flex gap-4">
@@ -682,26 +682,26 @@ export function SmartAssessmentWizard() {
                   <div className="space-y-5">
                     <div className="rounded-lg border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] p-4 text-sm text-[var(--hm-ink-body)] space-y-1.5">
                       <p>
-                        <strong className="text-[var(--hm-navy)]">Pathway:</strong>{" "}
+                        <strong className="text-[var(--hm-primary)]">Pathway:</strong>{" "}
                         {selectedAreaLabel}
                       </p>
                       <p>
-                        <strong className="text-[var(--hm-navy)]">Location:</strong>{" "}
+                        <strong className="text-[var(--hm-primary)]">Location:</strong>{" "}
                         {formData.locationStatus === "in_australia"
                           ? "In Australia"
                           : "Outside Australia"}
                       </p>
                       <p>
-                        <strong className="text-[var(--hm-navy)]">Applicant Name:</strong>{" "}
+                        <strong className="text-[var(--hm-primary)]">Applicant Name:</strong>{" "}
                         {formData.fullName}
                       </p>
                       <p>
-                        <strong className="text-[var(--hm-navy)]">Contact:</strong>{" "}
+                        <strong className="text-[var(--hm-primary)]">Contact:</strong>{" "}
                         {formData.email} ({formData.preferredContact})
                       </p>
                     </div>
 
-                    <div className="rounded-lg border border-amber-300/70 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
+                    <div className="rounded-lg border border-[var(--hm-warning-border)] bg-[var(--hm-warning-bg)] p-4 text-xs leading-relaxed text-[var(--hm-warning-fg)]">
                       <div className="flex items-start gap-2">
                         <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                         <p>
@@ -730,7 +730,7 @@ export function SmartAssessmentWizard() {
                         </span>
                       </label>
                       {errors.privacyAcknowledged && (
-                        <p role="alert" className="text-xs text-red-700">
+                        <p role="alert" className="text-xs text-[var(--hm-danger-fg)]">
                           {errors.privacyAcknowledged}
                         </p>
                       )}
@@ -753,7 +753,7 @@ export function SmartAssessmentWizard() {
                         </span>
                       </label>
                       {errors.consentToContact && (
-                        <p role="alert" className="text-xs text-red-700">
+                        <p role="alert" className="text-xs text-[var(--hm-danger-fg)]">
                           {errors.consentToContact}
                         </p>
                       )}
@@ -764,7 +764,7 @@ export function SmartAssessmentWizard() {
                 {submitError && (
                   <p
                     role="alert"
-                    className="mt-6 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                    className="mt-6 rounded-lg border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-sm text-[var(--hm-danger-fg)]"
                   >
                     {submitError}
                   </p>

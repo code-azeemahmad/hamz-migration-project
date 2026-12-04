@@ -45,7 +45,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-navy)] sm:text-3xl">
+        <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-primary)] sm:text-3xl">
           Good day{user ? `, ${user.full_name}` : ""}
         </h1>
         <p className="mt-1 text-sm text-[var(--hm-ink-muted)]">
@@ -87,7 +87,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
               upcoming.slice(0, 6).map((a) => (
                 <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--hm-border-subtle)] p-3 text-sm">
                   <div>
-                    <p className="font-medium text-[var(--hm-navy)]">{a.applicant_name || "Applicant"}</p>
+                    <p className="font-medium text-[var(--hm-primary)]">{a.applicant_name || "Applicant"}</p>
                     <p className="text-xs text-[var(--hm-ink-muted)]">
                       {formatDateTime(a.starts_at, a.consultant_timezone)} · {a.consultation_type_name}
                     </p>
@@ -116,7 +116,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (s: AdminSection) =>
             ) : (
               awaitingReview.slice(0, 6).map((r) => (
                 <div key={r.id} className="flex justify-between gap-2 rounded-md border border-[var(--hm-border-subtle)] p-3 text-sm">
-                  <span className="font-medium text-[var(--hm-navy)]">{r.title}</span>
+                  <span className="font-medium text-[var(--hm-primary)]">{r.title}</span>
                   <span className="text-xs text-[var(--hm-ink-muted)]">{formatDateTime(r.updated_at)}</span>
                 </div>
               ))

@@ -36,7 +36,7 @@ export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-gold-soft)]/20 text-[var(--hm-gold-deep)]">
           <KeyRound className="h-6 w-6" />
         </div>
-        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-navy)]">
+        <CardTitle className="font-serif text-2xl font-bold text-[var(--hm-primary)]">
           Two-Factor Authentication
         </CardTitle>
         <p className="text-xs text-[var(--hm-ink-muted)]">
@@ -47,9 +47,9 @@ export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-4 flex items-start gap-2.5 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800"
+            className="mb-4 flex items-start gap-2.5 rounded-md border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-3 text-xs text-[var(--hm-danger-fg)]"
           >
-            <ShieldAlert className="h-4 w-4 shrink-0 text-red-600 mt-0.5" />
+            <ShieldAlert className="h-4 w-4 shrink-0 text-[var(--hm-danger-fg)] mt-0.5" />
             <div>{errorMsg}</div>
           </div>
         )}
@@ -71,14 +71,14 @@ export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="123456 or recovery code"
-              className="w-full text-center tracking-widest font-mono text-lg rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2.5 px-3 text-[var(--hm-ink-body)] focus:border-[var(--hm-gold)] focus:outline-none focus:ring-1 focus:ring-[var(--hm-gold)]"
+              className="w-full text-center tracking-widest font-mono text-lg rounded-md border border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] py-2.5 px-3 text-[var(--hm-ink-body)] focus:border-[var(--hm-primary)]"
             />
           </div>
 
           <Button
             type="submit"
             disabled={isSubmitting || !code.trim()}
-            className="w-full bg-[var(--hm-navy)] text-white hover:bg-[var(--hm-navy)]/90"
+            className="w-full bg-[var(--hm-primary)] text-white hover:bg-[var(--hm-primary)]/90"
           >
             {isSubmitting ? "Verifying..." : "Verify Identity"}
           </Button>
@@ -87,7 +87,7 @@ export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
             <button
               type="button"
               onClick={logout}
-              className="text-xs text-[var(--hm-ink-muted)] hover:text-red-700 hover:underline"
+              className="text-xs text-[var(--hm-ink-muted)] hover:text-[var(--hm-danger-fg)] hover:underline"
             >
               Cancel and sign out
             </button>

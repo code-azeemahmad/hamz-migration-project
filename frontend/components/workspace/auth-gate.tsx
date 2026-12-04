@@ -66,10 +66,10 @@ export function AuthGate({ audience, children }: { audience: Audience; children:
     return (
       <Centered>
         <Card className="w-full max-w-md space-y-4 bg-white p-6 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-red-100 text-red-600">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--hm-danger-bg)] text-[var(--hm-danger-fg)]">
             <ShieldAlert className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-navy)]">
+          <h1 className="font-editorial text-2xl font-semibold text-[var(--hm-primary)]">
             Access denied
           </h1>
           <p className="text-sm text-[var(--hm-ink-body)]">
