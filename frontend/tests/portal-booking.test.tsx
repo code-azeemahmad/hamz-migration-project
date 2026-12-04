@@ -151,6 +151,8 @@ function stubPortal({ slots = [slot(SLOT_A), slot(SLOT_B)] } = {}) {
 }
 
 beforeEach(() => {
+  // Workspace sections live in the URL; start every test on a clean one.
+  window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
   auth.current = { isAuthenticated: true };
   window.history.replaceState(null, "", "/portal");
@@ -158,7 +160,7 @@ beforeEach(() => {
 
 async function openBookingFromAppointments() {
   render(<ApplicantPortal />);
-  fireEvent.click(await screen.findByRole("button", { name: /^appointments/i }));
+  fireEvent.click(await screen.findByRole("link", { name: /^appointments/i }));
   fireEvent.click(await screen.findByRole("button", { name: /book your first consultation/i }));
 }
 
@@ -287,7 +289,8 @@ describe("Portal booking", () => {
     render(<ApplicantPortal />);
 
     expect(await screen.findByText(/we kept the time you chose/i)).toBeInTheDocument();
-    expect(window.location.search).toBe("");
+    // The hand-off parameters are gone; only the open section remains.
+    expect(window.location.search).toBe("?section=appointments");
     expect(screen.getByRole("radio", { name: /11:45.*Demo Consultant/i })).toBeChecked();
     expect(screen.getByRole("radio", { name: /in person/i })).toBeChecked();
     expect(screen.getByLabelText(/show times in/i)).toHaveValue("Australia/Melbourne");

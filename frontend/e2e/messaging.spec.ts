@@ -12,7 +12,7 @@ test("applicant sends a message from the portal", async ({ page }) => {
   const f = fixture();
   await signInApplicant(page, f);
 
-  await page.getByRole("button", { name: /^Messages/ }).click();
+  await page.getByRole("link", { name: /^Messages/ }).click();
   await expect(page.getByRole("heading", { name: new RegExp(f.case.reference) })).toBeVisible();
   await expect(page.getByText("No messages yet.")).toBeVisible();
 
@@ -27,7 +27,7 @@ test("consultant reads, keeps an internal note private, and replies", async ({ p
   await signInConsultant(page, f);
 
   const nav = page.getByRole("navigation", { name: /staff workspace navigation/i });
-  await nav.getByRole("button", { name: /^Messages/ }).click();
+  await nav.getByRole("link", { name: /^Messages/ }).click();
   const thread = page.getByRole("button", { name: new RegExp(f.applicant.full_name) });
   await expect(thread).toContainText("1 unread");
   await thread.click();
@@ -53,13 +53,14 @@ test("applicant sees the reply but never the internal note", async ({ page }) =>
   const f = fixture();
   await signInApplicant(page, f);
 
-  await expect(page.getByText(/You have 1 unread message/)).toBeVisible();
-  await page.getByRole("button", { name: "Read messages" }).click();
+  const todo = page.getByRole("region", { name: "What we need from you" });
+  await expect(todo.getByText(/1 unread message from your agent/)).toBeVisible();
+  await todo.getByRole("button", { name: "Read" }).click();
   await expect(page.getByText(`Reply from consultant (${f.uid})`, { exact: false })).toBeVisible();
   await expect(page.getByText(/INTERNAL ONLY/)).toHaveCount(0);
 
   for (const tab of [/^My cases/, /^Documents/, /^Notifications/]) {
-    await page.getByRole("button", { name: tab }).click();
+    await page.getByRole("navigation", { name: /client portal navigation/i }).getByRole("link", { name: tab }).click();
     await expect(page.getByText(/INTERNAL ONLY/)).toHaveCount(0);
   }
 });

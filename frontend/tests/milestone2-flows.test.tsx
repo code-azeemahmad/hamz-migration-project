@@ -31,6 +31,8 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  // Workspace sections live in the URL; start every test on a clean one.
+  window.history.replaceState(null, "", "/");
   submitPublicEnquiry.mockReset().mockResolvedValue(ACCEPTED);
   submitPublicAssessment.mockReset().mockResolvedValue(ACCEPTED);
 });

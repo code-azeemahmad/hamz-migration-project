@@ -11,7 +11,7 @@ import { fixture, signIn } from "./fixture";
 test.describe.configure({ mode: "serial" });
 
 async function openAppointments(page: Page): Promise<void> {
-  await page.getByRole("button", { name: /^Appointments/ }).click();
+  await page.getByRole("link", { name: /^Appointments/ }).click();
   await expect(page.getByRole("heading", { name: "Appointments" })).toBeVisible();
 }
 
@@ -107,7 +107,7 @@ test("a time chosen on the public page carries through sign-in into the portal",
 
   // The portal opens on Appointments with the chosen time kept, and the URL cleaned.
   await expect(page.getByText(/We kept the time you chose on our website/)).toBeVisible();
-  await expect(page).toHaveURL(/\/portal$/);
+  await expect(page).toHaveURL(/\/portal\?section=appointments$/);
   await expect(page.getByLabel("Show times in")).toHaveValue("Asia/Karachi");
   await expect(page.getByRole("radio", { name: "Online video" })).toBeChecked();
   await expect(page.locator(`input[type=radio][value*="|"]:checked`)).toHaveCount(1);

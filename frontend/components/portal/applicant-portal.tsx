@@ -14,15 +14,21 @@ import { PortalMessages } from "@/components/portal/portal-messages";
 import { PortalNotifications } from "@/components/portal/portal-notifications";
 import { PortalAccount } from "@/components/portal/portal-account";
 import { parseBookingRequest } from "@/lib/utilities/booking-handoff";
+import { setSearchParams, useSearchParam } from "@/lib/hooks/use-search-param";
 
-export type PortalTab =
-  | "overview"
-  | "cases"
-  | "messages"
-  | "documents"
-  | "appointments"
-  | "notifications"
-  | "account";
+export const PORTAL_TABS = [
+  "overview",
+  "cases",
+  "messages",
+  "documents",
+  "appointments",
+  "notifications",
+  "account",
+] as const;
+export type PortalTab = (typeof PORTAL_TABS)[number];
+
+const isPortalTab = (value: string | null): value is PortalTab =>
+  value !== null && (PORTAL_TABS as readonly string[]).includes(value);
 
 export function ApplicantPortal() {
   return (
@@ -34,7 +40,11 @@ export function ApplicantPortal() {
 
 function ApplicantPortalWorkspace() {
   const { isAuthenticated } = useAuth();
-  const [tab, setTab] = useState<PortalTab>("overview");
+  // The open section lives in the URL (?section=…), so reload, bookmarks and Back work.
+  const sectionParam = useSearchParam("section");
+  const tab: PortalTab = isPortalTab(sectionParam) ? sectionParam : "overview";
+  const setTab = (next: PortalTab, options?: { replace?: boolean }) =>
+    setSearchParams({ section: next === "overview" ? null : next }, options);
   const [bookingRequest, setBookingRequest] = useState<BookingRequest | null>(null);
   const data = usePortalData(isAuthenticated);
 
@@ -44,10 +54,11 @@ function ApplicantPortalWorkspace() {
   useEffect(() => {
     const request = parseBookingRequest(window.location.search);
     if (!request.open) return;
-    window.history.replaceState(null, "", window.location.pathname);
+    // Replace the hand-off query with the plain section, so a reload does not reopen it.
+    window.history.replaceState(window.history.state, "", window.location.pathname);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-off read of the URL on mount
     setBookingRequest({ preselection: request.preselection });
-    setTab("appointments");
+    setTab("appointments", { replace: true });
   }, []);
 
   const selectTab = (next: PortalTab) => {
@@ -62,10 +73,10 @@ function ApplicantPortalWorkspace() {
   const items: WorkspaceNavItem<PortalTab>[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "cases", label: "My cases", icon: Briefcase },
-    { id: "messages", label: "Messages", icon: MessageSquare, count: unreadMessages },
-    { id: "documents", label: "Documents", icon: FileCheck2, count: openRequests },
+    { id: "messages", label: "Messages", icon: MessageSquare, count: unreadMessages, countLabel: "unread" },
+    { id: "documents", label: "Documents", icon: FileCheck2, count: openRequests, countLabel: "requested" },
     { id: "appointments", label: "Appointments", icon: Calendar },
-    { id: "notifications", label: "Notifications", icon: Bell, count: unread },
+    { id: "notifications", label: "Notifications", icon: Bell, count: unread, countLabel: "unread" },
     { id: "account", label: "Account & security", icon: UserCog },
   ];
 
@@ -77,6 +88,7 @@ function ApplicantPortalWorkspace() {
       items={items}
       active={tab}
       onSelect={selectTab}
+      hrefFor={(id) => (id === "overview" ? "/portal" : `/portal?section=${id}`)}
     >
       {tab === "overview" && (
         <PortalOverview
@@ -92,7 +104,7 @@ function ApplicantPortalWorkspace() {
       {tab === "messages" && <PortalMessages data={data} />}
       {tab === "documents" && <PortalDocuments data={data} />}
       {tab === "appointments" && <PortalAppointments data={data} initialBooking={bookingRequest} />}
-      {tab === "notifications" && <PortalNotifications data={data} />}
+      {tab === "notifications" && <PortalNotifications data={data} onNavigate={selectTab} />}
       {tab === "account" && <PortalAccount />}
     </WorkspaceShell>
   );

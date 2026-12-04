@@ -25,10 +25,14 @@ export function CardHeader({
 
 export function CardTitle({
   className,
+  as: Heading = "h3",
   ...props
-}: React.HTMLAttributes<HTMLHeadingElement>) {
+}: React.HTMLAttributes<HTMLHeadingElement> & {
+  /** Heading level; use h2 for cards directly under a page's h1. */
+  as?: "h2" | "h3" | "h4";
+}) {
   return (
-    <h3
+    <Heading
       className={cn(
         "font-editorial text-xl font-semibold tracking-tight text-[var(--hm-primary)]",
         className

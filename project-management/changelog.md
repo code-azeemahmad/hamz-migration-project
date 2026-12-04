@@ -2,6 +2,14 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-05 (HM-033 Phase 3 — Applicant portal and workspace shell)
+- **Workspace shell (portal and staff):** sections were held in React state only, so a reload always returned to the overview, Back left the app, and nothing could be bookmarked. Sections now have URLs (`/portal?section=documents`, `/admin?section=cases&case=<id>`); unknown or not-permitted sections fall back to the overview. Navigation items are links. Below `lg` the sidebar, which used to stack above the content, is now a modal drawer opened from a top bar (focus kept inside, Escape closes, focus returns). Skip link; focus moves to each section's `h1` after navigation; section titles are now the page `h1`.
+- **Portal overview** rebuilt around four questions: what we need from you (first), where things stand (plain-language status, four-stage progress, "what happens next" as general guidance), next consultation, recent updates. Previously it showed four counters and a raw status code. New `lib/utilities/case-status.ts` explains each `CaseClientStatus`; the cases page uses it too, with updates newest first.
+- **Account:** "Sign out of all devices" now asks for confirmation. **Notifications:** "Mark all as read" (one call per item: no bulk endpoint, recorded in `docs/15` §4.6), a link to the related section, accessible names that include the subject.
+- **Data access unchanged:** the portal still shows only client-visible fields and events; ids in the URL only choose what to display. No backend or API change.
+- **Local environment:** the `hamz-local-postgres` container had stopped (host restart); started again for the test runs.
+- **Evidence:** tsc and ESLint clean; Vitest 115/115 (11 new: URL sections and Back, unknown and not-permitted sections, drawer and Escape, skip link, overview questions with staff-only events excluded, mark all read, sign-out confirmation, status map against the backend enum); integration 57/57 on `hamz_test`; Playwright 16/16 (new `e2e/portal-navigation.spec.ts`: URL, reload, Back, heading focus; phone drawer keeps focus off the page behind); `next build` passes.
+
 ## 2026-12-04 (HM-033 Phase 2 — Public site redesign)
 - **Header:** removed the "Local UI Preview" strip and the Portal/Admin prototype links. Navigation is now Services, Study in Australia, ART & appeals, About, Contact, with "Sign in" and "Book a consultation" (previously no desktop booking button and no sign-in link). The mobile menu closes with Escape and returns focus to its button, closes when a link is chosen, and marks the current page. Skip link to the main content.
 - **Footer:** removed "Placeholders", "Pending Verification" and the demo links; contact details are now `tel:`/`mailto:` links; legal links in their own navigation; one "This website is not yet launched" note. Page titles no longer say "(Preview)"; `robots: noindex` is kept (`ODR-009`).

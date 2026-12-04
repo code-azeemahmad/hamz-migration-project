@@ -74,7 +74,7 @@ export function PortalDocuments({ data }: { data: PortalData }) {
       {showGeneralUpload && (
         <Card className="bg-white">
           <CardHeader>
-            <CardTitle className="text-base">Upload a document</CardTitle>
+            <CardTitle as="h2" className="text-base">Upload a document</CardTitle>
           </CardHeader>
           <CardContent>
             <UploadForm
@@ -89,7 +89,7 @@ export function PortalDocuments({ data }: { data: PortalData }) {
 
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle className="text-base">Requested from you</CardTitle>
+          <CardTitle as="h2" className="text-base">Requested from you</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {requests.isLoading ? (
@@ -156,7 +156,7 @@ export function PortalDocuments({ data }: { data: PortalData }) {
 
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle className="text-base">My uploaded documents</CardTitle>
+          <CardTitle as="h2" className="text-base">My uploaded documents</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           {documents.isLoading ? (

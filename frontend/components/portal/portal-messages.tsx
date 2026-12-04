@@ -51,7 +51,7 @@ export function PortalMessages({ data }: { data: PortalData }) {
                 </select>
               </div>
             )}
-            <CardTitle className="text-base">
+            <CardTitle as="h2" className="text-base">
               {current ? `${current.case_reference} · ${current.title}` : "Conversation"}
             </CardTitle>
           </CardHeader>

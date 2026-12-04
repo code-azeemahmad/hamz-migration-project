@@ -71,6 +71,8 @@ const client = vi.hoisted(() => ({
   sendAdminCaseMessage: vi.fn(),
   markAdminCaseMessagesRead: vi.fn(),
   getAdminEnquiryAssessment: vi.fn(),
+  markNotificationRead: vi.fn(),
+  revokeAllSessions: vi.fn(),
 }));
 
 vi.mock("@/lib/bff-client", () => ({ bffClient: client }));
@@ -218,6 +220,8 @@ const APPLICANT_MESSAGE = {
 };
 
 beforeEach(() => {
+  // Workspace sections live in the URL; start every test on a clean one.
+  window.history.replaceState(null, "", "/");
   vi.clearAllMocks();
   auth.current = anonymous();
   mockPath.current = "/portal";
@@ -268,13 +272,13 @@ describe("ApplicantPortal", () => {
     expect(await screen.findByText("HM-2026-0001")).toBeInTheDocument();
     expect(screen.getByText(/welcome, synthetic user/i)).toBeInTheDocument();
     expect(screen.getByText("In review")).toBeInTheDocument();
-    expect(screen.getByText(/documents we need from you/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /what we need from you/i })).toBeInTheDocument();
     expect(
-      within(screen.getByRole("button", { name: /^documents/i })).getByLabelText("1 pending")
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /^documents/i })
+    ).toHaveAccessibleName(/1 requested/);
     expect(
-      within(screen.getByRole("button", { name: /^messages/i })).getByLabelText("1 pending")
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: /^messages/i })
+    ).toHaveAccessibleName(/1 unread/);
     expect(screen.queryByText(/internal note/i)).toBeNull();
     expect(screen.queryByText(/fictional|demo|mock/i)).toBeNull();
   });
@@ -285,7 +289,7 @@ describe("ApplicantPortal", () => {
     client.uploadApplicantDocument.mockImplementation(() => ok({ id: "doc-1" }));
     render(<ApplicantPortal />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^documents/i }));
+    fireEvent.click(await screen.findByRole("link", { name: /^documents/i }));
     fireEvent.click(await screen.findByRole("button", { name: /upload for this request/i }));
 
     const input = screen.getByLabelText(/file \(pdf/i) as HTMLInputElement;
@@ -311,7 +315,7 @@ describe("ApplicantPortal", () => {
     client.cancelApplicantAppointment.mockImplementation(() => ok({ id: "appt-1", status: "CANCELLED" }));
     render(<ApplicantPortal />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^appointments/i }));
+    fireEvent.click(await screen.findByRole("link", { name: /^appointments/i }));
     fireEvent.click(await screen.findByRole("button", { name: /^cancel$/i }));
     const confirm = screen.getByRole("button", { name: /confirm cancellation/i });
     expect(confirm).toBeDisabled();
@@ -416,8 +420,8 @@ describe("StaffWorkspace", () => {
     stubStaff();
     render(<StaffWorkspace />);
     const nav = screen.getByRole("navigation", { name: /staff workspace navigation/i });
-    expect(within(nav).getByRole("button", { name: /cases/i })).toBeInTheDocument();
-    expect(within(nav).queryByRole("button", { name: /audit/i })).toBeNull();
+    expect(within(nav).getByRole("link", { name: /cases/i })).toHaveAttribute("href", "/admin?section=cases");
+    expect(within(nav).queryByRole("link", { name: /audit/i })).toBeNull();
     expect(await screen.findByRole("heading", { name: /documents awaiting review/i })).toBeInTheDocument();
   });
 
@@ -427,7 +431,7 @@ describe("StaffWorkspace", () => {
     client.convertEnquiryToCase.mockImplementation(() => ok({ ...INTERNAL_CASE, id: "case-9", case_reference: "HM-2026-0009" }));
     render(<StaffWorkspace />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^enquiries$/i }));
+    fireEvent.click(screen.getByRole("link", { name: /^enquiries$/i }));
     fireEvent.click(await screen.findByRole("button", { name: /synthetic prospect/i }));
     fireEvent.click(screen.getByRole("button", { name: /open a case/i }));
     fireEvent.change(screen.getByLabelText(/visa subclass/i), { target: { value: "189" } });
@@ -453,7 +457,7 @@ describe("StaffWorkspace", () => {
     client.updateCaseStatus.mockImplementation(() => ok(INTERNAL_CASE));
     render(<StaffWorkspace />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^cases$/i }));
+    fireEvent.click(screen.getByRole("link", { name: /^cases$/i }));
     fireEvent.click(await screen.findByRole("button", { name: "HM-2026-0001" }));
 
     expect(await screen.findByText("Check employment gap before lodging.")).toBeInTheDocument();
@@ -479,7 +483,7 @@ describe("StaffWorkspace", () => {
     client.reviewDocumentRequest.mockImplementation(() => ok({ ...REQUEST, status: "REJECTED" }));
     render(<StaffWorkspace />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^documents$/i }));
+    fireEvent.click(screen.getByRole("link", { name: /^documents$/i }));
     fireEvent.click(await screen.findByRole("button", { name: /reject/i }));
     const send = screen.getByRole("button", { name: /send back to client/i });
     expect(send).toBeDisabled();
@@ -501,7 +505,7 @@ describe("StaffWorkspace", () => {
     client.sendAdminCaseMessage.mockImplementation(() => ok({ ...STAFF_MESSAGE, id: "msg-3" }));
     render(<StaffWorkspace />);
 
-    fireEvent.click(screen.getByRole("button", { name: /^messages/i }));
+    fireEvent.click(screen.getByRole("link", { name: /^messages/i }));
     fireEvent.click(await screen.findByRole("button", { name: /synthetic applicant/i }));
 
     expect(await screen.findByText("I worked there from 2019 to 2024.")).toBeInTheDocument();
@@ -526,8 +530,8 @@ describe("Portal messaging", () => {
     client.sendApplicantMessage.mockImplementation(() => ok(APPLICANT_MESSAGE));
     render(<ApplicantPortal />);
 
-    expect(await screen.findByText(/you have 1 unread message/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /read messages/i }));
+    expect(await screen.findByText(/1 unread message from your agent/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^read$/i }));
 
     expect(await screen.findByText("Please confirm your employment dates.")).toBeInTheDocument();
     await waitFor(() => expect(client.markApplicantMessagesRead).toHaveBeenCalledWith("case-1"));
@@ -541,5 +545,161 @@ describe("Portal messaging", () => {
     await waitFor(() =>
       expect(client.sendApplicantMessage).toHaveBeenCalledWith("case-1", "I worked there from 2019 to 2024.")
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Workspace navigation and portal overview (HM-033 phase 3)
+// ---------------------------------------------------------------------------
+
+describe("Workspace navigation", () => {
+  it("opens the section named in the URL, and Back returns to the previous one", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    window.history.replaceState(null, "", "/portal?section=documents");
+    render(<ApplicantPortal />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Documents" })).toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: /client portal navigation/i });
+    expect(within(nav).getByRole("link", { name: /^documents/i })).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(within(nav).getByRole("link", { name: /^appointments/i }));
+    expect(window.location.search).toBe("?section=appointments");
+    const heading = await screen.findByRole("heading", { level: 1, name: "Appointments" });
+    // Focus moves to the new section's heading.
+    await waitFor(() => expect(heading).toHaveFocus());
+
+    window.history.back();
+    expect(await screen.findByRole("heading", { level: 1, name: "Documents" })).toBeInTheDocument();
+  });
+
+  it("ignores an unknown section and shows the overview", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    window.history.replaceState(null, "", "/portal?section=../../admin");
+    render(<ApplicantPortal />);
+    expect(await screen.findByRole("heading", { level: 1, name: /welcome/i })).toBeInTheDocument();
+  });
+
+  it("keeps staff out of sections they may not open, even from the URL", async () => {
+    auth.current = signedIn(["consultant"], CONSULTANT_PERMS, true);
+    stubStaff();
+    window.history.replaceState(null, "", "/admin?section=operations");
+    render(<StaffWorkspace />);
+    expect(screen.queryByRole("heading", { level: 1, name: /audit/i })).toBeNull();
+    expect(await screen.findByRole("heading", { name: /documents awaiting review/i })).toBeInTheDocument();
+  });
+
+  it("opens the small-screen menu as a dialog that closes with Escape", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    render(<ApplicantPortal />);
+    const menuButton = await screen.findByRole("button", { name: "Open menu" });
+    fireEvent.click(menuButton);
+    const drawer = screen.getByRole("dialog", { name: /client portal menu/i });
+    expect(within(drawer).getByRole("link", { name: /^messages/i })).toBeInTheDocument();
+
+    fireEvent(drawer, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(menuButton).toHaveFocus();
+  });
+
+  it("has a skip link to the main content", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    render(<ApplicantPortal />);
+    expect(await screen.findByRole("link", { name: "Skip to main content" })).toHaveAttribute("href", "#workspace-main");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "workspace-main");
+  });
+});
+
+describe("Portal overview", () => {
+  it("answers where things stand, what is needed, what happened and what is next", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    client.getApplicantCases.mockImplementation(() =>
+      ok([
+        {
+          ...CLIENT_CASE,
+          client_visible_status: "ACTION_REQUIRED",
+          events: [
+            { id: "e-1", summary: "We sent your skills assessment.", is_client_visible: true, created_at: "2026-12-01T00:00:00Z" },
+            { id: "e-2", summary: "Internal: check employer letter.", is_client_visible: false, created_at: "2026-12-02T00:00:00Z" },
+          ],
+        },
+      ])
+    );
+    render(<ApplicantPortal />);
+
+    const todo = await screen.findByRole("region", { name: /what we need from you/i });
+    expect(within(todo).getByText(REQUEST.title, { selector: "span.font-semibold" })).toBeInTheDocument();
+    expect(within(todo).getByRole("button", { name: new RegExp(`upload ${REQUEST.title}`, "i") })).toBeInTheDocument();
+
+    const status = screen.getByRole("region", { name: /where things stand/i });
+    expect(within(status).getByText("Action needed")).toBeInTheDocument();
+    expect(within(status).getByText(/we need something from you/i)).toBeInTheDocument();
+    expect(within(status).getByText(/what happens next/i)).toBeInTheDocument();
+    expect(within(status).getByText(/general guidance/i)).toBeInTheDocument();
+    const progress = within(status).getByRole("list", { name: "Case progress" });
+    expect(within(progress).getByText(/current, action needed/)).toBeInTheDocument();
+
+    const updates = screen.getByRole("region", { name: /recent updates/i });
+    expect(within(updates).getByText("We sent your skills assessment.")).toBeInTheDocument();
+    // Staff-only events never reach the applicant.
+    expect(screen.queryByText(/internal: check employer letter/i)).toBeNull();
+  });
+});
+
+describe("Portal notifications and account", () => {
+  const NOTE = (id: string, template: string, read = false) => ({
+    id,
+    user_id: "u-1",
+    channel: "EMAIL",
+    template_code: template,
+    subject: `Subject ${id}`,
+    status: "SENT",
+    read_at: read ? "2026-12-03T00:00:00Z" : null,
+    created_at: "2026-12-02T00:00:00Z",
+  });
+
+  it("marks every unread notification as read and links each to its section", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    client.getApplicantNotifications.mockImplementation(() =>
+      ok([NOTE("n-1", "DOCUMENT_REQUESTED"), NOTE("n-2", "APPOINTMENT_CONFIRMATION"), NOTE("n-3", "NEW_MESSAGE", true)])
+    );
+    client.markNotificationRead.mockImplementation(() => ok({}));
+    window.history.replaceState(null, "", "/portal?section=notifications");
+    render(<ApplicantPortal />);
+
+    expect(await screen.findByRole("button", { name: /mark as read.*subject n-1/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    await waitFor(() => expect(client.markNotificationRead).toHaveBeenCalledTimes(2));
+    expect(client.markNotificationRead).toHaveBeenCalledWith("n-1");
+    expect(client.markNotificationRead).toHaveBeenCalledWith("n-2");
+    expect(await screen.findByText("Marked 2 notifications as read.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "View documents" }));
+    expect(window.location.search).toBe("?section=documents");
+  });
+
+  it("asks before signing out of every device", async () => {
+    auth.current = signedIn(["applicant"], APPLICANT_PERMS, false);
+    stubPortal();
+    client.getApplicantProfile.mockImplementation(() =>
+      ok({ full_name: "Synthetic User", email: "s@example.invalid", preferred_timezone: "Asia/Karachi", status: "ACTIVE" })
+    );
+    client.revokeAllSessions.mockImplementation(() => ok({}));
+    window.history.replaceState(null, "", "/portal?section=account");
+    render(<ApplicantPortal />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sign out of all devices" }));
+    const dialog = screen.getByRole("dialog", { name: "Sign out of all devices?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Go back" }));
+    expect(client.revokeAllSessions).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out of all devices" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sign out everywhere" }));
+    await waitFor(() => expect(client.revokeAllSessions).toHaveBeenCalledTimes(1));
   });
 });

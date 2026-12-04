@@ -95,7 +95,19 @@ Status sets (foreground / background / border, all ≥ 4.5:1 for text on fill an
 - **Forms:** visible labels in sentence case, "(optional)" instead of asterisks, hints and errors tied to the control, one error summary on submit and focus on the first field with a problem, focus moved to each new step's heading in multi-step flows.
 - **Visitor copy:** no internal codes (ADR/ODR/HM/LBV), no "preview", "mock" or "placeholder" wording; `tests/homepage.test.tsx` checks every public page for these.
 
-### 4.5 Rules for new UI
+### 4.5 Workspace shell, portal and staff (phase 3)
+- **Shell** (`components/workspace/workspace-shell.tsx`, shared by `/portal` and `/admin`): fixed sidebar from `lg`; below `lg` a top bar with "Open menu" and the current section, and the same navigation in a modal drawer (native `<dialog>`: page behind inert, Escape or backdrop closes, focus returns to the menu button). Navigation items are links (`/portal?section=documents`), so they open in new tabs; counts are read out ("Documents, 1 requested"). Skip link to `#workspace-main`. After a section change, focus moves to that section's `h1`.
+- **Headings:** each section's title (`SectionHeader`) is the page `h1`; cards directly under it use `CardTitle as="h2"`.
+- **URL state** (`lib/hooks/use-search-param.ts`): `?section=` for both workspaces and `?case=<id>` for the open staff case; reload, bookmarks and Back/Forward work. Unknown sections, and sections the user may not open, fall back to the overview; ids in the URL only choose what to show, the server still checks access.
+- **Portal overview:** answers four questions in order of need: *What we need from you* (open document requests, unread messages; "Nothing right now" otherwise), *Where things stand* (plain-language status, four-stage progress, "What happens next" marked as general guidance), *Your next consultation*, *Recent updates* (last three client-visible events). Status wording lives in `lib/utilities/case-status.ts` (draft, awaiting the practice's review); `tests/case-status.test.ts` checks it covers every backend `CaseClientStatus`.
+- **Confirmations:** "Sign out of all devices" asks first (`ConfirmDialog`, danger). Ordinary "Sign out" does not, because it is easy to undo.
+- **Notifications:** "Mark all as read", and a link to the related section by template (appointments, documents, messages).
+
+### 4.6 API dependencies found (not built; documented for the backend)
+- **Mark all notifications read:** no bulk endpoint; the portal calls `POST …/notifications/{id}/read` for each unread item (stops at the first failure and says how many were marked).
+- **Notification target:** notifications store no link to their item; the portal maps the template to a section. A `related_entity_type/id` field would allow direct links.
+
+### 4.7 Rules for new UI
 - Use tokens, never raw hex or Tailwind palette colours.
 - Small text on sage or subtle fills uses `--hm-ink-muted`, not `--hm-slate`.
 - Gold is never body text on light backgrounds; use `--hm-gold-deep`.

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   Calendar,
   FileText,
@@ -22,6 +21,7 @@ import { AdminAppointments } from "@/components/admin/admin-appointments";
 import { AdminOperations } from "@/components/admin/admin-operations";
 import { bffClient } from "@/lib/bff-client";
 import { useBffQuery } from "@/lib/hooks/use-bff-query";
+import { setSearchParams, useSearchParam } from "@/lib/hooks/use-search-param";
 
 export type AdminSection =
   | "overview"
@@ -42,8 +42,10 @@ export function StaffWorkspace() {
 
 function StaffWorkspaceInner() {
   const { isAuthenticated, hasPermission, roles } = useAuth();
-  const [section, setSection] = useState<AdminSection>("overview");
-  const [focusCaseId, setFocusCaseId] = useState<string | null>(null);
+  // Section and open case live in the URL (?section=cases&case=<id>), so reload, bookmarks
+  // and Back work. The id only opens a page; the server still checks access to the case.
+  const sectionParam = useSearchParam("section");
+  const focusCaseId = useSearchParam("case");
   const staff = useBffQuery(() => bffClient.getAdminStaff(), [], isAuthenticated && hasPermission("case:read"));
   const threads = useMessageThreads();
   const unreadThreads = (threads.data ?? []).filter((t) => t.unread_count > 0).length;
@@ -65,10 +67,15 @@ function StaffWorkspaceInner() {
     ...(canSeeOperations ? [{ id: "operations" as const, label: "Audit & operations", icon: ShieldCheck }] : []),
   ];
 
-  const openCase = (caseId: string) => {
-    setFocusCaseId(caseId);
-    setSection("cases");
-  };
+  // A section the user may not open (or a mistyped one) falls back to the overview.
+  const section: AdminSection = items.some((i) => i.id === sectionParam) ? (sectionParam as AdminSection) : "overview";
+
+  const setSection = (next: AdminSection) =>
+    setSearchParams({ section: next === "overview" ? null : next, case: null });
+
+  const setFocusCaseId = (caseId: string | null) => setSearchParams({ section: "cases", case: caseId });
+
+  const openCase = (caseId: string) => setFocusCaseId(caseId);
 
   const selectSection = (next: AdminSection) => {
     // Refresh unread counts when returning to the inbox (threads may have been read in a case).
@@ -86,6 +93,7 @@ function StaffWorkspaceInner() {
       items={items}
       active={section}
       onSelect={selectSection}
+      hrefFor={(id) => (id === "overview" ? "/admin" : `/admin?section=${id}`)}
     >
       {section === "overview" && <AdminOverview onNavigate={setSection} />}
       {section === "enquiries" && <AdminEnquiries consultants={consultants} onOpenCase={openCase} />}

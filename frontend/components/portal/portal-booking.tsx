@@ -223,7 +223,7 @@ export function PortalBooking({
   return (
     <Card className="bg-white" aria-labelledby={`${ids}-title`}>
       <CardHeader>
-        <CardTitle id={`${ids}-title`} className="text-base">
+        <CardTitle as="h2" id={`${ids}-title`} className="text-base">
           Book a consultation
         </CardTitle>
       </CardHeader>

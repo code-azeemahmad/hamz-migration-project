@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ErrorState,
@@ -24,11 +25,13 @@ export function PortalAccount() {
   const profile = useBffQuery(() => bffClient.getApplicantProfile(), [], isAuthenticated);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [revoking, setRevoking] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
 
   const signOutEverywhere = async () => {
     setRevoking(true);
     const res = await bffClient.revokeAllSessions();
     setRevoking(false);
+    setConfirmingSignOut(false);
     if (res.error) {
       setNotice({ tone: "error", message: res.error.detail });
       return;
@@ -43,7 +46,7 @@ export function PortalAccount() {
 
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle className="text-base">Your details</CardTitle>
+          <CardTitle as="h2" className="text-base">Your details</CardTitle>
         </CardHeader>
         <CardContent>
           {profile.isLoading ? (
@@ -58,7 +61,7 @@ export function PortalAccount() {
               <Detail label="Account status" value={formatStatus(profile.data.status)} />
             </dl>
           ) : null}
-          <p className="mt-4 text-xs text-[var(--hm-ink-muted)]">
+          <p className="mt-4 text-sm text-[var(--hm-ink-muted)]">
             To change your name or email, please contact us so we can verify the change.
           </p>
         </CardContent>
@@ -66,7 +69,7 @@ export function PortalAccount() {
 
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle className="text-base">Change password</CardTitle>
+          <CardTitle as="h2" className="text-base">Change password</CardTitle>
         </CardHeader>
         <CardContent>
           <ChangePasswordForm onNotice={setNotice} />
@@ -75,15 +78,27 @@ export function PortalAccount() {
 
       <Card className="bg-white">
         <CardHeader>
-          <CardTitle className="text-base">Sessions</CardTitle>
+          <CardTitle as="h2" className="text-base">Sessions</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-sm text-[var(--hm-ink-body)]">
             Signed in on a shared or lost device? Sign out everywhere, including this browser.
           </p>
-          <Button variant="secondary" size="sm" disabled={revoking} onClick={() => void signOutEverywhere()}>
-            {revoking ? "Signing out…" : "Sign out of all devices"}
+          <Button variant="secondary" size="sm" onClick={() => setConfirmingSignOut(true)}>
+            Sign out of all devices
           </Button>
+          <ConfirmDialog
+            open={confirmingSignOut}
+            title="Sign out of all devices?"
+            confirmLabel="Sign out everywhere"
+            tone="danger"
+            busy={revoking}
+            onConfirm={() => void signOutEverywhere()}
+            onCancel={() => setConfirmingSignOut(false)}
+          >
+            You will be signed out on every phone, tablet and computer, including this one, and
+            will need to sign in again.
+          </ConfirmDialog>
         </CardContent>
       </Card>
     </div>
@@ -93,8 +108,8 @@ export function PortalAccount() {
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-[var(--hm-ink-muted)]">{label}</dt>
-      <dd className="font-medium text-[var(--hm-primary)]">{value}</dd>
+      <dt className="text-sm text-[var(--hm-ink-muted)]">{label}</dt>
+      <dd className="font-medium text-[var(--hm-ink-body)]">{value}</dd>
     </div>
   );
 }

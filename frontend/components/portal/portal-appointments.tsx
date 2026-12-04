@@ -112,7 +112,7 @@ export function PortalAppointments({
         <>
           <Card className="bg-white">
             <CardHeader>
-              <CardTitle className="text-base">Upcoming</CardTitle>
+              <CardTitle as="h2" className="text-base">Upcoming</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {upcoming.length === 0 ? (
@@ -134,7 +134,7 @@ export function PortalAppointments({
           {past.length > 0 && (
             <Card className="bg-white">
               <CardHeader>
-                <CardTitle className="text-base">Past and cancelled</CardTitle>
+                <CardTitle as="h2" className="text-base">Past and cancelled</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
                 {past.map((appt) => (

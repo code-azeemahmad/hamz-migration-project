@@ -23,7 +23,7 @@ test("staff see Smart Assessment answers in the enquiry queue", async ({ page, r
 
   await signInConsultant(page, f);
   const nav = page.getByRole("navigation", { name: /staff workspace navigation/i });
-  await nav.getByRole("button", { name: /^Enquiries/ }).click();
+  await nav.getByRole("link", { name: /^Enquiries/ }).click();
   await page.getByRole("button", { name: new RegExp(name) }).click();
 
   const answers = page.getByRole("region", { name: "Smart Assessment answers" });
