@@ -120,6 +120,8 @@ class DocumentRepository:
         uploaded_by: UUID,
         scan_status: DocScanStatus = DocScanStatus.PENDING_UPLOAD,
         document_status: DocStatus = DocStatus.QUARANTINED,
+        original_filename: str | None = None,
+        content_type: str | None = None,
         commit: bool = True,
     ) -> DocumentVersion:
         version = DocumentVersion(
@@ -129,6 +131,8 @@ class DocumentRepository:
             object_key=object_key,
             checksum=checksum,
             file_size=file_size,
+            original_filename=original_filename,
+            content_type=content_type,
             scan_status=scan_status,
             document_status=document_status,
             uploaded_by=uploaded_by,

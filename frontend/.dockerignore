@@ -10,3 +10,7 @@ coverage/
 *.key
 .git/
 .gitignore
+# Test output and browser tests are not part of the production image.
+test-results/
+playwright-report/
+e2e/

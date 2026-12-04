@@ -1,0 +1,17 @@
+# Local production rehearsal: same shape as the production Caddyfile, but with a
+# Caddy-internal certificate and no CloudFront checks. Never used in AWS.
+{
+	local_certs
+}
+
+https://localhost:8443 {
+	tls internal
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy web:3000 {
+		header_up X-Forwarded-For {remote_host}
+	}
+}

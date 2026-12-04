@@ -35,7 +35,7 @@
 | SEC-11 | Authorisation & applicant/consultant isolation | Medium | G-PROD | Implemented; needs matrix test |
 | SEC-12 | Audit logging integrity & retention | Medium | G-PROD | Partially implemented |
 | SEC-13 | Backup & recovery | **High** | G-PROD | Not started |
-| SEC-14 | Malware scanning in production | **High** | G-STG | Partially implemented |
+| SEC-14 | Malware scanning in production | **High** | G-STG | Implemented locally (ODR-008: GuardDuty S3, async); not deployed |
 | SEC-15 | Secrets management | **High** | G-STG | Not started (AWS) |
 | SEC-16 | Database privileges & migrations | Medium | G-STG | Partially implemented |
 | SEC-17 | Data retention & deletion | Medium | G-LEGAL | Blocked (ADR-012) |
@@ -94,6 +94,7 @@
 - **Evidence:** DB-backed lockout and IP throttling for **login only** (`login_guard.py`). No limits on registration, password-reset requests (email-bombing / SES cost / reputation), public enquiries, slot search, MFA verification (to verify), document upload.
 - **Recommendation:** two layers. (1) AWS WAF rate-based rules per IP on `/api/auth/*`, `/api/public/*`. (2) Application limiter keyed by IP hash + account/email (PostgreSQL-backed initially; Redis/ElastiCache only if justified). CAPTCHA decision for public forms (provider choice affects APP 8).
 - **WP16 update (2026-12-04):** the unauthenticated surface now also includes `POST /public/assessments` (live Smart Assessment). Only the 10-minute duplicate rule and BFF Origin checks limit abuse; rate limiting and bot protection remain required before any public launch.
+- **ODR-008 update (2026-12-04):** layer (1) becomes the WAF included in the CloudFront flat-rate plan. Rate-based rules on `/api/auth/*` and `/api/public/*` are configured with the plan subscription (console step, not Terraform) and are still **to be configured and tested**. Client-IP integrity is fixed at the origin: Caddy trusts `X-Forwarded-For` only from CloudFront ranges and replaces it with the verified client IP before the BFF and API see it. Layer (2), the application limiter, remains open.
 
 ### SEC-09: Session & cookie security (Low–Medium)
 - **Evidence:** Opaque session token, hashed, rotation with replay detection, `HttpOnly`, `Secure` enforced outside local/test, `SameSite=lax` default, 24h TTL, revoke-all, sessions revoked on password reset.
@@ -116,6 +117,12 @@
 ### SEC-13: Backup & recovery (**High**)
 - **Evidence:** No infrastructure; ADR-013 (RPO 1h / RTO 4h) `PROPOSED`; HM-019 `BACKLOG`.
 - **Recommendation:** RDS automated backups + PITR (retention 7–35 days, decision), Multi-AZ for production (cost decision), S3 versioning + lifecycle on non-current versions, AWS Backup plan only if unified vaulting required, **quarterly restore drill** with evidence. All backups stay in `ap-southeast-2` (cross-Region copies are not possible under the project's SCPs, so a DR-region strategy is unavailable; record the risk acceptance).
+- **ODR-008 update (2026-12-04):** Single-AZ RDS is accepted (owner, cost). The Terraform plan includes:
+  - 7-day automated backups with PITR, deletion protection and a final snapshot;
+  - S3 versioning with a 30-day non-current window;
+  - weekly DLM host snapshots.
+
+  Restore drills are written up in `docs/13` §0.2 and remain **open until first executed**.
 
 ### SEC-14: Malware scanning (**High**)
 - **Evidence:** default `scanner_mode = local_signature` (heuristics + EICAR); `ClamAVScannerProvider` fails closed; `clamav_with_fallback` mode exists.
@@ -123,10 +130,24 @@
   - (A) ClamAV `clamd` as an internal Fargate service (≈2–3 GB memory; `freshclam` needs outbound internet via NAT).
   - (B) Amazon GuardDuty Malware Protection for S3 (managed; **requires activating advanced AWS features** on this account type; per-GB cost).
   - Owner decision required. Disable `clamav_with_fallback` in production via settings validator.
+- **ODR-008 update (2026-12-04): owner chose (B).** Implemented locally and tested offline:
+  - `GuardDutyS3Scanner`, the verdict reader and the worker sweep (`docs/09` §2b).
+  - Uploads stay `SCANNING`/quarantined until an explicit `NO_THREATS_FOUND`.
+  - Threats are moved to `rejected/` and audited. Failures and timeouts become `SCAN_ERROR`.
+  - The settings validator now **requires** `scanner_mode=guardduty_s3` outside local/test, so there is no ClamAV fallback.
+  - The Terraform plan scopes GuardDuty to `quarantine/` with the IAM role from the AWS docs.
+
+  Remaining: account Paid plan (owner), apply (approval), and an end-to-end check with the EICAR test file in the real bucket.
 
 ### SEC-15: Secrets management (**High**)
 - **Evidence:** All secrets via environment/`.env`; no AWS integration.
 - **Recommendation:** Secrets Manager for DB credentials (RDS-managed master secret + separate app and migration users), session/CSRF signing material, Google OAuth client secret; ECS task-definition `secrets` injection (never in images, never in `NEXT_PUBLIC_*`); rotation for DB credentials; SSM Parameter Store (Standard, $0) for non-secret config.
+- **ODR-008 update (2026-12-04):** the lean design uses SSM Parameter Store SecureString (KMS CMK) for all application secrets.
+  - `deploy/fetch-params.sh` writes per-service env files (root, mode 600), so web never receives database credentials.
+  - Secrets Manager is used only for the RDS-managed master secret (break-glass).
+  - App and migration DB users are created outside Terraform, so their passwords are not in state.
+  - Terraform state holds the CloudFront origin-verify secret, so the remote state must be encrypted.
+  - Automatic rotation is not configured and remains open.
 
 ### SEC-16: Database privileges & migrations (Medium)
 - **Evidence:** App/migration role split; grants in `0007`/`0008` wrapped in `IF EXISTS (… 'hamz_app')`. **If the app role does not exist when migrations run (likely on a fresh RDS instance), grants and append-only `REVOKE`s are silently skipped**, and no `ALTER DEFAULT PRIVILEGES` covers future tables.

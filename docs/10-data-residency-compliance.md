@@ -19,6 +19,16 @@ Australian hosting alone does not prove full data sovereignty. Review:
 - Logs, backups and disaster recovery
 - Cross-region replication and remote administration
 
+### 3a. ODR-008 lean AWS data flows (not provisioned)
+- **In Sydney (`ap-southeast-2`):**
+  - EC2 host (Docker), RDS PostgreSQL with backups and PITR, S3 documents with versions, KMS, SSM parameters, CloudWatch Logs, CloudTrail;
+  - **SES**;
+  - **GuardDuty Malware Protection for S3.** The scan is performed by AWS in the bucket's Region, and the plan protects only `quarantine/`.
+- **CloudFront** is a global edge service. Applicant requests and responses pass through edge locations, which may be outside Australia, and the edge caches only content-hashed static assets (`/_next/static/*`). All dynamic pages, API calls, uploads and downloads use a no-cache policy. TLS covers viewer to edge and edge to origin. This transit flow must be listed in the subprocessor/APP 8 review (LBV items) before real data.
+- **The ACM viewer certificate and CloudFront metrics are in `us-east-1`.** These are public certificate and metrics data, not applicant data.
+- **No cross-region replication and no cross-region backup copies.** Disaster recovery is within Sydney (ADR-013).
+- **Never placed in logs:** application logs carry no document content, message bodies or secrets (`docs/12`). RDS statement logging is disabled in the parameter group.
+
 ## 4. Australian Privacy Principles
 The source brief identifies APPs as relevant where applicable:
 - APP 1 — open and transparent management

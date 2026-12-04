@@ -1,0 +1,42 @@
+# Production origin for CloudFront (ODR-008). Only the web BFF is proxied; the API is
+# never reachable from outside the Compose network.
+#
+# Environment (from Parameter Store via fetch-params.sh, /etc/hamz/caddy.env):
+#   ORIGIN_HOST            origin.<domain>, the CloudFront origin domain name
+#   ACME_EMAIL             certificate contact address
+#   ORIGIN_VERIFY_SECRET   value of the X-Origin-Verify header CloudFront adds
+# Route 53 credentials come from the EC2 instance role (IMDSv2, hop limit 2).
+{
+	email {$ACME_EMAIL}
+	servers {
+		trusted_proxies cloudfront {
+			interval 12h
+		}
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+{$ORIGIN_HOST} {
+	tls {
+		dns route53
+	}
+
+	# Requests that did not come through our CloudFront distribution are refused.
+	@direct not header X-Origin-Verify {$ORIGIN_VERIFY_SECRET}
+	respond @direct 403
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		-Via
+	}
+
+	reverse_proxy web:3000 {
+		# Replace the client-supplied chain with the single verified client IP.
+		header_up X-Forwarded-For {client_ip}
+		header_up -X-Origin-Verify
+	}
+}

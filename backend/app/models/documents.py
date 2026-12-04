@@ -142,6 +142,9 @@ class DocumentVersion(Base):
     object_key: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     file_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Per-version file metadata (0012); NULL on rows created before it.
+    original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
     scan_status: Mapped[DocScanStatus] = mapped_column(
         SqlEnum(DocScanStatus, name="doc_scan_status_enum", create_type=False),
         nullable=False,

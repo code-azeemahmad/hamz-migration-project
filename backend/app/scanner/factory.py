@@ -77,6 +77,10 @@ def get_scanner() -> ScannerProvider:
         )
     elif mode == "test":
         return MockConfigurableTestScanner()
+    elif mode == "guardduty_s3":
+        from app.scanner.guardduty import GuardDutyS3Scanner
+
+        return GuardDutyS3Scanner(max_size_bytes=settings.max_upload_size_bytes)
     else:
         # Default local open-source signature and heuristic scanner
         return LocalSignatureAndHeuristicScanner(max_size_bytes=settings.max_upload_size_bytes)

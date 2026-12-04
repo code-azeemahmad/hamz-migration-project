@@ -71,9 +71,10 @@ id_rsa*
 *~
 .cache/
 
-# Local Document Storage Vault
-storage/
-backend/storage/
+# Local Document Storage Vault (data directories only; anchored so the code package
+# backend/app/storage/ is NOT ignored)
+/storage/
+/backend/storage/
 
 *.png
 *.jpeg

@@ -60,6 +60,23 @@ To support a local-first engineering strategy while preserving an effortless, no
 - **Key Management & Secrets:** Decoupled via `KeyManagementProvider` (`LocalFernetProvider` locally; AWS KMS in `ap-southeast-2` for production).
 - **Zero Cloud Coupling:** Local implementations must operate completely without AWS credentials, accounts, network calls, or paid services ($0 AWS spend).
 
+### 7b. ODR-008 lean AWS deployment shape (not provisioned)
+One EC2 `t4g.small` runs Docker Compose with four services:
+- `caddy`: origin TLS, CloudFront-only, verified client IP;
+- `web`: the Next.js BFF and the only upstream of Caddy;
+- `api`: FastAPI, never published;
+- `worker`: outbox email, reminders, GuardDuty verdict sweep.
+
+The services use RDS PostgreSQL (single-AZ), S3 + KMS, SES and SSM Parameter Store.
+
+| Abstraction | Local | ODR-008 production |
+|---|---|---|
+| Storage | `LocalFilesystemStorageProvider` | `S3StorageProvider` |
+| Scanning | Local signature scanner | `GuardDutyS3Scanner` (local checks + async GuardDuty verdict) |
+| Email | Local/mock | `AmazonSESEmailProvider` (SES v2; fails closed outside deployed environments unless a client is injected) |
+
+See `docs/14` §0, `docs/03` §0 and `infra/terraform/`.
+
 ## 8. API boundaries
 Version API routes under `/api/v1`. Candidate groups:
 - `/public`

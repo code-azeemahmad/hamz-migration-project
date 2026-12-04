@@ -1,7 +1,8 @@
 import contextlib
 import hashlib
 import io
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID, uuid4
@@ -20,11 +21,15 @@ from app.models.intake import Applicant
 from app.repositories.document_repo import DocumentRepository
 from app.scanner.base import ScannerProvider, ScanOutcome
 from app.scanner.factory import get_scanner
+from app.scanner.guardduty import SCANNER_NAME as GUARDDUTY_SCANNER_NAME
+from app.scanner.guardduty import Verdict, VerdictReader
 from app.security.audit import AuditService
 from app.security.rbac import AuthenticatedPrincipal, assert_applicant_access
 from app.services.notification_service import NotificationService
 from app.storage.base import StorageProvider
-from app.storage.local import LocalFilesystemStorageProvider
+from app.storage.factory import get_storage
+
+logger = logging.getLogger("hamz.documents")
 
 
 class DocumentService:
@@ -39,8 +44,7 @@ class DocumentService:
         notification_service: NotificationService | None = None,
     ) -> None:
         self._db = db
-        settings = get_settings()
-        self._storage = storage or LocalFilesystemStorageProvider(settings.storage_vault_path)
+        self._storage = storage or get_storage()
         self._scanner = scanner or get_scanner()
         self._repo = repo or DocumentRepository(db)
         self._audit = AuditService(db)
@@ -344,6 +348,77 @@ class DocumentService:
                 status_code=503,
             )
 
+        # 6b. Asynchronous malware verdict pending (GuardDuty, ODR-008): keep the file in
+        # quarantine, unavailable and undownloadable, until the worker resolves the verdict.
+        if scan_result.outcome == ScanOutcome.PENDING:
+            try:
+                doc = self._repo.create_document(
+                    applicant_id=applicant_id,
+                    case_id=case_id,
+                    document_request_id=document_request_id,
+                    uploaded_by=principal.user.id,
+                    original_filename=safe_filename,
+                    storage_prefix="quarantine/",
+                    object_key=object_uuid,
+                    content_type=declared_mime,
+                    file_size=file_size,
+                    checksum=checksum,
+                    document_category=category,
+                    scan_status=DocScanStatus.SCANNING,
+                    document_status=DocStatus.QUARANTINED,
+                    is_client_visible=is_client_visible,
+                    commit=False,
+                )
+                self._repo.create_version(
+                    document_id=doc.id,
+                    version_number=1,
+                    storage_prefix="quarantine/",
+                    object_key=object_uuid,
+                    checksum=checksum,
+                    file_size=file_size,
+                    uploaded_by=principal.user.id,
+                    original_filename=safe_filename,
+                    content_type=declared_mime,
+                    scan_status=DocScanStatus.SCANNING,
+                    document_status=DocStatus.QUARANTINED,
+                    commit=False,
+                )
+                self._repo.record_access_log(
+                    document_id=doc.id,
+                    document_id_snapshot=doc.id,
+                    applicant_id_snapshot=applicant_id,
+                    actor_user_id=principal.user.id,
+                    action="UPLOAD",
+                    outcome="PENDING_SCAN",
+                    ip_hash=principal.ip_hash,
+                    commit=False,
+                )
+                self._audit.record(
+                    action="DOCUMENT_UPLOADED",
+                    resource_type="DOCUMENT",
+                    resource_id=doc.id,
+                    outcome="SUCCESS",
+                    actor_user_id=principal.user.id,
+                    actor_role=",".join(sorted(principal.roles)) or None,
+                    correlation_id=principal.correlation_id,
+                    ip_hash=principal.ip_hash,
+                    metadata={
+                        "filename": safe_filename,
+                        "file_size": file_size,
+                        "checksum": checksum,
+                        "scan_status": "PENDING",
+                        "case_id": str(case_id) if case_id else None,
+                    },
+                    commit=False,
+                )
+                self._db.commit()
+                self._db.refresh(doc)
+                return doc
+            except Exception:
+                self._storage.delete(quarantine_key)
+                self._db.rollback()
+                raise
+
         # 7. Clean scan: promote to clean partition and mark AVAILABLE
         clean_key = f"clean/{object_uuid}"
         self._storage.move(quarantine_key, clean_key)
@@ -375,6 +450,8 @@ class DocumentService:
                 checksum=checksum,
                 file_size=file_size,
                 uploaded_by=principal.user.id,
+                original_filename=safe_filename,
+                content_type=declared_mime,
                 scan_status=DocScanStatus.CLEAN,
                 document_status=DocStatus.AVAILABLE,
                 commit=False,
@@ -489,6 +566,17 @@ class DocumentService:
             io.BytesIO(file_bytes), safe_filename, declared_mime
         )
 
+        if scan_result.outcome == ScanOutcome.PENDING:
+            return self._create_pending_version(
+                document_id=document_id,
+                object_uuid=object_uuid,
+                checksum=checksum,
+                file_size=file_size,
+                safe_filename=safe_filename,
+                declared_mime=declared_mime,
+                principal=principal,
+            )
+
         if not scan_result.is_clean:
             rejected_key = f"rejected/{object_uuid}"
             self._storage.move(quarantine_key, rejected_key)
@@ -520,6 +608,8 @@ class DocumentService:
                 checksum=checksum,
                 file_size=file_size,
                 uploaded_by=principal.user.id,
+                original_filename=safe_filename,
+                content_type=declared_mime,
                 scan_status=DocScanStatus.CLEAN,
                 document_status=DocStatus.AVAILABLE,
                 commit=False,
@@ -581,6 +671,240 @@ class DocumentService:
             self._storage.delete(clean_key)
             self._db.rollback()
             raise
+
+    def _create_pending_version(
+        self,
+        *,
+        document_id: UUID,
+        object_uuid: str,
+        checksum: str,
+        file_size: int,
+        safe_filename: str,
+        declared_mime: str,
+        principal: AuthenticatedPrincipal,
+    ) -> DocumentVersion:
+        """Record a quarantined version awaiting its GuardDuty verdict (ODR-008).
+
+        The master document keeps pointing at its current clean version until the
+        worker promotes this one in `resolve_pending_scan`.
+        """
+        quarantine_key = f"quarantine/{object_uuid}"
+        try:
+            locked_doc = self._db.scalar(
+                select(Document).where(Document.id == document_id).with_for_update()
+            )
+            if not locked_doc:
+                raise AppError("DOCUMENT_NOT_FOUND", "Document not found.", 404)
+            next_version = self._repo.get_latest_version_number(locked_doc.id) + 1
+            version = self._repo.create_version(
+                document_id=locked_doc.id,
+                version_number=next_version,
+                storage_prefix="quarantine/",
+                object_key=object_uuid,
+                checksum=checksum,
+                file_size=file_size,
+                uploaded_by=principal.user.id,
+                original_filename=safe_filename,
+                content_type=declared_mime,
+                scan_status=DocScanStatus.SCANNING,
+                document_status=DocStatus.QUARANTINED,
+                commit=False,
+            )
+            self._audit.record(
+                action="DOCUMENT_VERSION_CREATED",
+                resource_type="DOCUMENT",
+                resource_id=locked_doc.id,
+                outcome="SUCCESS",
+                actor_user_id=principal.user.id,
+                actor_role=",".join(sorted(principal.roles)) or None,
+                correlation_id=principal.correlation_id,
+                ip_hash=principal.ip_hash,
+                metadata={
+                    "version_number": next_version,
+                    "checksum": checksum,
+                    "file_size": file_size,
+                    "scan_status": "PENDING",
+                },
+                commit=False,
+            )
+            self._db.commit()
+            self._db.refresh(version)
+            return version
+        except IntegrityError as exc:
+            self._db.rollback()
+            with contextlib.suppress(Exception):
+                self._storage.delete(quarantine_key)
+            raise AppError(
+                code="VERSION_CONFLICT",
+                message=f"Concurrent version allocation conflict for document {document_id}.",
+                status_code=409,
+            ) from exc
+        except Exception:
+            with contextlib.suppress(Exception):
+                self._storage.delete(quarantine_key)
+            self._db.rollback()
+            raise
+
+    def resolve_pending_scan(
+        self,
+        version_id: UUID,
+        verdict: Verdict,
+        *,
+        raw_status: str | None = None,
+    ) -> DocScanStatus:
+        """Finalise a quarantined version once its asynchronous malware verdict is known.
+
+        Called by the worker (system actor). Only an explicit CLEAN verdict promotes the
+        object to `clean/` and makes it available; INFECTED moves it to `rejected/`;
+        FAILED (or timeout) keeps it quarantined as SCAN_ERROR. Idempotent: versions no
+        longer in SCANNING are left untouched.
+        """
+        version = self._db.scalar(
+            select(DocumentVersion).where(DocumentVersion.id == version_id).with_for_update()
+        )
+        if version is None or version.scan_status != DocScanStatus.SCANNING:
+            return version.scan_status if version else DocScanStatus.SCAN_ERROR
+        doc = self._db.scalar(
+            select(Document).where(Document.id == version.document_id).with_for_update()
+        )
+        if doc is None:  # pragma: no cover - FK guarantees presence
+            raise AppError("DOCUMENT_NOT_FOUND", "Document not found.", 404)
+
+        key = version.object_key
+        is_first_version = doc.object_key == key
+        moved_to: str | None = None
+        try:
+            if verdict == Verdict.CLEAN:
+                self._storage.move(f"quarantine/{key}", f"clean/{key}")
+                moved_to = f"clean/{key}"
+                version.storage_prefix = "clean/"
+                version.scan_status = DocScanStatus.CLEAN
+                version.document_status = DocStatus.AVAILABLE
+                if is_first_version:
+                    doc.storage_prefix = "clean/"
+                    doc.scan_status = DocScanStatus.CLEAN
+                    doc.document_status = DocStatus.AVAILABLE
+                    if doc.document_request_id is not None:
+                        doc_req = self._repo.get_document_request(doc.document_request_id)
+                        if doc_req:
+                            self._repo.update_document_request_status(
+                                doc_req, status=DocRequestStatus.RECEIVED, commit=False
+                            )
+                else:
+                    # Promote only if no newer version is already the master.
+                    current = self._db.scalar(
+                        select(DocumentVersion.version_number).where(
+                            DocumentVersion.document_id == doc.id,
+                            DocumentVersion.object_key == doc.object_key,
+                        )
+                    )
+                    if current is None or version.version_number > current:
+                        doc.storage_prefix = "clean/"
+                        doc.object_key = key
+                        doc.checksum = version.checksum
+                        doc.file_size = version.file_size
+                        if version.original_filename:
+                            doc.original_filename = version.original_filename
+                        if version.content_type:
+                            doc.content_type = version.content_type
+                doc.updated_at = datetime.now(UTC)
+                new_status = DocScanStatus.CLEAN
+                action, outcome = "DOCUMENT_SCAN_CLEAN", "SUCCESS"
+            elif verdict == Verdict.INFECTED:
+                self._storage.move(f"quarantine/{key}", f"rejected/{key}")
+                moved_to = f"rejected/{key}"
+                version.storage_prefix = "rejected/"
+                version.scan_status = DocScanStatus.INFECTED
+                version.document_status = DocStatus.QUARANTINED
+                if is_first_version:
+                    doc.storage_prefix = "rejected/"
+                    doc.scan_status = DocScanStatus.INFECTED
+                    doc.document_status = DocStatus.QUARANTINED
+                    doc.is_client_visible = False
+                new_status = DocScanStatus.INFECTED
+                action, outcome = "DOCUMENT_MALWARE_DETECTED", "DENY"
+            else:
+                version.scan_status = DocScanStatus.SCAN_ERROR
+                if is_first_version:
+                    doc.scan_status = DocScanStatus.SCAN_ERROR
+                    doc.is_client_visible = False
+                new_status = DocScanStatus.SCAN_ERROR
+                action, outcome = "DOCUMENT_SCAN_ERROR", "ERROR"
+
+            self._repo.record_scan_result(
+                document_id=doc.id,
+                scanner_name=GUARDDUTY_SCANNER_NAME,
+                scanner_version=None,
+                signature_verified=True,
+                malware_detected=verdict == Verdict.INFECTED,
+                result_code=raw_status or verdict.value,
+                commit=False,
+            )
+            self._audit.record(
+                action=action,
+                resource_type="DOCUMENT",
+                resource_id=doc.id,
+                outcome=outcome,
+                metadata={
+                    "version_number": version.version_number,
+                    "verdict": verdict.value,
+                    "guardduty_status": raw_status,
+                },
+                commit=False,
+            )
+            self._db.commit()
+            return new_status
+        except Exception:
+            self._db.rollback()
+            if moved_to is not None:
+                # Put the object back so a retry sees a consistent state.
+                with contextlib.suppress(Exception):
+                    self._storage.move(moved_to, f"quarantine/{key}")
+            raise
+
+    def sweep_pending_scans(
+        self,
+        reader: VerdictReader,
+        *,
+        batch_size: int = 20,
+        now: datetime | None = None,
+    ) -> dict[str, int]:
+        """Resolve quarantined versions whose GuardDuty verdict has arrived (worker)."""
+        current = now or datetime.now(UTC)
+        timeout = timedelta(minutes=get_settings().async_scan_timeout_minutes)
+        pending = list(
+            self._db.scalars(
+                select(DocumentVersion)
+                .where(DocumentVersion.scan_status == DocScanStatus.SCANNING)
+                .order_by(DocumentVersion.created_at.asc())
+                .limit(batch_size)
+            )
+        )
+        stats = {"clean": 0, "infected": 0, "failed": 0, "waiting": 0, "errors": 0}
+        for version in pending:
+            try:
+                result = reader.read(f"quarantine/{version.object_key}")
+                verdict, raw = result.verdict, result.raw_status
+            except FileNotFoundError:
+                verdict, raw = Verdict.FAILED, "OBJECT_MISSING"
+            if verdict == Verdict.PENDING:
+                if current - version.created_at < timeout:
+                    stats["waiting"] += 1
+                    continue
+                verdict, raw = Verdict.FAILED, "TIMEOUT"
+            try:
+                status = self.resolve_pending_scan(version.id, verdict, raw_status=raw)
+            except Exception:  # one bad object must not stop the sweep; retried next run
+                self._db.rollback()
+                logger.exception("Pending scan resolution failed for version %s", version.id)
+                stats["errors"] += 1
+                continue
+            key = {
+                DocScanStatus.CLEAN: "clean",
+                DocScanStatus.INFECTED: "infected",
+            }.get(status, "failed")
+            stats[key] += 1
+        return stats
 
     def get_document(
         self,
@@ -683,6 +1007,8 @@ class DocumentService:
             target_storage_prefix = v_match.storage_prefix
             target_object_key = v_match.object_key
             target_file_size = v_match.file_size
+            target_content_type = v_match.content_type or target_content_type
+            target_filename = v_match.original_filename or target_filename
             target_checksum = v_match.checksum
             target_version_number = v_match.version_number
         else:

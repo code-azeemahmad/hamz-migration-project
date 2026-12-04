@@ -11,6 +11,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle for the production container (frontend/Dockerfile, ODR-008).
+  output: "standalone",
   poweredByHeader: false,
   async headers() {
     return [

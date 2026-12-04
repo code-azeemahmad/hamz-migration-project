@@ -102,6 +102,28 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 
 ---
 
+## Owner Decision Record (`ODR-008` — 2026-12-04: Lean AWS Production Baseline Under US$60/Month)
+- **Approval Date:** 4 December 2026
+- **Approval Authority:** Project owner
+- **Decision Status:** APPROVED (architecture and cost direction). **Does NOT authorise AWS provisioning or spend**: account Paid-plan upgrade, budget value, domain/DNS move and the go-ahead to build remain owner decisions under `ODR-007` (`PROPOSED`).
+- **Recorded Decisions:**
+  1. **Supabase rejected.** Hosting stays on AWS in `ap-southeast-2` (Sydney), consistent with `ODR-001` strict Australian data residency.
+  2. **Lean single-environment topology, target ≤ US$60/month** (verified Sydney prices ≈ US$48–55/month; see `AWS_PRODUCTION_TRANSITION_PLAN.md` Part B):
+     - one EC2 `t4g.small` host running Docker Compose (`caddy`, `web`, `api`, `worker`) in a public subnet with its own public IPv4 for outbound traffic: **no NAT gateway, no ALB, no Fargate**;
+     - RDS PostgreSQL 16 `db.t4g.micro`, **single-AZ**, 7-day automated backups with point-in-time restore;
+     - S3 document vault (SSE-KMS, Block Public Access, versioning), one KMS key, SSM Parameter Store SecureString for secrets, SES, CloudWatch Logs (30-day retention), CloudTrail, AWS Budgets.
+  3. **Malware scanning:** Amazon GuardDuty Malware Protection for S3 on the upload quarantine prefix (replaces the ClamAV container; the 2 GB host cannot run it).
+  4. **No AWS staging environment.** Testing stays local (unit, integration, Playwright E2E, prod-like local compose). First production build is accepted with synthetic data, then wiped before any real data.
+  5. **Edge:** CloudFront flat-rate **Free** plan (CDN, WAF, DDoS protection) in front of the host; fallback to the Pro plan (US$15/month) if the account is not eligible.
+- **ADR changes:**
+  - `ADR-003` (EC2 + Docker Compose) moves from APPROVED IN PRINCIPLE to the chosen platform.
+  - `ADR-010` **amended**: with no ALB, **Caddy** is the single reverse proxy and origin-TLS terminator on the host (Nginx stays dropped).
+  - `ADR-013` (RPO 1 h / RTO 4 h) is met by RDS point-in-time restore and scripted host rebuild; single-AZ downtime risk accepted.
+  - `ADR-017` cost baseline **superseded** by this lean baseline. The WP14A Fargate/ALB/NAT/Multi-AZ design is kept as the documented growth path.
+- **Trade-offs accepted:** single point of failure (host and AZ); no staging; 2 GB RAM ceiling (upgrade path `t4g.medium`, ≈ +US$15.5/month); host patching via SSM Patch Manager.
+
+---
+
 ## ADR-001 — Modular monolith
 **Status:** APPROVED (`ODR-006`, 2026-12-04; ratified as built — previously PROPOSED)  
 **Recommendation:** One FastAPI application, one PostgreSQL database, modular business domains and independent background workers.  
@@ -155,7 +177,7 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 **Note:** Architectural requirement, not a completed legal compliance determination (`HM-005`).
 
 ## ADR-010 — Reverse proxy
-**Status:** APPROVED — **Nginx dropped** (`ODR-006`, 2026-12-04; ALB/CloudFront + Next.js routing replace it). Previously PROPOSED with the recommendation below, now superseded  
+**Status:** APPROVED — **amended by `ODR-008` (2026-12-04): Caddy is the single reverse proxy and origin-TLS terminator on the EC2 host** (no ALB in the lean baseline; CloudFront in front). Nginx remains dropped. History: `ODR-006` dropped Nginx in favour of ALB/CloudFront + Next.js routing; originally PROPOSED with the recommendation below  
 **Recommendation:** Nginx only initially; TLS at ALB/ACM.  
 **Reason:** Avoid overlapping Nginx/Caddy responsibilities.
 
@@ -187,7 +209,7 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 **Decision:** Option A — Unauthenticated public document uploads are **prohibited**. Remove Step 3 upload from the public booking flow (`reference_ui/schedule.jpeg`) and require all document uploads to occur inside the authenticated applicant portal with ownership validation, malware scanning, quarantine, and access controls.
 
 ## ADR-017 — AWS cost-efficient infrastructure baseline
-**Status:** APPROVED (`ODR-006`, 2026-12-04; figures to be verified in the AWS Pricing Calculator before spend; no provisioning authorised by this approval — previously PROPOSED)  
+**Status:** SUPERSEDED by `ODR-008` (2026-12-04: lean single-host baseline ≤ US$60/month). Previously APPROVED (`ODR-006`, 2026-12-04; figures to be verified in the AWS Pricing Calculator before spend; no provisioning authorised) and before that PROPOSED  
 **Recommendation:** Single `ap-southeast-2` VPC with free S3 Gateway VPC Endpoint, Redis inside Docker Compose initially, Secrets Manager + SSM Parameter Store split, CloudWatch log retention caps, and single-AZ NAT optimization in staging (`docs/14-aws-architecture-and-cost-analysis.md`). No AWS provisioning authorized yet.
 
 ## ADR-018 — Appointment Scheduling Concurrency, Timezone Handling & Fail-Closed Calendar Sync

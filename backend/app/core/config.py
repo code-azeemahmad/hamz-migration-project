@@ -83,13 +83,31 @@ class Settings(BaseSettings):
         default="storage/vault",
         description="Private local filesystem storage root outside public web directories.",
     )
-    scanner_mode: Literal["local_signature", "clamav", "clamav_with_fallback", "test"] = (
-        "local_signature"
-    )
+    scanner_mode: Literal[
+        "local_signature", "clamav", "clamav_with_fallback", "test", "guardduty_s3"
+    ] = "local_signature"
     clamav_host: str = "localhost"
     clamav_port: int = 3310
     clamav_timeout_seconds: float = 5.0
     max_upload_size_bytes: int = Field(default=25 * 1024 * 1024, ge=1, le=100 * 1024 * 1024)
+
+    # ODR-008 lean AWS adapters (WP-AWS-01L). Local defaults keep everything on disk.
+    storage_backend: Literal["local", "s3"] = "local"
+    aws_region: str = "ap-southeast-2"
+    s3_document_bucket: str | None = None
+    s3_kms_key_id: str | None = Field(
+        default=None, description="KMS key ARN/alias for SSE-KMS on the document bucket."
+    )
+    s3_endpoint_url: str | None = Field(
+        default=None, description="Local S3-compatible endpoint (MinIO) for rehearsal only."
+    )
+    async_scan_timeout_minutes: int = Field(
+        default=30,
+        ge=5,
+        le=1440,
+        description="Pending GuardDuty verdicts older than this fail closed as SCAN_ERROR.",
+    )
+    ses_configuration_set: str | None = None
 
     # WP13 Communications & Background Jobs settings
     email_provider_mode: Literal["local", "ses", "mock"] = "local"
@@ -152,6 +170,20 @@ class Settings(BaseSettings):
                 raise ValueError("Default local encryption key is prohibited outside local/test.")
             if not self.cookie_secure:
                 raise ValueError("cookie_secure must be True outside local/test.")
+            # ODR-008: deployed environments keep documents in S3 and scan them with
+            # GuardDuty. No local disk vault, no heuristic-only scanning, no scanner fallback.
+            if self.storage_backend != "s3" or not self.s3_document_bucket:
+                raise ValueError(
+                    "storage_backend must be 's3' with s3_document_bucket set outside local/test."
+                )
+            if not self.s3_kms_key_id:
+                raise ValueError("s3_kms_key_id (SSE-KMS) is required outside local/test.")
+            if self.s3_endpoint_url:
+                raise ValueError("s3_endpoint_url (S3-compatible endpoint) is local-only.")
+            if self.scanner_mode != "guardduty_s3":
+                raise ValueError("scanner_mode must be 'guardduty_s3' outside local/test.")
+            if self.aws_region != "ap-southeast-2":
+                raise ValueError("aws_region must be ap-southeast-2 (ODR-001 data residency).")
         return self
 
 
