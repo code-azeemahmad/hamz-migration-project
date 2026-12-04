@@ -2,6 +2,12 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-04 (Local environment: migration 0012, backend rebuild, storage volume)
+- `hamz_local` backed up (`pg_dump -Fc`, outside the repo) and migrated `0011` → `0012` with the migration role. `hamz-local-backend` rebuilt on the hardened Dockerfile (non-root UID 10001); health OK.
+- **Defect found (DEF-LOCAL-01):** the local `docker-compose.yml` mounted no volume for `/app/storage`. Uploaded documents and email previews lived in the container's writable layer and were lost whenever the container was recreated. As a result, 30 `documents` rows in `hamz_local` (all synthetic; 18 created on 2026-12-04) now point at missing files, and downloading them fails. The rows are left in place: audit and access logs are append-only and versions are `RESTRICT`.
+- **Fix:** named volume `hamz_backend_storage` mounted at `/app/storage`. A file written there was still present after a forced container recreation.
+- Demo seed re-run (`seed_local_demo.py`). Demo users got fresh credentials, and the existing `[DEMO]` case `HM-2026-0021` and its records were kept.
+
 ## 2026-12-04 (ODR-008 — Lean AWS under US$60/month: adapters, containers, Terraform; local, $0, nothing created in AWS)
 - **Decision recorded:** `ODR-008` in `decisions.md`. Supabase rejected; AWS kept in a lean shape:
   - one EC2 `t4g.small` running Docker Compose, single-AZ RDS `db.t4g.micro`, no NAT/ALB/Fargate;

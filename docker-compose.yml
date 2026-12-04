@@ -31,6 +31,10 @@ services:
       CALENDAR_SYNC_STALE_MINUTES: 15
     ports:
       - "8000:8000"
+    volumes:
+      # Uploaded documents (storage/vault) and local email previews (storage/emails)
+      # must survive image rebuilds and container recreation.
+      - hamz_backend_storage:/app/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,3 +46,4 @@ services:
 
 volumes:
   hamz_pgdata:
+  hamz_backend_storage:
