@@ -48,6 +48,13 @@ class Settings(BaseSettings):
             "local/test; prohibited in staging/production (WP14B SEC-20)."
         ),
     )
+    admin_sweep_endpoints_enabled: bool | None = Field(
+        default=None,
+        description=(
+            "Expose on-demand worker/calendar sweep endpoints that run background work inside "
+            "an API request. Local/test only; prohibited in staging/production (SEC-11)."
+        ),
+    )
 
     # WP9.2 Security & Session Core settings
     local_encryption_key: str = Field(
@@ -148,6 +155,12 @@ class Settings(BaseSettings):
             return not self.is_deployed_environment
         return self.api_docs_enabled
 
+    @property
+    def effective_admin_sweep_endpoints_enabled(self) -> bool:
+        if self.admin_sweep_endpoints_enabled is None:
+            return not self.is_deployed_environment
+        return self.admin_sweep_endpoints_enabled
+
     @model_validator(mode="after")
     def validate_non_local_security_defaults(self) -> "Settings":
         if "*" in self.allowed_origins:
@@ -155,8 +168,17 @@ class Settings(BaseSettings):
         if self.environment in {"staging", "production"}:
             if not self.public_base_url.startswith("https://"):
                 raise ValueError("public_base_url must use https:// outside local/test.")
+            # SEC-10: the credentialed CORS/Origin allow-list must be production origins only.
+            for origin in self.allowed_origins:
+                host = urlsplit(origin).hostname or ""
+                if not origin.startswith("https://") or host in {"localhost", "127.0.0.1", "::1"}:
+                    raise ValueError(
+                        "allowed_origins must be https:// non-loopback origins outside local/test."
+                    )
             if self.api_docs_enabled:
                 raise ValueError("API docs must not be enabled outside local/test.")
+            if self.admin_sweep_endpoints_enabled:
+                raise ValueError("Admin sweep endpoints must not be enabled outside local/test.")
             if self.email_provider_mode != "ses":
                 raise ValueError(
                     "email_provider_mode must be 'ses' outside local/test; local/mock "

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from app.calendar.sync_service import CalendarSyncService
+from app.core.exceptions import AppError
 from app.db.session import get_db
 from app.models.appointments import ConsultantAvailabilityRule, ConsultantBlackout
 from app.models.enums import AppointmentStatus
@@ -30,6 +31,7 @@ from app.security.rbac import (
     require_csrf,
     require_permission,
     require_staff_role,
+    require_sweep_endpoints_enabled,
 )
 from app.services.appointment_service import AppointmentService, is_consultant_scoped
 from app.services.availability_service import AvailabilityService
@@ -221,6 +223,8 @@ def create_consultant_availability_rule(
         is_active=payload.is_active,
     )
     saved = repo.create_availability_rule(rule)
+    db.commit()
+    db.refresh(saved)
     return AvailabilityRuleResponse.model_validate(saved)
 
 
@@ -236,7 +240,10 @@ def delete_consultant_availability_rule(
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
     repo = AppointmentRepository(db)
-    repo.delete_availability_rule(rule_id, principal.user.id)
+    # Owner-scoped: another consultant's rule is indistinguishable from a missing one.
+    if not repo.delete_availability_rule(rule_id, principal.user.id):
+        raise AppError(code="NOT_FOUND", message="Availability rule not found.", status_code=404)
+    db.commit()
 
 
 @consultant_appointments_router.get(
@@ -273,6 +280,8 @@ def create_consultant_blackout(
         reason=payload.reason,
     )
     saved = repo.create_blackout(blackout)
+    db.commit()
+    db.refresh(saved)
     return ConsultantBlackoutResponse.model_validate(saved)
 
 
@@ -288,7 +297,9 @@ def delete_consultant_blackout(
     db: Annotated[Session, Depends(get_db)],
 ) -> None:
     repo = AppointmentRepository(db)
-    repo.delete_blackout(blackout_id, principal.user.id)
+    if not repo.delete_blackout(blackout_id, principal.user.id):
+        raise AppError(code="NOT_FOUND", message="Blackout not found.", status_code=404)
+    db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -352,6 +363,7 @@ def get_calendar_sync_status(
     "/sync-trigger",
     response_model=CalendarSyncTriggerResponse,
     summary="Manually trigger calendar synchronization sweep",
+    dependencies=[Depends(require_sweep_endpoints_enabled)],
 )
 def trigger_calendar_sync(
     principal: Annotated[AuthenticatedPrincipal, Depends(require_permission("appointment:manage"))],

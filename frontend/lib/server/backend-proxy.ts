@@ -51,12 +51,10 @@ export function isAllowedOrigin(req: Request, requireOrigin = false): boolean {
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
-  const allowed = [
-    configuredSiteUrl.replace(/\/$/, ""),
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    ...extraOrigins,
-  ];
+  // Loopback dev origins are trusted only outside production builds (SEC-10, Phase 7).
+  const devOrigins =
+    process.env.NODE_ENV === "production" ? [] : ["http://localhost:3000", "http://127.0.0.1:3000"];
+  const allowed = [configuredSiteUrl.replace(/\/$/, ""), ...devOrigins, ...extraOrigins];
 
   try {
     const originUrl = new URL(origin).origin;

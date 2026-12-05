@@ -10,7 +10,8 @@
 2. Create `hamz_migration` (owner of schema `public`) and `hamz_app` (DML only) with strong generated passwords. This mirrors `docker/postgres/init-roles.sql`.
 3. Store the connection URLs only in Parameter Store:
    - `/hamz/prod/api/DATABASE_URL` (as `hamz_app`, with `sslmode=require`);
-   - `/hamz/prod/migrate/MIGRATION_DATABASE_URL` and `/hamz/prod/migrate/DATABASE_URL` (as `hamz_migration`).
+   - `/hamz/prod/migrate/MIGRATION_DATABASE_URL` and `/hamz/prod/migrate/DATABASE_URL` (as `hamz_migration`);
+   - `/hamz/prod/api/ALLOWED_ORIGINS` as a JSON list of the public `https://` site origin(s), e.g. `["https://www.example.com.au"]`. The API refuses to start in production with loopback, wildcard or plain-HTTP origins (SEC-10, Phase 7).
 4. Set `S3_KMS_KEY_ID` to the KMS key **ARN** (Terraform output `kms_key_arn`). The bucket policy compares ARNs, so an alias will not work.
 
 ### 0.2 Restore drills (quarterly, and before go-live)

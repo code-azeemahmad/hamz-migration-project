@@ -165,6 +165,12 @@ def require_csrf(
     return principal
 
 
+def require_sweep_endpoints_enabled() -> None:
+    """Hide in-request sweep endpoints outside local/test (SEC-11); the worker owns sweeps."""
+    if not get_settings().effective_admin_sweep_endpoints_enabled:
+        raise AppError(code="NOT_FOUND", message="Not found.", status_code=404)
+
+
 def require_permission(
     *required_permissions: str,
     mode: Literal["all", "any"] = "all",
@@ -256,8 +262,16 @@ def assert_applicant_access(
     if "super_admin" in principal.roles:
         return
 
-    if "consultant" in principal.roles and assigned_consultant_id == principal.user.id:
-        return
+    if "consultant" in principal.roles:
+        if assigned_consultant_id == principal.user.id:
+            return
+        # docs/06 §8.2: consultant scope is the case assignment OR the applicant-level
+        # assignment (records such as case-less uploads carry no case consultant).
+        applicant_consultant_id = db.scalar(
+            select(Applicant.assigned_consultant_id).where(Applicant.id == target_applicant_id)
+        )
+        if applicant_consultant_id is not None and applicant_consultant_id == principal.user.id:
+            return
 
     if (
         principal.roles & {"operations_staff", "document_manager"}

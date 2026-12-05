@@ -11,6 +11,7 @@ from app.security.rbac import (
     AuthenticatedPrincipal,
     require_csrf,
     require_roles,
+    require_sweep_endpoints_enabled,
 )
 from app.services.notification_service import NotificationService
 
@@ -40,6 +41,7 @@ def get_queue_status(
     "/sweep",
     response_model=WorkerSweepResponse,
     summary="Trigger an on-demand worker sweep of background jobs and reminders",
+    dependencies=[Depends(require_sweep_endpoints_enabled)],
 )
 def trigger_worker_sweep(
     principal: Annotated[
