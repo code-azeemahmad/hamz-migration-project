@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.filenames import content_disposition
 from app.db.session import get_db
 from app.models.enums import DocCategory, DocStatus
 from app.schemas.documents import (
@@ -208,7 +209,7 @@ def download_applicant_document(
     )
 
     headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": content_disposition(filename),
         "Content-Length": str(file_size),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -312,7 +313,7 @@ def download_admin_document(
     )
 
     headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": content_disposition(filename),
         "Content-Length": str(file_size),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store, no-cache, must-revalidate",

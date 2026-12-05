@@ -10,6 +10,9 @@ export interface ProxyOptions {
   isMultipart?: boolean;
 }
 
+/** 25 MiB document limit plus multipart overhead; mirrors deploy/caddy request_body. */
+export const MAX_PROXY_BODY_BYTES = 26 * 1000 * 1000;
+
 /**
  * Returns the internal backend base URL.
  * Server-side only; falls back to localhost:8000 for local development.
@@ -138,6 +141,14 @@ export async function proxyBackendRequest(
   const incomingContentType = req.headers.get("content-type") || "";
 
   if (options.isMultipart || incomingContentType.includes("multipart/form-data")) {
+    // WP7.5: refuse oversized bodies before buffering them in memory (Caddy caps them too).
+    const declared = Number(req.headers.get("content-length") ?? "0");
+    if (declared > MAX_PROXY_BODY_BYTES) {
+      return NextResponse.json(
+        { error: { code: "FILE_TOO_LARGE", message: "The file is larger than 25 MB." } },
+        { status: 413 }
+      );
+    }
     headers.set("Content-Type", incomingContentType);
     try {
       requestBody = await req.arrayBuffer();

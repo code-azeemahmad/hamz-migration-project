@@ -72,3 +72,25 @@ describe("isAllowedOrigin", () => {
     expect(isAllowedOrigin(req({ origin: "http://localhost:3000" }))).toBe(true);
   });
 });
+
+describe("proxyBackendRequest body limit (WP7.5)", () => {
+  it("rejects an oversized multipart upload before reading it", async () => {
+    const { proxyBackendRequest, MAX_PROXY_BODY_BYTES } = await import("@/lib/server/backend-proxy");
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const request = new Request("http://localhost:3000/api/applicant/documents/upload", {
+      method: "POST",
+      headers: {
+        origin: "http://localhost:3000",
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(MAX_PROXY_BODY_BYTES + 1),
+      },
+    });
+    const res = await proxyBackendRequest(request, {
+      endpoint: "/api/v1/applicant/documents/upload",
+      isMultipart: true,
+    });
+    expect(res.status).toBe(413);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+});
