@@ -1,0 +1,349 @@
+{
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {
+            "public": {
+                "name": "public",
+                "path": "::public",
+                "id": "13e13ce3c2d4d7402294a1583ad3ac8a",
+                "groups": {},
+                "checks": {
+                    "page /about 2xx": {
+                        "passes": 1241,
+                        "fails": 0,
+                        "name": "page /about 2xx",
+                        "path": "::public::page /about 2xx",
+                        "id": "e9f08f2f24caecd024a7db311346a518"
+                    },
+                    "page /book-consultation 2xx": {
+                        "passes": 1219,
+                        "fails": 0,
+                        "name": "page /book-consultation 2xx",
+                        "path": "::public::page /book-consultation 2xx",
+                        "id": "8fe6238413d1e056e84337383c8a4fc7"
+                    },
+                    "page /services 2xx": {
+                        "passes": 1169,
+                        "fails": 0,
+                        "name": "page /services 2xx",
+                        "path": "::public::page /services 2xx",
+                        "id": "9d79e33a5d42829968cb6ee2a5a339e7"
+                    },
+                    "page /smart-assessment 2xx": {
+                        "fails": 0,
+                        "name": "page /smart-assessment 2xx",
+                        "path": "::public::page /smart-assessment 2xx",
+                        "id": "8f73f4c859586ca71c6e66be56561ff4",
+                        "passes": 1280
+                    },
+                    "page / 2xx": {
+                        "id": "029a0385b13e4b6c47c29b9b1290278c",
+                        "passes": 1340,
+                        "fails": 0,
+                        "name": "page / 2xx",
+                        "path": "::public::page / 2xx"
+                    },
+                    "page /contact 2xx": {
+                        "fails": 0,
+                        "name": "page /contact 2xx",
+                        "path": "::public::page /contact 2xx",
+                        "id": "129880d0c9a59d344e013c3392e1c104",
+                        "passes": 1268
+                    },
+                    "bff consultation-types 2xx": {
+                        "passes": 7517,
+                        "fails": 0,
+                        "name": "bff consultation-types 2xx",
+                        "path": "::public::bff consultation-types 2xx",
+                        "id": "20ff65151b172e8fe55a4241f4adfe20"
+                    }
+                }
+            },
+            "staff": {
+                "name": "staff",
+                "path": "::staff",
+                "id": "e94b15cf02e95b8b995bc858c12eb020",
+                "groups": {},
+                "checks": {
+                    "page /admin 2xx": {
+                        "name": "page /admin 2xx",
+                        "path": "::staff::page /admin 2xx",
+                        "id": "f07a41babb7a1df42942ad12d6057bf8",
+                        "passes": 1342,
+                        "fails": 0
+                    },
+                    "bff admin cases 2xx": {
+                        "name": "bff admin cases 2xx",
+                        "path": "::staff::bff admin cases 2xx",
+                        "id": "bf9cd0f2d57362c48129756edd42a88b",
+                        "passes": 1342,
+                        "fails": 0
+                    },
+                    "bff admin case detail 2xx": {
+                        "name": "bff admin case detail 2xx",
+                        "path": "::staff::bff admin case detail 2xx",
+                        "id": "ffe9c01ba3b3b9228f405c25490f345c",
+                        "passes": 1342,
+                        "fails": 0
+                    },
+                    "bff admin notes 2xx": {
+                        "path": "::staff::bff admin notes 2xx",
+                        "id": "bc153f63fdcdc02e62fdd2973b269dad",
+                        "passes": 1342,
+                        "fails": 0,
+                        "name": "bff admin notes 2xx"
+                    },
+                    "bff admin enquiries 2xx": {
+                        "name": "bff admin enquiries 2xx",
+                        "path": "::staff::bff admin enquiries 2xx",
+                        "id": "d9b14e4afc77460f66dd86f781bec204",
+                        "passes": 1342,
+                        "fails": 0
+                    },
+                    "bff admin threads 2xx": {
+                        "fails": 0,
+                        "name": "bff admin threads 2xx",
+                        "path": "::staff::bff admin threads 2xx",
+                        "id": "a8efe00d35b09a29358d83ebe56cf600",
+                        "passes": 1342
+                    },
+                    "bff admin add note 2xx": {
+                        "fails": 0,
+                        "name": "bff admin add note 2xx",
+                        "path": "::staff::bff admin add note 2xx",
+                        "id": "d5212522cb81db2fe6c3ca5f68b202ce",
+                        "passes": 252
+                    }
+                }
+            },
+            "applicant": {
+                "name": "applicant",
+                "path": "::applicant",
+                "id": "110188e29e371b193ca80f2105c4f363",
+                "groups": {},
+                "checks": {
+                    "page /portal 2xx": {
+                        "fails": 0,
+                        "name": "page /portal 2xx",
+                        "path": "::applicant::page /portal 2xx",
+                        "id": "d9f3e64e2656e2db6a31c791ac9c089a",
+                        "passes": 2550
+                    },
+                    "bff auth/me 2xx": {
+                        "name": "bff auth/me 2xx",
+                        "path": "::applicant::bff auth/me 2xx",
+                        "id": "06102a2235c2214f2dafa5969c59831f",
+                        "passes": 2550,
+                        "fails": 0
+                    },
+                    "bff applicant cases 2xx": {
+                        "name": "bff applicant cases 2xx",
+                        "path": "::applicant::bff applicant cases 2xx",
+                        "id": "de4d5d0b89daf9f117e2affce643b707",
+                        "passes": 2550,
+                        "fails": 0
+                    },
+                    "bff applicant case detail 2xx": {
+                        "name": "bff applicant case detail 2xx",
+                        "path": "::applicant::bff applicant case detail 2xx",
+                        "id": "4ed60a6fbdf469198d10ad41e2d41816",
+                        "passes": 2550,
+                        "fails": 0
+                    },
+                    "bff applicant messages 2xx": {
+                        "name": "bff applicant messages 2xx",
+                        "path": "::applicant::bff applicant messages 2xx",
+                        "id": "230ce1c88cd93b4260b65aef5703e1fe",
+                        "passes": 2550,
+                        "fails": 0
+                    },
+                    "bff applicant documents 2xx": {
+                        "fails": 0,
+                        "name": "bff applicant documents 2xx",
+                        "path": "::applicant::bff applicant documents 2xx",
+                        "id": "9087b23442f3784816952026519c7954",
+                        "passes": 2550
+                    },
+                    "bff applicant notifications 2xx": {
+                        "name": "bff applicant notifications 2xx",
+                        "path": "::applicant::bff applicant notifications 2xx",
+                        "id": "971521b2a36e37c38cdce8ebd5f006d2",
+                        "passes": 2550,
+                        "fails": 0
+                    },
+                    "bff applicant send message 2xx": {
+                        "name": "bff applicant send message 2xx",
+                        "path": "::applicant::bff applicant send message 2xx",
+                        "id": "9914becd05054a45254254db7261083f",
+                        "passes": 792,
+                        "fails": 0
+                    },
+                    "bff applicant upload 2xx": {
+                        "passes": 261,
+                        "fails": 0,
+                        "name": "bff applicant upload 2xx",
+                        "path": "::applicant::bff applicant upload 2xx",
+                        "id": "7c98d0cb945f17fa102409004f2d389a"
+                    }
+                }
+            }
+        },
+        "checks": {
+            "bff public enquiry 2xx": {
+                "name": "bff public enquiry 2xx",
+                "path": "::bff public enquiry 2xx",
+                "id": "8f9edfc0a16d9ffeb506ad8c341640fa",
+                "passes": 157,
+                "fails": 0
+            }
+        }
+    },
+    "metrics": {
+        "http_req_tls_handshaking": {
+            "p(99)": 0,
+            "max": 0,
+            "avg": 0,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_receiving": {
+            "avg": 0.1001685110146708,
+            "med": 0.09707450000000001,
+            "p(90)": 0.13408530000000002,
+            "p(95)": 0.15177835,
+            "p(99)": 0.2163473,
+            "max": 1.638608
+        },
+        "http_req_sending": {
+            "p(95)": 0.0357663,
+            "p(99)": 0.045356139999999955,
+            "max": 3.448322,
+            "avg": 0.0160603864804944,
+            "med": 0.009967,
+            "p(90)": 0.03244850000000001
+        },
+        "iteration_duration": {
+            "avg": 2599.5607649049725,
+            "med": 2405.2669245,
+            "p(90)": 4263.6382955,
+            "p(95)": 4730.03308,
+            "p(99)": 6532.5022878,
+            "max": 9979.739072
+        },
+        "http_req_duration": {
+            "max": 442.966005,
+            "avg": 9.338044367352135,
+            "med": 7.5296685,
+            "p(90)": 15.372704700000002,
+            "p(95)": 20.46330945,
+            "p(99)": 39.49594346999978
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 42398,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "data_received": {
+            "count": 564776680,
+            "rate": 934186.9659534261
+        },
+        "http_reqs": {
+            "count": 42398,
+            "rate": 70.12977055372286
+        },
+        "http_req_duration{kind:write}": {
+            "p(90)": 30.357569900000016,
+            "p(95)": 50.435238450000014,
+            "p(99)": 86.2894216700001,
+            "max": 205.945394,
+            "avg": 22.656042401504774,
+            "med": 18.576031999999998,
+            "thresholds": {
+                "p(95)<1000": false
+            }
+        },
+        "vus": {
+            "value": 1,
+            "min": 1,
+            "max": 50
+        },
+        "iterations": {
+            "rate": 19.13111293514691,
+            "count": 11566
+        },
+        "checks": {
+            "passes": 42398,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.99": false
+            },
+            "value": 1
+        },
+        "http_req_duration{kind:read}": {
+            "med": 7.403491000000001,
+            "p(90)": 12.588476,
+            "p(95)": 19.248198000000002,
+            "p(99)": 34.95703140000013,
+            "max": 442.966005,
+            "avg": 8.862401580418137,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 9.338044367352135,
+            "med": 7.5296685,
+            "p(90)": 15.372704700000002,
+            "p(95)": 20.46330945,
+            "p(99)": 39.49594346999978,
+            "max": 442.966005
+        },
+        "vus_max": {
+            "value": 50,
+            "min": 50,
+            "max": 50
+        },
+        "http_req_connecting": {
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 1.684581,
+            "avg": 0.0011192349874994106,
+            "med": 0,
+            "p(90)": 0
+        },
+        "data_sent": {
+            "rate": 15679.08175063592,
+            "count": 9479023
+        },
+        "http_req_blocked": {
+            "avg": 0.005036533704419991,
+            "med": 0.002997,
+            "p(90)": 0.0048753000000000025,
+            "p(95)": 0.005621,
+            "p(99)": 0.008903459999999903,
+            "max": 3.226984
+        },
+        "http_req_waiting": {
+            "avg": 9.221815469857066,
+            "med": 7.4248385,
+            "p(90)": 15.275265400000004,
+            "p(95)": 20.34167365,
+            "p(99)": 39.3782969499998,
+            "max": 442.83658
+        },
+        "group_duration": {
+            "p(95)": 91.4332016,
+            "p(99)": 156.93074520000002,
+            "max": 1467.512534,
+            "avg": 34.941886302743434,
+            "med": 11.48039,
+            "p(90)": 76.63531560000001
+        }
+    }
+}
