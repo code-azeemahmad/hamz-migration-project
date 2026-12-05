@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.core.filenames import sanitize_filename
 from app.core.urls import build_public_url
 from app.models.cases import Case
 from app.models.documents import Document, DocumentRequest, DocumentVersion
@@ -59,8 +60,8 @@ class DocumentService:
         if "/" in raw or "\\" in raw or "\0" in raw or ".." in raw:
             raise AppError("PATH_TRAVERSAL_DETECTED", "Disallowed filename pattern.", 400)
 
-        cleaned = Path(raw).name
-        if not cleaned or len(cleaned) > 255:
+        cleaned = sanitize_filename(Path(raw).name)
+        if not cleaned or cleaned.startswith(".") or len(cleaned) > 255:
             raise AppError("INVALID_FILENAME", "Invalid filename length.", 400)
         return cleaned
 

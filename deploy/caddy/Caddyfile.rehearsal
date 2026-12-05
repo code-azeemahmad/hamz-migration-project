@@ -6,6 +6,12 @@
 
 https://localhost:8443 {
 	tls internal
+	# Phase 7 (WP7.5): cap request bodies before they reach the BFF, which buffers uploads in
+	# memory. 25 MiB document limit (MAX_UPLOAD_SIZE_BYTES) plus multipart overhead.
+	request_body {
+		max_size 26MB
+	}
+
 	encode zstd gzip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
