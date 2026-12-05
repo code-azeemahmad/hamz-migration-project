@@ -36,10 +36,7 @@ export function HoneypotField({
   onChange: (value: string) => void;
 }) {
   return (
-    <div
-      aria-hidden="true"
-      style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}
-    >
+    <div aria-hidden="true" className="absolute -left-[10000px] h-px w-px overflow-hidden">
       <label htmlFor={id}>Leave this field empty</label>
       <input
         id={id}
