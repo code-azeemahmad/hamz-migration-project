@@ -43,6 +43,16 @@ describe("Public homepage", () => {
     expect(screen.queryByText(/example-placeholder\.invalid/)).toBeNull();
   });
 
+  it("introduces the agent in the hero: portrait, name, title, MARN and office", () => {
+    render(<HomePage />);
+    const hero = screen.getAllByRole("figure")[0];
+    expect(within(hero).getByRole("img", { name: "Hamza Asghar, Migration Practitioner at HAMZ Migration" })).toBeInTheDocument();
+    expect(hero).toHaveTextContent("Hamza Asghar");
+    expect(hero).toHaveTextContent("Migration Practitioner");
+    expect(hero).toHaveTextContent("MARN 2619642");
+    expect(hero).toHaveTextContent("Level 26, 360 Collins St, Melbourne VIC 3000");
+  });
+
   it("has a skip link to the main content and one h1", () => {
     render(
       <PublicLayout>

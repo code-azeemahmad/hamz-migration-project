@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AustraliaMapMotif } from "@/components/public/australia-map-motif";
+import { ConsultantHeroCard } from "@/components/public/consultant-hero-card";
 import { buttonVariants } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
@@ -38,7 +38,7 @@ export function HeroSection() {
           </div>
 
           <div className="min-w-0 lg:col-span-6">
-            <AustraliaMapMotif />
+            <ConsultantHeroCard />
           </div>
         </div>
       </Container>

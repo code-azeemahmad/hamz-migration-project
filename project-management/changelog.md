@@ -2,6 +2,10 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-05 (HM-033 follow-up — Agent portrait in the homepage hero)
+- **Hero card:** the decorative Australia map (with the jargon label "PKT ↔ AEST / AEDT") is replaced by the agent's card: the owner-supplied portrait (`LBV-02`), name, title, MARN and the Melbourne office address, all owner-confirmed (`LBV-01`–`LBV-04`), so no new public claim. The portrait's black studio background sits in a dark frame that fades to deep green. New `components/public/consultant-hero-card.tsx`; `australia-map-motif.tsx` removed. The longer "Meet your migration agent" section further down is unchanged.
+- **Evidence:** tsc and ESLint clean; Vitest 143/143 (1 new: the hero names the agent and shows the photo with alt text, MARN and office); Playwright 21/21; `next build` passes; desktop (1280 px) and phone (390 px) screenshots checked, no sideways scrolling.
+
 ## 2026-12-05 (HM-034 — Smarter booking times)
 - **One search instead of one per day:** the public booking page used to ask the API for one day at a time, so visitors had to click through days to find free ones. It now fetches the next two weeks once per consultation type (the existing range parameters of `GET /public/booking/slots`) and groups times by calendar day in the chosen clock. Switching clocks needs no new request.
 - **Free days up front:** each day card shows its number of free times; days with none are greyed out and disabled, and their accessible names say so. The page opens on the first day with times, and a "Next available: Mon 7 Dec, 10:00 am" button picks the earliest time in one click. If there are no times in two weeks, the page says so and links to the contact page.
