@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
-from app.models.cases import Case
+from app.models.cases import Case, Task
 from app.models.enums import CaseClientStatus, CaseInternalStatus, UserStatus
 from app.models.identity import Role, User, UserRole
 from app.models.intake import Applicant
@@ -42,6 +42,20 @@ class CaseService:
         self._repo = repo or CaseRepository(db)
         self._enquiry_repo = enquiry_repo or EnquiryRepository(db)
         self._audit = AuditService(db)
+
+    @staticmethod
+    def _assert_consultant_case_scope(case: Case, principal: AuthenticatedPrincipal) -> None:
+        """Consultants (without super_admin) may only act on cases assigned to them (SEC-11)."""
+        if (
+            "consultant" in principal.roles
+            and "super_admin" not in principal.roles
+            and case.assigned_consultant_id != principal.user.id
+        ):
+            raise AppError(
+                code="FORBIDDEN",
+                message="You are not assigned to this case.",
+                status_code=403,
+            )
 
     def _validate_consultant(self, user_id: UUID) -> User:
         """Validate that user exists, is active, and has consultant or super_admin role."""
@@ -556,8 +570,14 @@ class CaseService:
             case = self._repo.get_by_id(payload.case_id)
             if not case:
                 raise AppError(code="CASE_NOT_FOUND", message="Case not found.", status_code=404)
-            if applicant_id is None:
-                applicant_id = case.applicant_id
+            self._assert_consultant_case_scope(case, principal)
+            if applicant_id is not None and applicant_id != case.applicant_id:
+                raise AppError(
+                    code="APPLICANT_CASE_MISMATCH",
+                    message="Task applicant does not match the case applicant.",
+                    status_code=400,
+                )
+            applicant_id = case.applicant_id
 
         if payload.assigned_to_user_id is not None:
             assigned_user = self._db.get(User, payload.assigned_to_user_id)
@@ -610,6 +630,7 @@ class CaseService:
         task = self._repo.get_task_by_id(task_id)
         if not task:
             raise AppError(code="TASK_NOT_FOUND", message="Task not found.", status_code=404)
+        self._assert_task_scope(task, principal)
 
         if payload.assigned_to_user_id is not None:
             assigned_user = self._db.get(User, payload.assigned_to_user_id)
@@ -660,6 +681,28 @@ class CaseService:
             case = self._repo.get_by_id(case_id)
             if not case:
                 raise AppError(code="CASE_NOT_FOUND", message="Case not found.", status_code=404)
+            self._assert_consultant_case_scope(case, principal)
 
         tasks = self._repo.list_tasks(case_id=case_id)
+        if case_id is None and "consultant" in principal.roles and (
+            "super_admin" not in principal.roles
+        ):
+            tasks = [t for t in tasks if self._task_in_consultant_scope(t, principal)]
         return [TaskResponse.model_validate(t) for t in tasks]
+
+    # Task scope helpers (SEC-11 / HM-035)
+    def _task_in_consultant_scope(self, task: Task, principal: AuthenticatedPrincipal) -> bool:
+        if task.case_id is not None:
+            case = self._repo.get_by_id(task.case_id)
+            return case is not None and case.assigned_consultant_id == principal.user.id
+        return principal.user.id in {task.assigned_to_user_id, task.created_by_user_id}
+
+    def _assert_task_scope(self, task: Task, principal: AuthenticatedPrincipal) -> None:
+        if "consultant" not in principal.roles or "super_admin" in principal.roles:
+            return
+        if not self._task_in_consultant_scope(task, principal):
+            raise AppError(
+                code="FORBIDDEN",
+                message="You are not assigned to this task's case.",
+                status_code=403,
+            )

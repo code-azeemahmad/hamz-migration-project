@@ -168,6 +168,7 @@ def _prod(**overrides: object) -> Settings:
         "local_encryption_key": Fernet.generate_key().decode(),
         "cookie_secure": True,
         "public_base_url": "https://portal.example.com.au",
+        "allowed_origins": ["https://portal.example.com.au"],
         "email_provider_mode": "ses",
         "storage_backend": "s3",
         "s3_document_bucket": "hamz-prod-documents",

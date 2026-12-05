@@ -58,6 +58,7 @@ def _production_settings(**overrides: object) -> Settings:
         "local_encryption_key": Fernet.generate_key().decode(),
         "cookie_secure": True,
         "public_base_url": "https://portal.example.com.au",
+        "allowed_origins": ["https://portal.example.com.au"],
         "email_provider_mode": "ses",
         # ODR-008 lean AWS requirements
         "storage_backend": "s3",
