@@ -14,13 +14,21 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY pyproject.toml README.md ./
 COPY app ./app
-RUN pip install --upgrade pip && pip install .
+# setuptools is upgraded too: the copied venv would otherwise ship python:3.12-slim's
+# bundled version (CVE-2025-47273, Phase 7 image scan).
+# pip is removed from the shipped venv afterwards: the runtime never installs packages, and
+# pip's vendored SBOM lists an old setuptools component (Phase 7 image scan).
+RUN pip install --upgrade pip setuptools && pip install . && pip uninstall -y pip
 
 FROM python:3.12-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH"
+
+# Apply Debian security updates published after the base image was built (Phase 7 scan:
+# openssl, zstd). Rebuilding monthly keeps this current (docs/13 patching).
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 10001 app && \
     useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app

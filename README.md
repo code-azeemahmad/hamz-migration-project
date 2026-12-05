@@ -5,6 +5,7 @@ Secure, modular, API-driven digital platform blueprint for **HAMZ Migration** �
 > **Current Project Status (2026-12-04): Phase 1 Exit Gate SIGNED OFF BY OWNER WITH CONDITIONS (`ODR-006`)**
 > - **Implemented Code (local only):** Next.js 16 frontend (public site, booking flow, portal/admin prototypes) and FastAPI + PostgreSQL backend (auth/RBAC, intake, cases, documents, appointments, notifications/worker, Alembic migrations `0001`–`0010`), with local CI. AWS infrastructure: **0% implemented**.
 > - **Governance:** `ADR-001`, `002`, `009`, `010` (no Nginx), `011`, `013`, `017` approved via `ODR-006`; business identity `LBV-01`–`LBV-06` owner-confirmed. Legal items `LBV-08`–`LBV-14` and `ADR-012` are **DEFERRED placeholders** — see [decisions.md](project-management/decisions.md).
+> - **Phase 7 (2026-12-05, `ODR-010`):** local testing and hardening complete (permission matrix, rate limiting, CSP, load baseline, restore/rollback drills, scans; migration `0013`). Exit gate open: legal review, AWS drills and owner risk acceptance. Evidence: [docs/evidence/phase7/README.md](docs/evidence/phase7/README.md).
 > - **Authorization Boundary:** synthetic data only. Real applicant PII, live Google OAuth with client data, automated deletion, public launch and AWS provisioning remain **not authorized** until the deferred legal items are professionally approved and separately authorised.
 ---
 

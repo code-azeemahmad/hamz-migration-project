@@ -132,6 +132,15 @@ For every endpoint:
 
 A route prefix such as `/admin` is not a security boundary.
 
+**Phase 7 contract additions (2026-12-05):**
+- **Rate limits:** public forms, registration, password reset, token redemption, failed MFA challenges, message send, document upload, booking and applicant enquiries may return `429 RATE_LIMITED` with a `Retry-After` header (seconds). Limits are listed in docs/07 §6.
+- **Public form bot signals:** `POST /public/enquiries` and `POST /public/assessments` accept two optional fields: `website` (honeypot, must be empty) and `form_started_at` (epoch milliseconds when the form was shown). A tripped signal gets a normal-looking `201` with a random id, and nothing is stored.
+- **Consultant availability and blackouts:** `DELETE /consultant/availability/{id}` and `DELETE /consultant/blackouts/{id}` return `404` for an id that does not exist or belongs to another consultant (previously `204`).
+- **Sweep endpoints:** `POST /admin/jobs/sweep` and `POST /admin/appointments/sync-trigger` exist only in local/test; elsewhere they return `404`.
+- **Tasks:** `POST /admin/cases/{id}/tasks` returns `400 APPLICANT_CASE_MISMATCH` if `applicant_id` does not match the case. Consultants get `403` for tasks of cases not assigned to them.
+- **Downloads:** `Content-Disposition` uses an ASCII `filename` plus an RFC 5987 `filename*` for non-ASCII names. Every API response carries `Cache-Control: no-store`.
+- **Coverage:** `backend/tests/test_phase7_permission_matrix.py` declares the access policy of every route. Add each new route there.
+
 ## 4. Authentication approach
 The source brief recommends short-lived access, secure refresh handling, HttpOnly/Secure cookies, appropriate SameSite, CSRF protection for cookie-authenticated state changes, Argon2id password hashing, email verification, single-use password reset, admin MFA and session revocation.
 

@@ -2,6 +2,43 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-05 (Phase 7 — Testing and hardening, local, $0; `ODR-010`)
+- **Scope (owner, ODR-010):** all local, no-cost Phase 7 work; bot protection without a CAPTCHA; load targets recorded as PROPOSED. Each work package was tested and committed on its own branch and merged into local `main` (not pushed).
+- **Permission matrix and CSRF coverage (`HM-035`):** every API route must have a declared access policy, is called as 8 actors, and is probed for object-level isolation; every state-changing route must depend on `require_csrf` or be on a reviewed pre-session list (FastAPI and BFF). **Found and fixed:**
+  - `SEC-30`: consultants could list, create and edit tasks on cases not assigned to them; task create accepted a mismatched applicant.
+  - `SEC-31`: consultant availability rules and blackouts were never saved.
+  - The assigned consultant could not open case-less documents.
+  - `SEC-40`: production settings accepted loopback/HTTP origins, and the BFF trusted `localhost:3000` in production builds.
+
+  Sweep endpoints are now local/test only.
+- **Rate limiting and bot protection (`HM-031`, layer 2):** migration `0013` `rate_limit_events` (keyed HMAC, no raw IP or email, 24 h prune); limits on public forms, auth flows, messages, uploads, booking and enquiries; `429` + `Retry-After`; failed MFA attempts throttled (`SEC-32`: TOTP brute force was unbounded); honeypot and minimum fill time with decoy success.
+- **CSP and headers (`HM-036`):** per-request nonce CSP on every page, dynamic rendering, `X-Frame-Options: DENY`, COOP/CORP, API `no-store`.
+- **Uploads and sessions:** found and fixed `SEC-34`:
+  - documents with non-ASCII names could not be downloaded (500);
+  - right-to-left override and control characters were kept in stored names.
+
+  `Content-Disposition` now follows RFC 6266. Caddy and the BFF cap request bodies at 26 MB. Session evidence tests added.
+- **Load testing (`HM-037`):** `loadtest/` k6 harness (Docker). 10-minute soak at 50 users on a production build: 42,398 requests, 0 errors, read p95 19 ms, write p95 50 ms.
+- **Recovery drills (`HM-019`, local):** automated backup/restore drill (PASS 12/12, 7 s) and release rollback drill (previous image on the new schema, downgrade/re-upgrade on a copy: PASS). The first restore run found `SEC-35`: a logical restore into a database with pre-set default privileges re-granted UPDATE/DELETE on append-only tables. Runbook updated (restore into a bare database, check grants).
+- **Scans and supply chain:** Gitleaks, Semgrep, Trivy (filesystem and both images), pip-audit, npm audit, actionlint. Fixed `SEC-37`:
+  - `cryptography` 45 → 50;
+  - pytest 9;
+  - npm dev advisories;
+  - Debian/Alpine updates in the images, with pip removed from the API image and npm removed from the web image.
+
+  Both images now have 0 fixable HIGH/CRITICAL findings. Playwright E2E added to CI.
+- **Evidence pack:** `docs/evidence/phase7/` contains the gate index, scans, load, drills, a risk register (R-01 to R-17), an unsigned risk-acceptance form and a privacy-review facts pack. Docs 05, 07, 12 and 13 and the gap register are updated (SEC-30 to SEC-40). The stale ADR-013 "PROPOSED" is annotated in the gap register and the WP14A review.
+- **Evidence:**
+  - backend 315/315 on `hamz_test` (was 143), ruff/format/mypy clean;
+  - Vitest 198/198, tsc/ESLint clean;
+  - Playwright 24/24;
+  - k6 thresholds pass;
+  - both drills PASS;
+  - scans as above.
+
+  The CI E2E job is checked with actionlint only (not pushed).
+- **Not done (needs owner or third parties):** LBV-09–14 legal review (`HM-018` BLOCKED); external pen test/DAST; AWS restore, rollback and load drills (ODR-007); owner risk acceptance; decisions R-07 (ops/document-manager scope), R-08 (session idle timeout), R-09 (applicant MFA).
+
 ## 2026-12-05 (HM-033 follow-up — Agent portrait in the homepage hero)
 - **Hero card:** the decorative Australia map (with the jargon label "PKT ↔ AEST / AEDT") is replaced by the agent's card: the owner-supplied portrait (`LBV-02`), name, title, MARN and the Melbourne office address, all owner-confirmed (`LBV-01`–`LBV-04`), so no new public claim. The portrait's black studio background sits in a dark frame that fades to deep green. New `components/public/consultant-hero-card.tsx`; `australia-map-motif.tsx` removed. The longer "Meet your migration agent" section further down is unchanged.
 - **Evidence:** tsc and ESLint clean; Vitest 143/143 (1 new: the hero names the agent and shows the photo with alt text, MARN and office); Playwright 21/21; `next build` passes; desktop (1280 px) and phone (390 px) screenshots checked, no sideways scrolling.

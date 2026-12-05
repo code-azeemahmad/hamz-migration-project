@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from cryptography.fernet import Fernet
 
 from app.main import create_app
 from tests.phase7_support import (
@@ -385,7 +386,7 @@ def test_sweep_endpoints_prohibited_in_deployed_settings() -> None:
             public_base_url="https://example.invalid",
             email_provider_mode="ses",
             database_url="postgresql+psycopg://u:p@db/hamz",
-            local_encryption_key="QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU=",
+            local_encryption_key=Fernet.generate_key().decode(),
             cookie_secure=True,
             storage_backend="s3",
             s3_document_bucket="bucket",
@@ -399,7 +400,7 @@ def test_sweep_endpoints_prohibited_in_deployed_settings() -> None:
         public_base_url="https://example.invalid",
         email_provider_mode="ses",
         database_url="postgresql+psycopg://u:p@db/hamz",
-        local_encryption_key="QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU=",
+        local_encryption_key=Fernet.generate_key().decode(),
         cookie_secure=True,
         storage_backend="s3",
         s3_document_bucket="bucket",

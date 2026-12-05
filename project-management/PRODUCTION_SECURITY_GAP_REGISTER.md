@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-04
 **Status:** `PROPOSED`. Assessment only; no fixes applied.
+**Phase 7 update (2026-12-05):** statuses below updated after the Phase 7 hardening work (local, $0). New items SEC-30 to SEC-40. Evidence: `docs/evidence/phase7/`. Residual risks for owner acceptance: `docs/evidence/phase7/risk-register.md`.
 **Scope:** Gaps between the current local implementation (`ee29f68` + uncommitted WP13C) and a production AWS deployment handling sensitive applicant data.
 **Not legal advice.** Items touching the Australian Privacy Principles, OMARA Code or retention law are flagged for qualified legal review; nothing here asserts legal compliance.
 
@@ -28,13 +29,13 @@
 | SEC-04 | Document encryption at rest | **High** | G-STG | Open (DEF-WP11-03) |
 | SEC-05 | Encryption-key management | **High** | G-STG | Open |
 | SEC-06 | Server-side route protection (portal/admin pages) | Medium | G-PROD | Optimistic gate added (WP14B); production UI pending |
-| SEC-07 | Content Security Policy & HSTS | Medium | G-PROD | Open |
-| SEC-08 | API rate limiting beyond login | Medium | G-PROD | Open |
-| SEC-09 | Session & cookie hardening | Low–Medium | G-PROD | Largely implemented |
-| SEC-10 | CSRF | Low | G-PROD | Implemented; verify |
-| SEC-11 | Authorisation & applicant/consultant isolation | Medium | G-PROD | Implemented; needs matrix test |
+| SEC-07 | Content Security Policy & HSTS | Medium | G-PROD | Remediated locally (Phase 7, HM-036): nonce CSP + header hardening; HSTS at Caddy |
+| SEC-08 | API rate limiting beyond login | Medium | G-PROD | Layer 2 implemented (Phase 7, HM-031); WAF layer 1 pending provisioning |
+| SEC-09 | Session & cookie hardening | Low–Medium | G-PROD | Verified (Phase 7); idle timeout / `__Host-` owner decision (R-08) |
+| SEC-10 | CSRF | Low | G-PROD | Verified by automated route coverage (Phase 7); prod CORS origins enforced |
+| SEC-11 | Authorisation & applicant/consultant isolation | Medium | G-PROD | Matrix suite added (Phase 7, HM-035); SEC-30/31 fixed; SEC-33 open (owner) |
 | SEC-12 | Audit logging integrity & retention | Medium | G-PROD | Partially implemented |
-| SEC-13 | Backup & recovery | **High** | G-PROD | Not started |
+| SEC-13 | Backup & recovery | **High** | G-PROD | Local restore + rollback drills PASS (Phase 7); AWS drills pending ODR-007 |
 | SEC-14 | Malware scanning in production | **High** | G-STG | Implemented locally (ODR-008: GuardDuty S3, async); not deployed |
 | SEC-15 | Secrets management | **High** | G-STG | Not started (AWS) |
 | SEC-16 | Database privileges & migrations | Medium | G-STG | Partially implemented |
@@ -43,7 +44,7 @@
 | SEC-19 | Webhook authenticity & replay | Medium | G-PROD | Not implemented |
 | SEC-20 | API documentation exposure | Low | G-STG | Remediated locally (WP14B) |
 | SEC-21 | Logging & telemetry hygiene | Medium | G-PROD | Partially implemented |
-| SEC-22 | Container & supply-chain hardening | Medium | G-STG | .dockerignore added (WP14B); image hardening pending WP-AWS-01 |
+| SEC-22 | Container & supply-chain hardening | Medium | G-STG | Images patched and slimmed (Phase 7); Action SHA pinning open (SEC-38) |
 | SEC-23 | Threat detection & posture monitoring | Medium | G-PROD | Depends on AWS plan |
 | SEC-24 | Applicants could call staff `/admin/*` and `/consultant/*` endpoints | **Critical** | G-STG | Found and remediated locally (WP15) |
 | SEC-25 | Internal case status and staff IDs leaked in client-visible case events | **High** | G-STG | Found and remediated locally (WP15) |
@@ -51,6 +52,17 @@
 | SEC-27 | `GET /admin/documents/requests` unreachable (route shadowed) | Low | G-STG | Fixed (WP15) |
 | SEC-28 | Booking linked another applicant's case or enquiry (IDOR) | **High** | G-STG | Found and remediated locally (HM-032) |
 | SEC-29 | Idempotency-key replay returned another applicant's appointment | **High** | G-STG | Found and remediated locally (HM-032) |
+| SEC-30 | Consultants could list, create and update tasks on unassigned cases | **High** | G-STG | Found and remediated locally (Phase 7) |
+| SEC-31 | Availability rules/blackouts never persisted; foreign delete answered 204 | Medium | G-PROD | Found and remediated locally (Phase 7) |
+| SEC-32 | MFA challenge verification had no attempt limit | **High** | G-STG | Found and remediated locally (Phase 7, HM-031) |
+| SEC-33 | Operations staff and document managers can read all applicants (docs/06 says assigned/authorised) | Medium | G-PROD | Open: owner decision (R-07) |
+| SEC-34 | Upload filenames: non-ASCII download 500; RTL/control characters stored | Medium | G-PROD | Found and remediated locally (Phase 7) |
+| SEC-35 | Logical restore into a pre-configured database drops append-only REVOKEs | Medium | G-PROD | Found by drill; procedure fixed (Phase 7) |
+| SEC-36 | Unkeyed SHA-256 IP hashes in `login_attempts`/`audit_logs` | Low | G-PROD | Open (R-12) |
+| SEC-37 | Vulnerable `cryptography` 45 and base-image packages | **High** | G-STG | Remediated (Phase 7) |
+| SEC-38 | GitHub Actions on mutable tags (incl. `trivy-action@master`) | Medium | G-STG | Open (R-11) |
+| SEC-39 | Caddy container runs as root (capabilities dropped) | Low | G-PROD | Open (R-13) |
+| SEC-40 | Prod settings accepted loopback/HTTP origins; BFF trusted localhost in prod builds | Low | G-PROD | Remediated locally (Phase 7) |
 
 ---
 
@@ -118,6 +130,8 @@
 
 ### SEC-13: Backup & recovery (**High**)
 - **Evidence:** No infrastructure; ADR-013 (RPO 1h / RTO 4h) `PROPOSED`; HM-019 `BACKLOG`.
+- **Correction (2026-12-05):** ADR-013 has been **APPROVED** since ODR-006 (2026-12-04); the line above is the original WP14A wording.
+- **Phase 7 update (2026-12-05):** local drills automated and passing: `deploy/drills/backup_restore_drill.py` (dump, loss, restore, row counts, grants, document checksums, API smoke; recovery 7 s) and `deploy/drills/rollback_drill.py` (N-1/N images, forward migration, app rollback on the new schema, downgrade/re-upgrade on a copy). The first restore run found SEC-35. AWS drills (RDS PITR, S3 version restore, host rebuild, deploy rollback) remain open until provisioning is approved.
 - **Recommendation:** RDS automated backups + PITR (retention 7–35 days, decision), Multi-AZ for production (cost decision), S3 versioning + lifecycle on non-current versions, AWS Backup plan only if unified vaulting required, **quarterly restore drill** with evidence. All backups stay in `ap-southeast-2` (cross-Region copies are not possible under the project's SCPs, so a DR-region strategy is unavailable; record the risk acceptance).
 - **ODR-008 update (2026-12-04):** Single-AZ RDS is accepted (owner, cost). The Terraform plan includes:
   - 7-day automated backups with PITR, deletion protection and a final snapshot;
@@ -211,3 +225,48 @@
 - **Before AWS staging (G-STG):** SEC-01, 02, 03, 04, 05, 14, 15, 16, 20, 22, 24, 25, 26, 28, 29.
 - **Before production / real PII (G-PROD):** all G-STG items plus SEC-06–13, 19, 21, 23.
 - **Legal (G-LEGAL):** SEC-17 and SEC-18 require LBV-09–LBV-14 and ADR-012 decisions.
+
+---
+
+## 4. Phase 7 additions (2026-12-05)
+
+### SEC-30: Consultant task scope (High) — found by the Phase 7 permission matrix
+- `CaseService.list_tasks`, `create_task` and `update_task` checked only `task:read`/`task:manage`, so any consultant could list the tasks of a case assigned to someone else, add tasks to it, or edit them (`PATCH /admin/tasks/{id}`). Task create also accepted an `applicant_id` that did not match the case.
+- **Fix:** consultant scope check on all three (case assignment, or assignee/creator for case-less tasks); mismatched applicant returns 400 `APPLICANT_CASE_MISMATCH`. Tests: object-level cases in `test_phase7_permission_matrix.py`.
+
+### SEC-31: Availability and blackouts not persisted (Medium) — found by the matrix
+- `POST/DELETE /consultant/availability` and `/consultant/blackouts` flushed but never committed: the API answered 201/204 and nothing was saved. A delete of another consultant's id also answered 204.
+- **Fix:** commit after create/delete; a missing or foreign id returns 404. Regression test `test_availability_and_blackouts_persist_and_are_owner_scoped`.
+
+### SEC-32: MFA brute force (High)
+- `POST /auth/mfa/verify` had no attempt limit: with a stolen password, a 6-digit TOTP could be guessed.
+- **Fix (HM-031):** 5 failed attempts per user per 15 minutes, then 429 with `Retry-After`. Test `test_mfa_failures_are_throttled_per_user`.
+
+### SEC-33: Operations staff and document manager scope (Medium, owner decision)
+- `assert_applicant_access` lets any `operations_staff` or `document_manager` with `applicant:read` read every applicant. docs/06 §8.2 says these roles see "explicitly assigned" / "assigned/authorised" records, but there is no assignment model for them. Not changed: an owner decision is needed (accept and update docs/06, or build role assignment). Risk R-07.
+
+### SEC-34: Upload filename handling (Medium)
+- Names were checked only for `/`, `\`, NUL and `..`. Non-ASCII names made the download header fail (HTTP 500, so applicants could not download e.g. Urdu-named files); right-to-left override and other control/format characters were stored (extension spoofing in staff views); header metacharacters relied on the client's multipart encoding.
+- **Fix:** `app/core/filenames.py`: NFC normalisation, control/format characters removed, metacharacters replaced; `Content-Disposition` built per RFC 6266 (ASCII fallback + `filename*`). Tests: `test_phase7_upload_abuse.py`.
+
+### SEC-35: Restore loses append-only privileges (Medium) — found by the restore drill
+- `pg_dump` records table ACLs as differences from the built-in default. Restoring into a database already prepared with `init-roles.sql`-style `ALTER DEFAULT PRIVILEGES` creates every table with `UPDATE, DELETE` for `hamz_app`, so the REVOKEs on `audit_logs`, `document_access_logs` and `consent_records` were silently lost.
+- **Fix:** restore into a bare database (CONNECT grant only); the drill asserts the privileges after every restore (docs/13 §0.2). RDS point-in-time restore is not affected (whole-cluster restore).
+
+### SEC-36: Unkeyed IP hashes (Low)
+- `login_attempts.ip_hash` and audit `ip_hash` are plain SHA-256 of the IP; the IPv4 space can be enumerated, so they are pseudonymous at best. The new `rate_limit_events` uses a keyed HMAC. Recommendation: switch the others to the same keyed HMAC before real data. Risk R-12.
+
+### SEC-37: Dependency and image vulnerabilities (High) — Phase 7 scans
+- `cryptography` was pinned `<46` and resolved to 45.0.7 (8 advisories); dev `pytest` and npm dev packages had advisories; the API image carried unpatched OpenSSL/zstd and pip's vendored setuptools SBOM entry; the web image carried npm's bundled `tar` (19 HIGH).
+- **Fix:** `cryptography>=50,<51`, `pytest>=9.0.3`, `npm audit fix`; API image applies Debian updates and ships no pip; web image ships no npm/npx/corepack. Results: `docs/evidence/phase7/security-scans.md`.
+
+### SEC-38: Unpinned GitHub Actions (Medium)
+- 13 workflow steps use mutable tags, including `aquasecurity/trivy-action@master`; the deploy workflow will hold an AWS OIDC role. Pin to commit SHAs (Dependabot can update them). Risk R-11.
+
+### SEC-39: Caddy runs as root (Low)
+- The edge container runs as root with all capabilities dropped except `NET_BIND_SERVICE`, a read-only root filesystem and `no-new-privileges`. Run as non-root with `setcap cap_net_bind_service` on the binary. Risk R-13.
+
+### SEC-40: Origin allow-lists (Low)
+- Production settings accepted loopback and plain-HTTP origins in `ALLOWED_ORIGINS`; the BFF always trusted `http://localhost:3000` and `http://127.0.0.1:3000`, even in production builds.
+- **Fix:** deployed settings require `https://` non-loopback origins (new `/hamz/prod/api/ALLOWED_ORIGINS` parameter, docs/13 §0.1); the BFF trusts loopback only outside production builds.
+

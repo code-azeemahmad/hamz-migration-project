@@ -21,6 +21,8 @@
   3. Record the time taken against RTO 4 h.
   4. Delete the restored instance.
 - **Documents:** restore an object from a non-current S3 version (30-day window) and check its checksum against `document_versions.checksum`.
+- **Logical restores (`pg_dump`/`pg_restore`, e.g. a pre-migration safety copy):** restore into a **bare** database (owner + `GRANT CONNECT` only). Do **not** pre-apply `init-roles.sql`-style default privileges: the dump carries its own, and a pre-configured target re-grants `UPDATE/DELETE` on the append-only tables (`SEC-35`). After any restore, check `has_table_privilege('hamz_app', 'audit_logs', 'UPDATE')` is false (likewise `DELETE`, `document_access_logs`, `consent_records`).
+- **Local rehearsal (no cost):** `backend/.venv/bin/python deploy/drills/backup_restore_drill.py --evidence <file>` and `deploy/drills/rollback_drill.py --evidence <file>` automate the restore checks (row counts, grants, document checksums, API smoke) and the release rollback (previous image on the new schema; downgrade/re-upgrade on a copy). Latest results: `docs/evidence/phase7/`.
 
 ### 0.3 Host rebuild (host loss or AMI refresh)
 The host holds no unique data: documents are in S3, data is in RDS, and configuration is in Parameter Store.
@@ -136,5 +138,5 @@ For suspected data exposure:
 - ECR repository and deployment role
 - Health check paths
 - On-call/incident contacts
-- Approved RPO/RTO
-- Rollback image and migration policy
+- Approved RPO/RTO: **RPO 1 h / RTO 4 h (ADR-013, approved in ODR-006)**; single Region (Sydney).
+- Rollback image and migration policy: **redeploy the previous immutable image tag; never auto-reverse migrations; migrations must stay backward-compatible for one release** (docs/11). Rehearsed locally in Phase 7 (`docs/evidence/phase7/rollback-drill-local.md`): the previous release ran correctly on the new schema.

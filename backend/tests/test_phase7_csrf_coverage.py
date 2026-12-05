@@ -8,6 +8,7 @@ authenticated request without the CSRF token, or from a foreign Origin, is rejec
 from __future__ import annotations
 
 import pytest
+from cryptography.fernet import Fernet
 from pydantic import ValidationError
 
 from app.core.config import Settings
@@ -115,7 +116,7 @@ _DEPLOYED = {
     "public_base_url": "https://example.invalid",
     "email_provider_mode": "ses",
     "database_url": "postgresql+psycopg://u:p@db/hamz",
-    "local_encryption_key": "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU=",
+    "local_encryption_key": Fernet.generate_key().decode(),
     "cookie_secure": True,
     "storage_backend": "s3",
     "s3_document_bucket": "bucket",

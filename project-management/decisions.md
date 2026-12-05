@@ -102,6 +102,18 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 
 ---
 
+## Owner Decision Record (`ODR-010` — 2026-12-05: Phase 7 Scope, Bot Protection Without CAPTCHA, Proposed Load Targets)
+- **Decision Date:** 5 December 2026
+- **Approval Authority:** Project owner (answers recorded in the session that started Phase 7)
+- **Decision Status:** items 1–2 APPROVED; item 3 **PROPOSED** (awaiting owner sign-off in `docs/evidence/phase7/risk-acceptance-signoff.md`).
+- **Recorded Decisions:**
+  1. **Phase 7 scope now: local, $0 work only.** Permission matrix, CSRF coverage, rate limiting, CSP, upload/session checks, load-test harness with a local baseline, local restore and rollback drills, scans, evidence pack and sign-off templates. AWS drills, AWS load run and external pen test wait for ODR-007; HM-018 stays BLOCKED on LBV-09–14.
+  2. **Bot protection without a third-party CAPTCHA** (resolves the HM-031 CAPTCHA question for now): Postgres-backed per-IP/per-email/per-user rate limits, a honeypot field and a minimum form-fill time. No data goes to a CAPTCHA provider, so no new APP 8 flow. A CAPTCHA can be added later if abuse is observed (it would need the LBV review and a CSP change).
+  3. **Load-test targets (PROPOSED):** 50 concurrent users for a 10-minute soak; reads p95 < 500 ms; writes p95 < 1 s; error rate < 1 %. Encoded in `loadtest/thresholds.js`. The local baseline meets them (`docs/evidence/phase7/load-baseline-local.md`); the binding check is the AWS run.
+- **Does not approve:** AWS provisioning or spend, public launch, real applicant data, or acceptance of any residual risk in `docs/evidence/phase7/risk-register.md`.
+
+---
+
 ## Owner Decision Record (`ODR-009` — 2026-12-04: UI/UX Redesign — Brand Palette, Draft Pages, Preview Marks)
 - **Approval Date:** 4 December 2026
 - **Approval Authority:** Project owner (design brief and answers recorded in the session)

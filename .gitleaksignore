@@ -1,0 +1,12 @@
+# Reviewed gitleaks findings that are NOT secrets (Phase 7 scan, 2026-12-05).
+# Each line is an exact finding fingerprint (commit:file:rule:line); new findings still fail.
+#
+# Documented local-development Fernet key; the production settings validator refuses it
+# (backend/app/core/config.py, SEC-20).
+48738146529f7fb11dccdfe861f49112531b990e:backend/app/core/config.py:generic-api-key:7
+# Phase 7 tests used a readable fake key ("ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", base64) for
+# production-settings validation; replaced by Fernet.generate_key() at runtime afterwards.
+59b1b47571eed3e13214d275814abc1ef704f412:backend/tests/test_phase7_csrf_coverage.py:generic-api-key:118
+e327b4be1e8a5fa96386825f09e218bd368ddd38:backend/tests/test_phase7_rate_limiting.py:generic-api-key:260
+59b1b47571eed3e13214d275814abc1ef704f412:backend/tests/test_phase7_permission_matrix.py:generic-api-key:388
+59b1b47571eed3e13214d275814abc1ef704f412:backend/tests/test_phase7_permission_matrix.py:generic-api-key:402
