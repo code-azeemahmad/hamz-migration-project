@@ -13,20 +13,34 @@
 
 **Homepage:** the hero now shows the agent's portrait, name, title, MARN and office instead of a decorative map.
 
-**Where we stand:** the initial-release features are built (Phases 3–6, local); Phase 2 is built but not provisioned; the project is at the start of **Phase 7 (testing and hardening)**. Tasks: 16 DONE, 3 IN_REVIEW (`HM-032`–`034`), 3 IN_PROGRESS (`HM-007`–`009`), 5 BACKLOG (`HM-006`, `019`, `020`, `030`, `031`), 1 BLOCKED (`HM-018`), 1 DEFERRED (`HM-005`).
+**Phase 7 (2026-12-05, `ODR-010`): local engineering complete, exit gate open.**
+- Done and evidenced in `docs/evidence/phase7/`:
+  - permission matrix (`HM-035`), rate limiting and bot protection (`HM-031` layer 2), CSP (`HM-036`);
+  - upload and session hardening, local load baseline (`HM-037`), local restore and rollback drills (`HM-019`);
+  - scans with dependency and image fixes, risk register, unsigned sign-off form.
+- 11 security issues found and fixed (SEC-30 to SEC-40, some open as owner decisions).
+- **Still needed to close Phase 7:**
+  - LBV-09–14 legal review (`HM-018`);
+  - AWS drills and load run (ODR-007);
+  - pen-test decision;
+  - owner signature on `risk-acceptance-signoff.md`.
+
+**Where we stand:** the initial-release features are built (Phases 3–6, local); Phase 2 is built but not provisioned; **Phase 7 local work is done and the exit gate awaits external items**.
+
+Tasks: 16 DONE, 7 IN_REVIEW (`HM-031`–`037`), 4 IN_PROGRESS (`HM-007`–`009`, `HM-019`), 3 BACKLOG (`HM-006`, `020`, `030`), 1 BLOCKED (`HM-018`), 1 DEFERRED (`HM-005`).
 
 | Roadmap phase | Status | Key open items |
 |---|---|---|
 | 1. Discovery & architecture | **Signed off with conditions** (ODR-006) | `HM-005` deferred; LBV-08–14 and ADR-012 deferred |
 | 2. Infrastructure & security | **Built locally, not provisioned** (`HM-029` DONE) | Owner approval (ODR-007), AWS paid plan, domain/DNS, SES production access; `HM-006` staging superseded by ODR-008 (no AWS staging); `HM-007` CI in progress (green) |
-| 3. Public website | **Built** (`HM-028` DONE; `HM-008`/`HM-009` in progress) | Content and accessibility acceptance, SEO; `HM-031` rate limiting/bot protection (P0 before launch) |
-| 4. Authentication & permissions | **Done locally** (`HM-010`–`012`) | `HM-030` applicant MFA enrolment UI; permission-matrix test suite (SEC-11) |
+| 3. Public website | **Built** (`HM-028` DONE; `HM-008`/`HM-009` in progress) | Content and accessibility acceptance, SEO; `HM-031` WAF rate rules at provisioning (app limits done) |
+| 4. Authentication & permissions | **Done locally** (`HM-010`–`012`; permission matrix `HM-035`) | `HM-030` applicant MFA enrolment UI; SEC-33 ops/document-manager scope (owner) |
 | 5. Applicants & documents | **Done locally** (`HM-013`, `HM-014`, `HM-027`) | Retention policy (legal); presigned browser uploads not built (API streams uploads) |
 | 6. Appointment engine | **Conditionally complete** (`HM-015`–`017`; `HM-032`/`034` in review) | Webhook replay tests; live Google Calendar/Meet (meeting links are mock); staff screen for manual meeting links |
-| 7. Testing & hardening | **Mostly not started** | `HM-018` blocked; `HM-019` restore/rollback drills; load testing; signed risk acceptance |
+| 7. Testing & hardening | **Local engineering complete; exit gate open** (`ODR-010`) | `HM-018` blocked (LBV-09–14, pen test); AWS restore/rollback/load drills (ODR-007); owner risk acceptance (`docs/evidence/phase7/risk-acceptance-signoff.md`) |
 | 8. Production launch | **Not started** | `HM-020` launch checklist; owner go-live |
 
-**Local environment:** `hamz_local` at migration `0012`; `hamz-local-backend` on the hardened image with a persistent `/app/storage` volume; 30 older synthetic document rows point at files lost before that fix (DEF-LOCAL-01).
+**Local environment:** `hamz_local` at migration `0012` (Phase 7 added `0013`; apply with `alembic upgrade head` and rebuild the backend image before using the local stack); `hamz_test` at `0013`; `hamz-local-backend` on the hardened image with a persistent `/app/storage` volume; 30 older synthetic document rows point at files lost before that fix (DEF-LOCAL-01).
 
 ## ODR-008 — Lean AWS build work (2026-12-04, local, $0; merged PR #1; accepted)
 - Decision: lean AWS under US$60/month (one EC2, single-AZ RDS, no NAT, GuardDuty S3, no AWS staging, CloudFront Free + Caddy). **Provisioning not authorised.**
@@ -83,11 +97,12 @@
    - approve WP-AWS-02L/03L, starting with an owner-reviewed `terraform plan`.
 2. **Owner and legal/MARA counsel:** LBV-08–14 and ADR-012 (including APP 5/APP 8 disclosures for CloudFront, Google and any CAPTCHA) before any real data.
 3. **Owner:** review the draft website wording and case-status texts (`docs/17` §5); review `HM-032`–`034`; decide on a Google Workspace account for real Meet links.
-4. **Local work that needs no approval:**
-   - `HM-031` application-level rate limiting;
-   - `HM-030` applicant MFA enrolment UI;
-   - Phase 7 permission-matrix tests (SEC-11);
-   - webhook replay tests (Phase 6);
+4. **Owner, Phase 7 exit:** review `docs/evidence/phase7/`; decide R-07 (ops/document-manager scope), R-08 (staff idle timeout), R-09 (applicant MFA), the load targets and a pen-test vendor; sign `risk-acceptance-signoff.md` once HM-018 is unblocked. Approve pushing the Phase 7 branches (not pushed).
+5. **Local work that needs no approval:**
+   - `HM-030` applicant MFA enrolment UI (if required);
+   - pin GitHub Actions to SHAs (SEC-38);
+   - keyed HMAC for login/audit IP hashes (SEC-36);
+   - non-root Caddy (SEC-39);
    - staff "Meeting link" field using the existing override endpoint, and an "updated meeting details" email.
 
 ## Update log

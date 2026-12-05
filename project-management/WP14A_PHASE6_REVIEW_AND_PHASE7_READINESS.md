@@ -162,6 +162,8 @@ Phase 7 scope: unit, integration & E2E testing; permission & security testing; l
 | Deployment rollback | CI/CD pipeline to staging | **Not ready**: CI has no deploy stage |
 | Privacy/compliance review (HM-018) | LBV-09–LBV-14 | **Blocked**: legal items pending |
 
+> **Update 2026-12-05 (Phase 7 local work; historical table above kept as written).** ADR-013 has been APPROVED since ODR-006 (the "PROPOSED" in the backup row is stale). ODR-008 removed staging, so the "staging" prerequisites are replaced by the lean plan (pre-launch production stack with synthetic data). Delivered locally: isolated test DB (WP14B), Playwright E2E (now 24 specs, in CI), permission matrix, CSRF/rate-limit/upload/session suites, CSP, k6 load baseline, local restore and rollback drills, scans. Still open: DAST/pen test, AWS drills and load run, HM-018. Evidence: `docs/evidence/phase7/README.md`.
+
 **WP14A Verdict — Phase 7:** **`NOT READY`** for formal Phase 7 execution. Phase 7 depends on a staging environment that roadmap **Phase 2 (Infrastructure & security) was meant to deliver and which has not been executed** (local-first exception, ODR-005).
 
 **Consequence for sequencing:** the AWS transition is effectively **executing Phase 2 out of order**. This is consistent with the owner's new direction but must be recorded as a roadmap exception (see governance proposal). Local-only Phase 7 *preparation* (security fixes, E2E harness, IDOR matrix, isolated test DB) can and should start immediately at $0.

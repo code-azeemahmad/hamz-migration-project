@@ -55,6 +55,12 @@ Protect identity documents, immigration information, contact details, financial 
 
 Use CSP, HSTS, X-Content-Type-Options: nosniff, Referrer-Policy, Cache-Control: no-store on sensitive streams, and appropriate frame restrictions.
 
+**Implemented (Phase 7, `HM-036`, 2026-12-05):**
+- `frontend/proxy.ts` sets a per-request nonce CSP on every page: `default-src 'self'`; `script-src 'self' 'nonce-…' 'strict-dynamic'` (`'unsafe-eval'` only in development); `style-src 'self' 'unsafe-inline'` (React and `next/image` style attributes; script injection stays blocked); `img-src 'self' blob: data:`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-ancestors 'none'`; `frame-src 'none'`. Pages render dynamically so Next.js can apply the nonce. Adding any third-party script, font or frame needs a CSP change and review.
+- `next.config.ts`: `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, tighter `Permissions-Policy`. HSTS is set by Caddy.
+- FastAPI adds `Cache-Control: no-store` and `nosniff` to every API response.
+- Playwright (`e2e/security-headers.spec.ts`) fails on any CSP violation on public, portal and staff pages.
+
 ## 6. Rate limiting
 Illustrative initial values from the source brief (tune through testing and abuse monitoring):
 - Login: 5 failed attempts / 15 minutes / account
@@ -66,6 +72,27 @@ Illustrative initial values from the source brief (tune through testing and abus
 - Public availability: 30 / minute / IP
 
 Use Redis for distributed limits when multiple app instances run. Combine IP and account/user dimensions; do not rely solely on IP. Add backoff and progressive CAPTCHA/challenge controls.
+
+**Implemented (Phase 7, `HM-031`, 2026-12-05).** Values are in `backend/app/security/rate_limit.py` (`RULES`) and can be tuned without a schema change:
+
+| Bucket | Limit |
+|---|---|
+| Public enquiry + assessment | 10/h per IP, 5/h per email |
+| Registration | 10/h per IP, 3/h per email |
+| Password-reset request | 10/h per IP, 3/h per email |
+| Email-verification and reset-confirm tokens | 20/h per IP |
+| Failed MFA challenge | 5 per 15 min per user |
+| Message send | 30 per 10 min per user |
+| Document upload (new and version) | 30/h per user |
+| Booking | 20/h per user |
+| Applicant enquiry | 10/h per user |
+| Login | unchanged: `login_guard.py` (per-IP failures + 5/15 min account lockout) |
+
+- Storage: PostgreSQL `rate_limit_events` (migration `0013`), sliding window. Subjects are stored as HMAC-SHA256 under a server-derived key, never as raw IP or email; rows older than 24 h are pruned by the worker. `hamz_app` may SELECT/INSERT/DELETE only.
+- Response: `429 RATE_LIMITED` with `Retry-After` (forwarded by the BFF).
+- Client IP: `request.client.host`, i.e. the CloudFront-verified address (Caddy replaces `X-Forwarded-For`, uvicorn trusts only the Compose network).
+- **No CAPTCHA** (owner decision 2026-12-05, APP 8): public forms carry a hidden honeypot field (`website`) and the time the form was shown (`form_started_at`); a filled honeypot or a submission faster than `BOT_MIN_FORM_FILL_SECONDS` (default 3) gets a decoy `201` and nothing is stored. These are weak signals; the limits and the CloudFront WAF rate rules (layer 1, configured at provisioning) are the real controls.
+- `RATE_LIMIT_ENABLED` can be turned off only in local/test (load tests, E2E); deployed settings refuse it.
 
 ### 6a. Account Lockout & MFA Enrollment Policy (`0008`)
 - Track `failed_login_count` and `locked_until` on `users` alongside `login_attempts`.
@@ -190,11 +217,19 @@ Verify signatures, enforce idempotency, persist event identifiers, retry transie
 - **Portal and staff UI gates:** `AuthGate` redirects signed-out users and refuses the wrong audience, and the staff navigation hides sections the user lacks permission for. These are UX only; FastAPI remains authoritative.
 
 ### 10e. Public Intake & Client-Staff Messaging (`WP16`, 2026-12-04)
-- **Public forms:** the contact form and Smart Assessment post through same-origin BFF routes that require an allowed `Origin` (cross-site → 403). The assessment schema is closed (`extra="forbid"`, enumerated answers, length limits) and accepts no identity-document fields (ADR-016). Consent and the "not an automated eligibility outcome" acknowledgement are enforced server-side. Unauthenticated endpoints still lack rate limiting and bot protection (`SEC-08`; required before any public launch).
+- **Public forms:** the contact form and Smart Assessment post through same-origin BFF routes that require an allowed `Origin` (cross-site → 403). The assessment schema is closed (`extra="forbid"`, enumerated answers, length limits) and accepts no identity-document fields (ADR-016). Consent and the "not an automated eligibility outcome" acknowledgement are enforced server-side. Rate limiting and bot protection were added in Phase 7 (`HM-031`, §6); the CloudFront WAF rate rules are still to be configured at provisioning.
 - **Messages vs internal notes:** applicant-visible messages (`messages`) and staff-only internal notes (`internal_notes`) are separate tables, services, endpoints and UI panels. Message serialisation never includes staff user IDs. Tests assert an internal note never appears in any applicant response.
 - **Scope:** applicants can only read or post on cases they own (other cases → 404, no enumeration). Staff messaging routes sit on a `require_staff_role` router; consultants are limited to assigned cases (403 + `RESOURCE_ACCESS_DENIED` audit); `document_manager` has no message permission.
 - **Data minimisation:** `MESSAGE_SENT` audit metadata holds case ID, sender role and length, never the body. The `NEW_MESSAGE` email tells the applicant a message is waiting and links to the portal; it never contains message text. Message bodies are limited to 1–4000 characters (API validation plus `ck_messages_body_length`).
 - **Browser storage:** message threads and form data are held only in React state; nothing is written to `localStorage`/`sessionStorage`. Text is rendered as text, never as HTML.
+
+### 10f. Phase 7 hardening (2026-12-05)
+- **Permission matrix** (`backend/tests/test_phase7_permission_matrix.py`): every API route must have a declared policy (new routes without one fail the build); every route is called as 8 actors; object-level probes cover another applicant and an unassigned consultant. It found and fixed `SEC-30` (consultant task scope) and `SEC-31` (availability not persisted).
+- **CSRF coverage** (`test_phase7_csrf_coverage.py`): every state-changing route depends on `require_csrf` or is on a reviewed pre-session list; the BFF test checks every mutating route handler uses the Origin check.
+- **Origins:** deployed settings require `https://` non-loopback `ALLOWED_ORIGINS`; the BFF trusts loopback only outside production builds (`SEC-40`).
+- **Sweep endpoints** (`/admin/jobs/sweep`, `/admin/appointments/sync-trigger`) return 404 outside local/test and cannot be enabled in deployed settings.
+- **Uploads:** file names are NFC-normalised and stripped of control/format characters and header metacharacters; downloads use RFC 6266 `Content-Disposition` (`SEC-34`). Caddy caps request bodies at 26 MB and the BFF refuses larger multipart bodies before reading them.
+- **Images:** the API image applies Debian security updates and ships without pip; the web image ships without npm/npx/corepack (`SEC-37`).
 
 ## 11. Security verification
 Use OWASP ASVS as a verification reference and OWASP Top 10 as an awareness baseline. Perform dependency, secret, container and static analysis scans. Conduct independent security testing before production.
