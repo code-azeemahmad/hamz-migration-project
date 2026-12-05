@@ -15,6 +15,7 @@ from app.schemas.intake import (
     EnquiryResponse,
     EnquiryStatusUpdateRequest,
 )
+from app.security.rate_limit import RateLimiter
 from app.security.rbac import (
     AuthenticatedPrincipal,
     get_current_user,
@@ -50,6 +51,7 @@ def submit_applicant_enquiry(
     _: Annotated[AuthenticatedPrincipal, Depends(require_csrf)],
     db: Annotated[Session, Depends(get_db)],
 ) -> ApplicantEnquiryResponse:
+    RateLimiter(db).hit(("applicant_enquiry:user", str(principal.user.id)))
     enquiry = EnquiryService(db).submit_applicant_enquiry(payload, principal)
     return ApplicantEnquiryResponse.model_validate(enquiry)
 

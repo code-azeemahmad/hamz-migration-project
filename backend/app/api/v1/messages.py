@@ -14,6 +14,7 @@ from app.schemas.messages import (
     MessageThreadSummary,
     MessageUnreadCountResponse,
 )
+from app.security.rate_limit import RateLimiter
 from app.security.rbac import (
     AuthenticatedPrincipal,
     require_csrf,
@@ -60,6 +61,7 @@ def applicant_list_messages(
 def applicant_send_message(
     case_id: UUID, payload: MessageCreateRequest, principal: SendPrincipal, _: Csrf, db: Db
 ) -> MessageResponse:
+    RateLimiter(db).hit(("message_send:user", str(principal.user.id)))
     return MessageService(db).send_from_applicant(case_id, payload.body, principal)
 
 
@@ -102,6 +104,7 @@ def staff_list_messages(case_id: UUID, principal: ReadPrincipal, db: Db) -> list
 def staff_send_message(
     case_id: UUID, payload: MessageCreateRequest, principal: SendPrincipal, _: Csrf, db: Db
 ) -> MessageResponse:
+    RateLimiter(db).hit(("message_send:user", str(principal.user.id)))
     return MessageService(db).send_from_staff(case_id, payload.body, principal)
 
 

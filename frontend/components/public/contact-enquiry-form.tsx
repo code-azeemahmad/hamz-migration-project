@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { ChoiceGroup } from "@/components/ui/choice";
 import { Container } from "@/components/ui/container";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { HoneypotField, useBotTrap } from "@/components/public/bot-trap";
 import { bffClient } from "@/lib/bff-client";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
 import { ENQUIRY_CATEGORIES } from "@/lib/mock-data/prototype-data";
@@ -40,6 +41,7 @@ const FIELD_IDS: Array<[keyof ContactEnquiryFormData, string]> = [
 ];
 
 export function ContactEnquirySection() {
+  const botTrap = useBotTrap();
   const [formData, setFormData] =
     useState<ContactEnquiryFormData>(INITIAL_CONTACT);
   const [errors, setErrors] =
@@ -97,6 +99,7 @@ export function ContactEnquirySection() {
       message: formData.message.trim(),
       source_page: "/contact",
       consent_accepted: formData.consentToContact,
+      ...botTrap.payload(),
     });
     setSubmitting(false);
     if (res.error || !res.data) {
@@ -159,7 +162,8 @@ export function ContactEnquirySection() {
                     </Button>
                   </div>
                 ) : (
-                  <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                  <form onSubmit={handleSubmit} noValidate className="relative space-y-5">
+                    <HoneypotField id="contactWebsite" value={botTrap.website} onChange={botTrap.setWebsite} />
                     <h2 className="font-sans text-lg font-semibold text-[var(--hm-ink-body)]">Send an enquiry</h2>
                     <p className="text-sm text-[var(--hm-ink-muted)]">All fields are required unless marked optional.</p>
                     {submitError && (

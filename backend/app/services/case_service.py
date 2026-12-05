@@ -684,8 +684,10 @@ class CaseService:
             self._assert_consultant_case_scope(case, principal)
 
         tasks = self._repo.list_tasks(case_id=case_id)
-        if case_id is None and "consultant" in principal.roles and (
-            "super_admin" not in principal.roles
+        if (
+            case_id is None
+            and "consultant" in principal.roles
+            and ("super_admin" not in principal.roles)
         ):
             tasks = [t for t in tasks if self._task_in_consultant_scope(t, principal)]
         return [TaskResponse.model_validate(t) for t in tasks]

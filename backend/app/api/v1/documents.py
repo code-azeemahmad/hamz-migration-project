@@ -25,6 +25,7 @@ from app.schemas.documents import (
     DocumentScanResultResponse,
     DocumentVersionResponse,
 )
+from app.security.rate_limit import RateLimiter
 from app.security.rbac import (
     AuthenticatedPrincipal,
     require_csrf,
@@ -83,6 +84,7 @@ async def applicant_upload_document(
     case_id: Annotated[UUID | None, Form()] = None,
     document_request_id: Annotated[UUID | None, Form()] = None,
 ) -> DocumentResponse:
+    RateLimiter(db).hit(("document_upload:user", str(principal.user.id)))
     if principal.applicant_id is None:
         from app.core.exceptions import AppError
 
@@ -121,6 +123,7 @@ async def applicant_upload_new_version(
     _: Annotated[AuthenticatedPrincipal, Depends(require_csrf)],
     db: Annotated[Session, Depends(get_db)],
 ) -> DocumentVersionResponse:
+    RateLimiter(db).hit(("document_upload:user", str(principal.user.id)))
     settings = get_settings()
     file_bytes = await _read_bounded_upload_file(file, settings.max_upload_size_bytes)
     filename = file.filename or "version.bin"

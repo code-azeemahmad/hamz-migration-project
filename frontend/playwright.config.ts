@@ -68,6 +68,10 @@ export default defineConfig({
         ALLOWED_ORIGINS: JSON.stringify([FRONTEND_URL]),
         PUBLIC_BASE_URL: FRONTEND_URL,
         LOG_LEVEL: "WARNING",
+        // HM-031: scripted browsers fill forms in well under the human minimum, and repeated
+        // runs share one client IP. Limits and timing are covered by backend pytest suites.
+        RATE_LIMIT_ENABLED: "false",
+        BOT_MIN_FORM_FILL_SECONDS: "0",
       },
     },
     {

@@ -14,6 +14,7 @@ from app.security.auth_tokens import AuthTokenService, MockEmailOutbox
 from app.security.login_guard import LoginGuard
 from app.security.mfa import MfaEnrollmentInit, MfaService, is_mfa_required_for_roles
 from app.security.passwords import hash_password, verify_password
+from app.security.rate_limit import RateLimiter
 from app.security.rbac import AuthenticatedPrincipal, _load_roles_and_permissions
 from app.security.sessions import IssuedSession, SessionService
 
@@ -228,6 +229,9 @@ class AuthService:
     ) -> IssuedSession:
         cleaned = code.strip()
         used_recovery = False
+        # HM-031: failed second-factor attempts are throttled per user (TOTP brute force).
+        limiter = RateLimiter(self._db)
+        limiter.check("mfa_failure:user", str(principal.user.id))
         verified = self._mfa.verify_totp(user_id=principal.user.id, code=cleaned)
         if not verified:
             verified = self._mfa.verify_recovery_code(
@@ -236,6 +240,7 @@ class AuthService:
             used_recovery = verified
 
         if not verified:
+            limiter.record("mfa_failure:user", str(principal.user.id))
             self._audit.record(
                 action="MFA_VERIFICATION_FAILED",
                 resource_type="USER",
