@@ -3,19 +3,37 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CalendarX, Check, LoaderCircle } from "lucide-react";
+import { ArrowRight, CalendarX, Check, LoaderCircle, Moon, Sparkles, Sunrise } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ChoiceCard, ChoiceGroup } from "@/components/ui/choice";
 import { Container } from "@/components/ui/container";
 import { BUSINESS_PLACEHOLDER } from "@/lib/mock-data/public-content";
-import { formatDualTimezoneInstant } from "@/lib/utilities/timezone";
 import {
   buildLoginToBookPath,
   type BookingTimezone,
   type MeetingMode,
 } from "@/lib/utilities/booking-handoff";
+import {
+  MELBOURNE_TZ,
+  clockLabel,
+  dayKey,
+  dayLabel,
+  defaultBookingTimezone,
+  describeSlot,
+  detectedFromDevice,
+  firstAvailable,
+  groupByPartOfDay,
+  otherSide,
+  placeName,
+  shortDayLabel,
+  suitsBoth,
+  summariseDays,
+  upcomingDayKeys,
+  type OtherSide,
+} from "@/lib/utilities/booking-times";
 import { cn } from "@/lib/utilities/cn";
+import { browserTimeZone } from "@/lib/utilities/format";
 
 export interface ConsultationTypeItem {
   id: string;
@@ -62,47 +80,26 @@ const TIMEZONES: Array<{ id: BookingTimezone; label: string }> = [
   { id: "Australia/Melbourne", label: "Melbourne time" },
 ];
 
-function localIsoDate(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** How many days ahead the page offers times (in the display zone, from tomorrow). */
+const DAYS_AHEAD = 14;
+
+function utcIsoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
 }
 
-function nextDays(count: number): Array<{ isoDate: string; weekday: string; day: string }> {
-  const today = new Date();
-  return Array.from({ length: count }, (_, i) => {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i + 1);
-    return {
-      isoDate: localIsoDate(d),
-      weekday: d.toLocaleDateString("en-AU", { weekday: "short" }),
-      day: d.toLocaleDateString("en-AU", { day: "numeric", month: "short" }),
-    };
-  });
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-function longDate(isoDate: string): string {
-  const [y, m, d] = isoDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-AU", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+/** "4:00 am in Pakistan (next day)" */
+function otherClockText(o: OtherSide): string {
+  return `${o.clock} in ${o.place}${o.dayShift === "same day" ? "" : ` (${o.dayShift})`}`;
 }
 
-/** Both clocks for one start time, the chosen zone first. */
-function describeTime(startsAt: string, tz: BookingTimezone) {
-  const t = formatDualTimezoneInstant(new Date(startsAt));
-  const shift = t.dayShiftLabel === "+1d" ? "next day" : "same day";
-  return tz === "Asia/Karachi"
-    ? {
-        clock: t.karachiTime,
-        main: `${t.karachiTime} PKT`,
-        other: `${t.melbourneTime} ${t.melbourneZone} in Melbourne (${shift})`,
-      }
-    : {
-        clock: t.melbourneTime,
-        main: `${t.melbourneTime} ${t.melbourneZone}`,
-        other: `${t.karachiTime} PKT in Pakistan (${shift})`,
-      };
+function UnsocialIcon({ kind, className }: { kind: OtherSide["unsocial"]; className?: string }) {
+  if (!kind) return null;
+  const Icon = kind === "early morning" ? Sunrise : Moon;
+  return <Icon className={className} aria-hidden="true" />;
 }
 
 /** Times grouped by consultant, in the order the API returned them. */
@@ -120,7 +117,6 @@ const sameSlot = (a: AvailableSlotItem | null, b: AvailableSlotItem) =>
   a?.starts_at === b.starts_at && a?.consultant_user_id === b.consultant_user_id;
 
 export function ConsultationBookingFlow() {
-  const days = useMemo(() => nextDays(14), []);
   const [step, setStep] = useState(0);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -131,19 +127,27 @@ export function ConsultationBookingFlow() {
   const [typeId, setTypeId] = useState("");
   const [meetingMode, setMeetingMode] = useState<MeetingMode>("ONLINE_VIDEO");
 
-  const [timezone, setTimezone] = useState<BookingTimezone>("Australia/Melbourne");
-  const [date, setDate] = useState(days[0].isoDate);
+  // Display zone: the visitor's own choice, else what their device suggests (worked out
+  // when they reach step 2, in an event handler, so server and browser render the same).
+  const [timezoneChoice, setTimezoneChoice] = useState<BookingTimezone | null>(null);
+  const [detected, setDetected] = useState<{ tz: BookingTimezone; fromDevice: boolean } | null>(null);
+  const timezone: BookingTimezone = timezoneChoice ?? detected?.tz ?? MELBOURNE_TZ;
+
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
+  const [suitBothOnly, setSuitBothOnly] = useState(false);
+  const [filterNote, setFilterNote] = useState<string | null>(null);
   const [slotsAttempt, setSlotsAttempt] = useState(0);
   // The last slot search result and the request it answers; while the current request has
-  // no result yet, the times are loading.
+  // no result yet, the times are loading. One search covers the whole two weeks, so
+  // changing the day or the display zone needs no new request.
   const [slotResult, setSlotResult] = useState<{
     key: string;
     status: "ready" | "error";
     slots: AvailableSlotItem[];
   } | null>(null);
-  const slotsKey = `${typeId}|${date}|${timezone}|${slotsAttempt}`;
+  const slotsKey = `${typeId}|${slotsAttempt}`;
   const slotsState = slotResult?.key === slotsKey ? slotResult.status : "loading";
-  const slots = slotsState === "ready" ? slotResult!.slots : [];
+  const allSlots = slotsState === "ready" ? slotResult!.slots : [];
   const [slot, setSlot] = useState<AvailableSlotItem | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
 
@@ -167,16 +171,18 @@ export function ConsultationBookingFlow() {
     };
   }, [typesAttempt]);
 
-  // Live times for the chosen type, day and display zone (from step 2 on).
+  // Live times for the chosen type over the next two weeks (from step 2 on). The API reads
+  // the dates as UTC days, so the window is a little wider than 14 local days.
   useEffect(() => {
     if (step < 1 || !typeId) return;
     let active = true;
-    const key = `${typeId}|${date}|${timezone}|${slotsAttempt}`;
+    const key = `${typeId}|${slotsAttempt}`;
+    const now = new Date();
     const params = new URLSearchParams({
       consultation_type_id: typeId,
-      start_date: date,
-      end_date: date,
-      timezone,
+      start_date: utcIsoDate(now),
+      end_date: utcIsoDate(new Date(now.getTime() + (DAYS_AHEAD + 1) * 24 * 60 * 60 * 1000)),
+      timezone: MELBOURNE_TZ,
     });
     fetch(`/api/public/booking/slots?${params.toString()}`)
       .then((res) => {
@@ -198,7 +204,44 @@ export function ConsultationBookingFlow() {
     return () => {
       active = false;
     };
-  }, [step, typeId, date, timezone, slotsAttempt]);
+  }, [step, typeId, slotsAttempt]);
+
+  // Days and times in the display zone. Days without times stay listed (greyed), so
+  // visitors see at a glance which days are free.
+  const dayKeys = useMemo(() => upcomingDayKeys(new Date(), timezone, DAYS_AHEAD), [timezone]);
+  const shown = allSlots.filter(
+    (s) => dayKeys.includes(dayKey(s.starts_at, timezone)) && (!suitBothOnly || suitsBoth(s.starts_at))
+  );
+  const hiddenByFilter = suitBothOnly && shown.length === 0 && allSlots.some((s) => dayKeys.includes(dayKey(s.starts_at, timezone)));
+  const days = summariseDays(shown, timezone, dayKeys);
+  const firstFreeDay = days.find((d) => d.count > 0)?.key ?? null;
+  const date = chosenDay && days.some((d) => d.key === chosenDay && d.count > 0) ? chosenDay : firstFreeDay;
+  const dayInfo = days.find((d) => d.key === date);
+  const daySlots = shown.filter((s) => dayKey(s.starts_at, timezone) === date);
+  const next = firstAvailable(shown);
+
+  function chooseTimezone(tz: BookingTimezone) {
+    setTimezoneChoice(tz);
+    // Stay on the chosen time's day, which can be a different date on the other clock.
+    if (slot) setChosenDay(dayKey(slot.starts_at, tz));
+  }
+
+  function toggleSuitBoth(on: boolean) {
+    setSuitBothOnly(on);
+    if (on && slot && !suitsBoth(slot.starts_at)) {
+      setSlot(null);
+      setFilterNote("The time you chose is outside comfortable hours on one side, so it was cleared. Please choose another.");
+    } else {
+      setFilterNote(null);
+    }
+  }
+
+  function chooseSlot(s: AvailableSlotItem) {
+    setSlot(s);
+    setChosenDay(dayKey(s.starts_at, timezone));
+    setStepError(null);
+    setFilterNote(null);
+  }
 
   // Move focus to the new step's heading so keyboard and screen-reader users follow along.
   useEffect(() => {
@@ -211,7 +254,7 @@ export function ConsultationBookingFlow() {
 
   const type = types.find((t) => t.id === typeId);
   const mode = MEETING_MODES.find((m) => m.id === meetingMode)!;
-  const slotTime = slot ? describeTime(slot.starts_at, timezone) : null;
+  const slotOther = slot ? otherSide(slot.starts_at, timezone) : null;
 
   const signInHref = buildLoginToBookPath({
     consultationTypeId: typeId,
@@ -221,9 +264,13 @@ export function ConsultationBookingFlow() {
     timezone,
   });
 
-  function goTo(next: number) {
+  function goTo(target: number) {
     setStepError(null);
-    setStep(next);
+    if (target === 1 && !detected) {
+      const browserTz = browserTimeZone();
+      setDetected({ tz: defaultBookingTimezone(browserTz), fromDevice: detectedFromDevice(browserTz) });
+    }
+    setStep(target);
   }
 
   function continueFromTime() {
@@ -379,6 +426,12 @@ export function ConsultationBookingFlow() {
               {step === 1 && (
                 <div className="mt-6 space-y-8">
                   <ChoiceGroup legend="Show times in">
+                    <p className="mt-1 text-sm text-[var(--hm-ink-muted)]">
+                      {detected?.fromDevice && !timezoneChoice
+                        ? `We chose ${placeName(timezone)} time because your device is set to it. `
+                        : ""}
+                      Every time also shows the other clock.
+                    </p>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       {TIMEZONES.map((tz) => (
                         <ChoiceCard
@@ -386,113 +439,198 @@ export function ConsultationBookingFlow() {
                           name="timezone"
                           value={tz.id}
                           checked={tz.id === timezone}
-                          onChange={(v) => setTimezone(v as BookingTimezone)}
+                          onChange={(v) => chooseTimezone(v as BookingTimezone)}
                           title={tz.label}
                         />
                       ))}
                     </div>
                   </ChoiceGroup>
 
-                  <ChoiceGroup legend="Day">
-                    <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-7">
-                      {days.map((d) => (
-                        <label
-                          key={d.isoDate}
-                          className={cn(
-                            "relative flex min-h-14 cursor-pointer flex-col items-center justify-center rounded-[var(--hm-radius-md)] border border-[var(--hm-border-strong)] bg-white px-1 py-2 text-center text-sm hover:bg-[var(--hm-bg-subtle)]",
-                            "has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-primary)] has-[:checked]:text-white",
-                            "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--hm-focus)]"
-                          )}
+                  <div aria-live="polite" aria-busy={slotsState === "loading"} className="space-y-8">
+                    {slotsState === "loading" && (
+                      <p className="flex items-center gap-2 text-sm text-[var(--hm-ink-muted)]">
+                        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+                        Finding free times…
+                      </p>
+                    )}
+                    {slotsState === "error" && (
+                      <div className="rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-sm text-[var(--hm-danger-fg)]">
+                        <p>We couldn&apos;t load the free times.</p>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="mt-3"
+                          onClick={() => setSlotsAttempt((n) => n + 1)}
                         >
-                          <input
-                            type="radio"
-                            name="day"
-                            value={d.isoDate}
-                            checked={d.isoDate === date}
-                            onChange={() => setDate(d.isoDate)}
-                            className="sr-only"
-                            aria-label={longDate(d.isoDate)}
-                          />
-                          <span className="font-semibold" aria-hidden="true">{d.weekday}</span>
-                          <span aria-hidden="true">{d.day}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </ChoiceGroup>
+                          Try again
+                        </Button>
+                      </div>
+                    )}
 
-                  <ChoiceGroup legend={`Times on ${longDate(date)}, ${timezone === "Asia/Karachi" ? "Pakistan" : "Melbourne"} time`}>
-                    <div className="mt-3" aria-live="polite" aria-busy={slotsState === "loading"}>
-                      {slotsState === "loading" && (
-                        <p className="flex items-center gap-2 text-sm text-[var(--hm-ink-muted)]">
-                          <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          Finding free times…
-                        </p>
-                      )}
-                      {slotsState === "error" && (
-                        <div className="rounded-[var(--hm-radius-md)] border border-[var(--hm-danger-border)] bg-[var(--hm-danger-bg)] p-4 text-sm text-[var(--hm-danger-fg)]">
-                          <p>We couldn&apos;t load the times for this day.</p>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            className="mt-3"
-                            onClick={() => setSlotsAttempt((n) => n + 1)}
-                          >
-                            Try again
-                          </Button>
+                    {slotsState === "ready" && (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          {next ? (
+                            <Button variant="secondary" onClick={() => chooseSlot(next)}>
+                              <Sparkles className="h-4 w-4" aria-hidden="true" />
+                              Next available: {shortDayLabel(next.starts_at, timezone)},{" "}
+                              {clockLabel(next.starts_at, timezone)}
+                              <span className="sr-only"> {placeName(timezone)} time</span>
+                            </Button>
+                          ) : (
+                            <span />
+                          )}
+                          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--hm-ink-body)]">
+                            <input
+                              type="checkbox"
+                              checked={suitBothOnly}
+                              onChange={(e) => toggleSuitBoth(e.target.checked)}
+                              className="h-5 w-5 accent-[var(--hm-primary)]"
+                            />
+                            Only times that suit both Pakistan and Melbourne
+                            <span className="sr-only">(8 am to 9 pm on both clocks)</span>
+                          </label>
                         </div>
-                      )}
-                      {slotsState === "ready" && slots.length === 0 && (
-                        <div className="flex items-start gap-3 rounded-[var(--hm-radius-md)] border border-dashed border-[var(--hm-border-strong)] p-4 text-sm text-[var(--hm-ink-body)]">
-                          <CalendarX className="mt-0.5 h-5 w-5 shrink-0 text-[var(--hm-slate)]" aria-hidden="true" />
-                          <p>No free times on this day. Please choose another day.</p>
-                        </div>
-                      )}
-                      {slotsState === "ready" && slots.length > 0 && (
-                        <div className="space-y-5">
-                          {groupByConsultant(slots).map(([consultant, group]) => (
-                            <div key={consultant}>
-                              <p className="text-sm font-semibold text-[var(--hm-ink-body)]">With {consultant}</p>
-                              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                                {group.map((s) => {
-                                  const t = describeTime(s.starts_at, timezone);
+                        {filterNote && (
+                          <p className="text-sm font-semibold text-[var(--hm-warning-fg)]">{filterNote}</p>
+                        )}
+
+                        {shown.length === 0 ? (
+                          <div className="flex items-start gap-3 rounded-[var(--hm-radius-md)] border border-dashed border-[var(--hm-border-strong)] p-4 text-sm text-[var(--hm-ink-body)]">
+                            <CalendarX className="mt-0.5 h-5 w-5 shrink-0 text-[var(--hm-slate)]" aria-hidden="true" />
+                            {hiddenByFilter ? (
+                              <p>
+                                No times in the next two weeks fall between 8 am and 9 pm on both clocks. Turn off the
+                                filter to see every free time.
+                              </p>
+                            ) : (
+                              <p>
+                                There are no free times in the next two weeks. Please{" "}
+                                <Link href="/contact" className="font-semibold text-[var(--hm-primary)] underline underline-offset-2">
+                                  send us an enquiry
+                                </Link>{" "}
+                                and we&apos;ll arrange a time with you.
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <ChoiceGroup legend="Day">
+                              <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-7">
+                                {days.map((d) => {
+                                  const empty = d.count === 0;
                                   return (
                                     <label
-                                      key={`${s.consultant_user_id}-${s.starts_at}`}
+                                      key={d.key}
                                       className={cn(
-                                        "relative flex min-h-11 cursor-pointer items-center justify-center rounded-[var(--hm-radius-md)] border border-[var(--hm-border-strong)] bg-white px-2 text-sm font-medium text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]",
+                                        "relative flex min-h-16 flex-col items-center justify-center rounded-[var(--hm-radius-md)] border px-1 py-2 text-center text-sm",
+                                        empty
+                                          ? "cursor-not-allowed border-dashed border-[var(--hm-border-subtle)] bg-[var(--hm-bg-subtle)] text-[var(--hm-ink-muted)]"
+                                          : "cursor-pointer border-[var(--hm-border-strong)] bg-white hover:bg-[var(--hm-bg-subtle)]",
                                         "has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-primary)] has-[:checked]:text-white",
                                         "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--hm-focus)]"
                                       )}
                                     >
                                       <input
                                         type="radio"
-                                        name="time"
-                                        value={`${s.consultant_user_id}|${s.starts_at}`}
-                                        checked={sameSlot(slot, s)}
-                                        onChange={() => {
-                                          setSlot(s);
-                                          setStepError(null);
-                                        }}
+                                        name="day"
+                                        value={d.key}
+                                        checked={d.key === date}
+                                        disabled={empty}
+                                        onChange={() => setChosenDay(d.key)}
                                         className="sr-only"
-                                        aria-label={`${t.main}, ${t.other}, with ${s.consultant_name}`}
+                                        aria-label={`${d.label}, ${empty ? "no free times" : plural(d.count, "free time")}`}
                                       />
-                                      <span aria-hidden="true">{t.clock}</span>
+                                      <span className="font-semibold" aria-hidden="true">{d.weekday}</span>
+                                      <span aria-hidden="true">{d.day}</span>
+                                      <span aria-hidden="true" className="mt-0.5 text-xs">
+                                        {empty ? "No times" : plural(d.count, "time")}
+                                      </span>
                                     </label>
                                   );
                                 })}
                               </div>
-                            </div>
-                          ))}
-                          {slotTime && (
-                            <p className="rounded-[var(--hm-radius-md)] bg-[var(--hm-sage)] px-4 py-3 text-sm text-[var(--hm-ink-body)]">
-                              <span className="font-semibold">Chosen: {slotTime.main}</span>, which is{" "}
-                              {slotTime.other}.
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </ChoiceGroup>
+                            </ChoiceGroup>
+
+                            {dayInfo && (
+                              <ChoiceGroup legend={`Times on ${dayInfo.label}, ${placeName(timezone)} time`}>
+                                <div className="mt-3 space-y-5">
+                                  {groupByConsultant(daySlots).map(([consultant, group]) => (
+                                    <div key={consultant}>
+                                      <p className="text-sm font-semibold text-[var(--hm-ink-body)]">With {consultant}</p>
+                                      {groupByPartOfDay(group, timezone).map(([part, items]) => (
+                                        <div key={part} role="group" aria-label={`${part}, with ${consultant}`} className="mt-3">
+                                          <p aria-hidden="true" className="text-xs font-semibold uppercase tracking-wide text-[var(--hm-ink-muted)]">
+                                            {part}
+                                          </p>
+                                          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+                                            {items.map((s) => {
+                                              const o = otherSide(s.starts_at, timezone);
+                                              return (
+                                                <label
+                                                  key={`${s.consultant_user_id}-${s.starts_at}`}
+                                                  className={cn(
+                                                    "group relative flex min-h-14 cursor-pointer flex-col items-start justify-center rounded-[var(--hm-radius-md)] border border-[var(--hm-border-strong)] bg-white px-3 py-2 text-left text-sm text-[var(--hm-ink-body)] hover:bg-[var(--hm-bg-subtle)]",
+                                                    "has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-primary)] has-[:checked]:text-white",
+                                                    "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-[var(--hm-focus)]"
+                                                  )}
+                                                >
+                                                  <input
+                                                    type="radio"
+                                                    name="time"
+                                                    value={`${s.consultant_user_id}|${s.starts_at}`}
+                                                    checked={sameSlot(slot, s)}
+                                                    onChange={() => chooseSlot(s)}
+                                                    className="sr-only"
+                                                    aria-label={`${describeSlot(s.starts_at, timezone)}, with ${s.consultant_name}`}
+                                                  />
+                                                  <span aria-hidden="true" className="font-semibold">
+                                                    {clockLabel(s.starts_at, timezone)}
+                                                  </span>
+                                                  <span aria-hidden="true" className="text-xs text-[var(--hm-ink-muted)] group-has-[:checked]:text-white">
+                                                    {otherClockText(o)}
+                                                  </span>
+                                                  {o.unsocial && (
+                                                    <span
+                                                      aria-hidden="true"
+                                                      className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-[var(--hm-warning-fg)] group-has-[:checked]:text-white"
+                                                    >
+                                                      <UnsocialIcon kind={o.unsocial} className="h-3.5 w-3.5" />
+                                                      {o.unsocial[0].toUpperCase() + o.unsocial.slice(1)} there
+                                                    </span>
+                                                  )}
+                                                </label>
+                                              );
+                                            })}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  ))}
+                                </div>
+                              </ChoiceGroup>
+                            )}
+                          </>
+                        )}
+
+                        {slot && slotOther && (
+                          <p className="rounded-[var(--hm-radius-md)] bg-[var(--hm-sage)] px-4 py-3 text-sm text-[var(--hm-ink-body)]">
+                            <span className="font-semibold">
+                              Chosen: {shortDayLabel(slot.starts_at, timezone)}, {clockLabel(slot.starts_at, timezone)}{" "}
+                              {placeName(timezone)} time
+                            </span>
+                            , which is {otherClockText(slotOther)}.
+                            {slotOther.unsocial && (
+                              <span className="mt-1 flex items-center gap-1.5 font-semibold text-[var(--hm-warning-fg)]">
+                                <UnsocialIcon kind={slotOther.unsocial} className="h-4 w-4" />
+                                That is {slotOther.unsocial} in {slotOther.place}.
+                              </span>
+                            )}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </div>
 
                   {stepError && (
                     <p role="alert" className="text-sm font-semibold text-[var(--hm-danger-fg)]">
@@ -512,14 +650,23 @@ export function ConsultationBookingFlow() {
                 </div>
               )}
 
-              {step === 2 && slot && slotTime && (
+              {step === 2 && slot && slotOther && (
                 <div className="mt-6 space-y-6">
                   <dl className="divide-y divide-[var(--hm-border-subtle)] rounded-[var(--hm-radius-md)] border border-[var(--hm-border-subtle)] text-sm">
                     {[
                       ["Consultation", type ? `${type.name} (${type.duration_minutes} min)` : ""],
                       ["Meeting", mode.label],
-                      ["Day", longDate(date)],
-                      ["Time", <span key="t">{slotTime.main}<span className="block text-[var(--hm-ink-muted)]">{slotTime.other}</span></span>],
+                      ["Day", dayLabel(slot.starts_at, timezone)],
+                      [
+                        "Time",
+                        <span key="t">
+                          {clockLabel(slot.starts_at, timezone)} {placeName(timezone)} time
+                          <span className="block text-[var(--hm-ink-muted)]">
+                            {otherClockText(slotOther)}
+                            {slotOther.unsocial ? ` (${slotOther.unsocial} there)` : ""}
+                          </span>
+                        </span>,
+                      ],
                       ["With", slot.consultant_name],
                     ].map(([term, value]) => (
                       <div key={term as string} className="grid gap-1 px-4 py-3 sm:grid-cols-3">

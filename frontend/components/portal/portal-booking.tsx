@@ -15,6 +15,15 @@ import {
   type BookingTimezone,
   type MeetingMode,
 } from "@/lib/utilities/booking-handoff";
+import {
+  clockLabel,
+  dayKey,
+  dayLabel,
+  defaultBookingTimezone,
+  groupByPartOfDay,
+  otherSide,
+  suitsBoth,
+} from "@/lib/utilities/booking-times";
 import { browserTimeZone, formatDateTime } from "@/lib/utilities/format";
 
 export const MEETING_MODE_LABELS: Record<MeetingMode, string> = {
@@ -49,31 +58,6 @@ function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** Calendar day of an instant in a timezone, as YYYY-MM-DD (en-CA formats that way). */
-function dayKey(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date(iso));
-}
-
-function dayLabel(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-AU", {
-    timeZone,
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date(iso));
-}
-
-function timeLabel(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-AU", { timeZone, hour: "numeric", minute: "2-digit" }).format(
-    new Date(iso)
-  );
-}
-
 /** A fresh request key. Kept in React state only (never in browser storage). */
 function newIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -84,9 +68,9 @@ function newIdempotencyKey(): string {
   return `portal-${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** The visitor's own clock when it is Pakistan; Melbourne for Australia and everyone else. */
 function defaultTimezone(): BookingTimezone {
-  const tz = browserTimeZone();
-  return (BOOKING_TIMEZONES as readonly string[]).includes(tz) ? (tz as BookingTimezone) : "Asia/Karachi";
+  return defaultBookingTimezone(browserTimeZone());
 }
 
 export function PortalBooking({
@@ -114,6 +98,7 @@ export function PortalBooking({
   const [notes, setNotes] = useState("");
   const [chosenDay, setChosenDay] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [suitBothOnly, setSuitBothOnly] = useState(false);
   const [message, setMessage] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [idempotencyKey] = useState(newIdempotencyKey);
@@ -144,19 +129,27 @@ export function PortalBooking({
   );
   const slots = useMemo(() => slotsQuery.data?.slots ?? [], [slotsQuery.data]);
 
+  // Times shown: all, or only those between 8 am and 9 pm on both clocks.
+  const visibleSlots = useMemo(
+    () => (suitBothOnly ? slots.filter((s) => suitsBoth(s.starts_at)) : slots),
+    [slots, suitBothOnly]
+  );
+
   const days = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const slot of slots) {
+    const seen = new Map<string, { label: string; count: number }>();
+    for (const slot of visibleSlots) {
       const key = dayKey(slot.starts_at, timezone);
-      if (!seen.has(key)) seen.set(key, dayLabel(slot.starts_at, timezone));
+      const entry = seen.get(key) ?? { label: dayLabel(slot.starts_at, timezone), count: 0 };
+      entry.count += 1;
+      seen.set(key, entry);
     }
-    return Array.from(seen, ([key, label]) => ({ key, label }));
-  }, [slots, timezone]);
+    return Array.from(seen, ([key, v]) => ({ key, label: v.label, count: v.count }));
+  }, [visibleSlots, timezone]);
 
   const selectedSlot = slots.find((s) => slotKey(s) === selectedKey) ?? null;
   const day =
     chosenDay && days.some((d) => d.key === chosenDay) ? chosenDay : (days[0]?.key ?? null);
-  const daySlots = slots.filter((s) => dayKey(s.starts_at, timezone) === day);
+  const daySlots = visibleSlots.filter((s) => dayKey(s.starts_at, timezone) === day);
 
   // Once the slots for the preselected type are in, keep the visitor's chosen time if it is
   // still offered; otherwise say so plainly and let them pick again. Resolved once, during
@@ -324,6 +317,27 @@ export function PortalBooking({
                 </p>
               ) : (
                 <div className="space-y-3">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-[var(--hm-ink-body)]">
+                    <input
+                      type="checkbox"
+                      checked={suitBothOnly}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        setSuitBothOnly(on);
+                        if (on && selectedSlot && !suitsBoth(selectedSlot.starts_at)) setSelectedKey(null);
+                      }}
+                      className="h-5 w-5 accent-[var(--hm-primary)]"
+                    />
+                    Only times that suit both Pakistan and Melbourne (8 am to 9 pm)
+                  </label>
+                  {days.length === 0 && (
+                    <p className="text-sm text-[var(--hm-ink-muted)]">
+                      No times in the next three weeks fall between 8 am and 9 pm on both clocks. Turn off the filter
+                      to see every free time.
+                    </p>
+                  )}
+                  {days.length > 0 && (
+                    <>
                   <div>
                     <label htmlFor={`${ids}-day`} className={labelClass}>
                       Day
@@ -336,36 +350,60 @@ export function PortalBooking({
                     >
                       {days.map((d) => (
                         <option key={d.key} value={d.key}>
-                          {d.label}
+                          {d.label} — {d.count} {d.count === 1 ? "time" : "times"}
                         </option>
                       ))}
                     </select>
                   </div>
                   <fieldset>
                     <legend className={labelClass}>Time ({TIMEZONE_LABELS[timezone]})</legend>
-                    <div className="mt-2 grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2">
-                      {daySlots.map((slot) => (
-                        <label
-                          key={slotKey(slot)}
-                          className="flex cursor-pointer items-center gap-2 rounded-md border border-[var(--hm-border-subtle)] p-2 text-sm has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
-                        >
-                          <input
-                            type="radio"
-                            name={`${ids}-slot`}
-                            value={slotKey(slot)}
-                            checked={selectedKey === slotKey(slot)}
-                            onChange={() => setSelectedKey(slotKey(slot))}
-                          />
-                          <span>
-                            {timeLabel(slot.starts_at, timezone)}
-                            {slot.consultant_name ? (
-                              <span className="text-[var(--hm-ink-muted)]"> · {slot.consultant_name}</span>
-                            ) : null}
-                          </span>
-                        </label>
+                    <div className="mt-2 max-h-80 space-y-3 overflow-y-auto">
+                      {groupByPartOfDay(daySlots, timezone).map(([part, items]) => (
+                        <div key={part} role="group" aria-label={part}>
+                          <p aria-hidden="true" className="text-xs font-semibold uppercase tracking-wide text-[var(--hm-ink-muted)]">
+                            {part}
+                          </p>
+                          <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                            {items.map((slot) => {
+                              const o = otherSide(slot.starts_at, timezone);
+                              return (
+                                <label
+                                  key={slotKey(slot)}
+                                  className="flex cursor-pointer items-start gap-2 rounded-md border border-[var(--hm-border-subtle)] p-2 text-sm has-[:checked]:border-[var(--hm-primary)] has-[:checked]:bg-[var(--hm-bg-subtle)]"
+                                >
+                                  <input
+                                    type="radio"
+                                    className="mt-1"
+                                    name={`${ids}-slot`}
+                                    value={slotKey(slot)}
+                                    checked={selectedKey === slotKey(slot)}
+                                    onChange={() => setSelectedKey(slotKey(slot))}
+                                  />
+                                  <span>
+                                    <span className="font-semibold">{clockLabel(slot.starts_at, timezone)}</span>
+                                    {slot.consultant_name ? (
+                                      <span className="text-[var(--hm-ink-muted)]"> · {slot.consultant_name}</span>
+                                    ) : null}
+                                    <span className="block text-xs text-[var(--hm-ink-muted)]">
+                                      {o.clock} in {o.place}
+                                      {o.dayShift === "same day" ? "" : ` (${o.dayShift})`}
+                                    </span>
+                                    {o.unsocial && (
+                                      <span className="block text-xs font-semibold text-[var(--hm-warning-fg)]">
+                                        {o.unsocial[0].toUpperCase() + o.unsocial.slice(1)} in {o.place}
+                                      </span>
+                                    )}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
                       ))}
                     </div>
                   </fieldset>
+                    </>
+                  )}
                 </div>
               )}
             </div>

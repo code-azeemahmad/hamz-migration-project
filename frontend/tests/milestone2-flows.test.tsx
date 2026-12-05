@@ -172,6 +172,26 @@ describe("ContactEnquirySection", () => {
 });
 
 describe("ConsultationBookingFlow", () => {
+  // "Today" is fixed so the two-week window does not move with the real date.
+  const realResolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions;
+  /** The time zone the visitor's device reports (the page starts in it when it can). */
+  function deviceZone(timeZone: string) {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (
+      this: Intl.DateTimeFormat
+    ) {
+      return { ...realResolvedOptions.call(this), timeZone };
+    });
+  }
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-05T02:00:00Z"));
+    deviceZone("Australia/Melbourne");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   const TYPE_ID = "6b0f1c2e-1111-4a6b-9c1d-000000000030";
   const CONSULTANT_ID = "7c1e2d3f-2222-4b7c-8d2e-000000000001";
   const STARTS_AT = "2026-12-14T04:00:00+00:00";
@@ -247,12 +267,106 @@ describe("ConsultationBookingFlow", () => {
     expect(redirect).not.toMatch(/@|name=|email=/);
   });
 
-  it("shows no made-up times when a day has none", async () => {
+  const slotAt = (startsAt: string) => ({
+    consultant_user_id: CONSULTANT_ID,
+    consultant_name: "Demo Consultant",
+    starts_at: startsAt,
+    ends_at: startsAt,
+    local_starts_at: "",
+    local_ends_at: "",
+    duration_minutes: 30,
+  });
+  // 14 Dec: 10:00 am Melbourne = 4:00 am Pakistan (early morning there), and
+  //         3:00 pm Melbourne = 9:00 am Pakistan (suits both).
+  const EARLY_PKT = "2026-12-13T23:00:00Z";
+  const SUITS_BOTH = STARTS_AT;
+
+  async function toStep2() {
+    await screen.findByRole("radio", { name: /Initial consultation/ });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByRole("group", { name: "Day" });
+  }
+
+  it("says plainly when there are no free times in the next two weeks", async () => {
     mockBookingApi([]);
     render(<ConsultationBookingFlow />);
     await screen.findByRole("radio", { name: /Initial consultation/ });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText(/No free times on this day/)).toBeInTheDocument();
+    expect(await screen.findByText(/no free times in the next two weeks/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /send us an enquiry/i })).toHaveAttribute("href", "/contact");
     expect(screen.queryAllByRole("radio", { name: /with / })).toHaveLength(0);
+  });
+
+  it("loads two weeks at once, greys out empty days and opens on the first free day", async () => {
+    const fetchMock = mockBookingApi([slotAt(EARLY_PKT), slotAt(SUITS_BOTH)]);
+    render(<ConsultationBookingFlow />);
+    await toStep2();
+
+    const slotCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes("/booking/slots"));
+    expect(slotCalls).toHaveLength(1);
+    const params = new URL(String(slotCalls[0][0]), "http://x").searchParams;
+    expect(params.get("start_date")).toBe("2026-12-05");
+    expect(params.get("end_date")).toBe("2026-12-20");
+
+    expect(screen.getByRole("radio", { name: "Monday 7 December, no free times" })).toBeDisabled();
+    const free = screen.getByRole("radio", { name: "Monday 14 December, 2 free times" });
+    expect(free).toBeEnabled();
+    expect(free).toBeChecked();
+    expect(screen.getByRole("group", { name: "Morning, with Demo Consultant" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Afternoon, with Demo Consultant" })).toBeInTheDocument();
+  });
+
+  it("shows both clocks on every time and warns about early mornings in Pakistan", async () => {
+    mockBookingApi([slotAt(EARLY_PKT), slotAt(SUITS_BOTH)]);
+    render(<ConsultationBookingFlow />);
+    await toStep2();
+
+    const early = screen.getByRole("radio", {
+      name: "10:00 am Melbourne time, 4:00 am in Pakistan, early morning in Pakistan, with Demo Consultant",
+    });
+    expect(early.closest("label")).toHaveTextContent("4:00 am in Pakistan");
+    expect(early.closest("label")).toHaveTextContent("Early morning there");
+    fireEvent.click(early);
+    expect(screen.getByText(/That is early morning in Pakistan/)).toBeInTheDocument();
+  });
+
+  it("filters to times that suit both clocks, clearing a chosen time that does not", async () => {
+    mockBookingApi([slotAt(EARLY_PKT), slotAt(SUITS_BOTH)]);
+    render(<ConsultationBookingFlow />);
+    await toStep2();
+
+    fireEvent.click(screen.getByRole("radio", { name: /^10:00 am Melbourne time/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /only times that suit both/i }));
+    expect(screen.queryByRole("radio", { name: /^10:00 am Melbourne time/ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /^3:00 pm Melbourne time, 9:00 am in Pakistan, with/ })).not.toBeChecked();
+    expect(screen.getByText(/so it was cleared/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Monday 14 December, 1 free time" })).toBeChecked();
+  });
+
+  it("picks the next available time in one click, and switching clocks needs no new search", async () => {
+    const fetchMock = mockBookingApi([slotAt(SUITS_BOTH), slotAt(EARLY_PKT)]);
+    render(<ConsultationBookingFlow />);
+    await toStep2();
+
+    fireEvent.click(screen.getByRole("button", { name: /next available: mon 14 dec, 10:00 am/i }));
+    expect(screen.getByRole("radio", { name: /^10:00 am Melbourne time/ })).toBeChecked();
+
+    const searches = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/booking/slots")).length;
+    const before = searches();
+    fireEvent.click(screen.getByRole("radio", { name: "Pakistan time" }));
+    expect(screen.getByRole("radio", { name: /^4:00 am Pakistan time, 10:00 am in Melbourne/ })).toBeChecked();
+    expect(searches()).toBe(before);
+  });
+
+  it("starts in Pakistan time when the visitor's device is set to Pakistan", async () => {
+    vi.restoreAllMocks();
+    deviceZone("Asia/Karachi");
+    mockBookingApi([slotAt(SUITS_BOTH)]);
+    render(<ConsultationBookingFlow />);
+    await toStep2();
+
+    expect(screen.getByRole("radio", { name: "Pakistan time" })).toBeChecked();
+    expect(screen.getByText(/because your device is set to it/)).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^9:00 am Pakistan time, 3:00 pm in Melbourne/ })).toBeInTheDocument();
   });
 });

@@ -63,8 +63,8 @@ test("a time chosen on the public page carries through sign-in into the portal",
   const f = fixture();
   await page.goto("/book-consultation");
 
-  // Each change of type, timezone or date runs a live slot search; wait for it, so old
-  // results are never mistaken for the new ones.
+  // One live slot search covers the next two weeks; wait for it, so old results are never
+  // mistaken for new ones. Changing the day or the clock needs no new search.
   const slotSearch = () =>
     page.waitForResponse((r) => r.url().includes("/api/public/booking/slots") && r.ok());
 
@@ -72,23 +72,19 @@ test("a time chosen on the public page carries through sign-in into the portal",
   await page.getByRole("radio", { name: /^Online video/ }).check();
   await Promise.all([slotSearch(), page.getByRole("button", { name: "Continue" }).click()]);
 
-  // Step 2: show Pakistan time, then find the first day that has free times.
-  await Promise.all([slotSearch(), page.getByRole("radio", { name: "Pakistan time" }).check()]);
-  const days = page.getByRole("group", { name: "Day" }).getByRole("radio");
-  const times = page.getByRole("radio", { name: /with / });
-  const dayCount = await days.count();
-  let found = (await times.count()) > 0; // the first day is already selected
-  for (let i = 1; i < dayCount && !found; i++) {
-    await Promise.all([slotSearch(), days.nth(i).locator("xpath=..").click()]);
-    found = (await times.count()) > 0;
-  }
-  expect(found, "a day with free times").toBe(true);
-  // The radios are visually hidden inside their labels; click the label, as a user does.
-  await times.first().locator("xpath=..").click();
-  await expect(times.first()).toBeChecked();
-  const chosenPkt = (await times.first().locator("xpath=..").innerText())
-    .replace(/\s*PKT$/, "")
-    .trim();
+  // Step 2: show Pakistan time and take the next available time in one click.
+  await page.getByRole("radio", { name: "Pakistan time", exact: true }).check();
+  await page.getByRole("button", { name: /^Next available:/ }).click();
+  const chosen = page.locator('input[name="time"]:checked');
+  await expect(chosen).toHaveCount(1);
+  // Days without times are greyed out and say so.
+  await expect(page.getByRole("group", { name: "Day", exact: true }).getByRole("radio", { checked: true })).toHaveAccessibleName(
+    /free time/
+  );
+  // The chosen time shows both clocks.
+  const chip = chosen.locator("xpath=..");
+  await expect(chip).toContainText(/in Melbourne/);
+  const chosenPkt = (await chip.innerText()).split("\n")[0].trim();
   await page.getByRole("button", { name: "Continue" }).click();
 
   // Step 3: review; nothing is booked yet, and no name or email was asked for.

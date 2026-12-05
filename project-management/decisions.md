@@ -112,6 +112,7 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
   3. **Placeholder pages** (about, services, study in Australia, ART and appeals, privacy, terms, disclaimer) get factual draft copy, each marked "Draft — awaiting review". No invented claims, statistics or testimonials. Legal pages stay drafts until `LBV` review.
   4. **Preview marks:** remove internal codes (ADR/ODR/HM/LBV), prototype links and "(Preview)" from visitor pages; **keep `robots: noindex`** and one small "not yet launched" note.
   5. **Delivery:** design canvas first, then code in phases, each tested and committed on its own branch; no push without asking. Tracked as `HM-033`.
+- **Addendum (5 December 2026, owner, `HM-034`):** the booking time picker starts in the visitor's own clock: Pakistan time for devices set to Pakistan, Melbourne time for Australian devices and everyone else. This replaces "always start in Melbourne time". Both clocks are always shown. The comfortable-hours thresholds behind the warnings and the "suit both" filter (8 am–9 pm on both clocks) are a technical default, adjustable without a new decision.
 
 ---
 

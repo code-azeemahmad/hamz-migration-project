@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildLoginToBookPath,
@@ -338,6 +338,47 @@ describe("Portal booking", () => {
 
     await expectAlert(/just been taken/i);
     await waitFor(() => expect(client.getPublicBookingSlots.mock.calls.length).toBe(before + 1));
+    expect(screen.getByRole("button", { name: /confirm booking/i })).toBeDisabled();
+  });
+
+  it("starts in the visitor's own clock: Pakistan for Pakistan, Melbourne for everyone else", async () => {
+    const real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    const device = (timeZone: string) =>
+      vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (
+        this: Intl.DateTimeFormat
+      ) {
+        return { ...real.call(this), timeZone };
+      });
+
+    stubPortal();
+    const spy = device("Europe/London");
+    await openBookingFromAppointments();
+    expect(await screen.findByLabelText(/show times in/i)).toHaveValue("Australia/Melbourne");
+    spy.mockRestore();
+    cleanup();
+
+    stubPortal();
+    const spy2 = device("Asia/Karachi");
+    await openBookingFromAppointments();
+    expect(await screen.findByLabelText(/show times in/i)).toHaveValue("Asia/Karachi");
+    spy2.mockRestore();
+  });
+
+  it("shows the other clock on every time, warns about early mornings and filters to times that suit both", async () => {
+    // 11:00 am Melbourne = 5:00 am Pakistan; 3:00 pm Melbourne = 9:00 am Pakistan.
+    stubPortal({ slots: [slot(SLOT_A), slot("2030-01-07T04:00:00+00:00")] });
+    await openBookingFromAppointments();
+    fireEvent.change(await screen.findByLabelText(/show times in/i), { target: { value: "Australia/Melbourne" } });
+
+    const early = await screen.findByRole("radio", { name: /11:00 am.*5:00 am in Pakistan.*Early morning in Pakistan/i });
+    fireEvent.click(early);
+    expect(screen.getByRole("group", { name: "Morning" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Afternoon" })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^day$/i).textContent).toMatch(/2 times/);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /only times that suit both/i }));
+    expect(screen.queryByRole("radio", { name: /11:00 am/i })).toBeNull();
+    expect(screen.getByRole("radio", { name: /3:00 pm.*9:00 am in Pakistan/i })).not.toBeChecked();
     expect(screen.getByRole("button", { name: /confirm booking/i })).toBeDisabled();
   });
 
