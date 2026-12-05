@@ -1,13 +1,19 @@
 # Project Progress
 
-## Current state (refreshed 2026-12-04)
+## Current state (refreshed 2026-12-05)
 **Summary:** the initial-release feature set is built and tested locally on synthetic data, and the owner has accepted it (`HM-022`, `HM-027`, `HM-028`, `HM-029` DONE). The AWS infrastructure is specified (ODR-008, about US$48–55/month) but **not provisioned**. Release readiness (Phases 7–8) is mostly still to do.
 
 **Standing restrictions (ODR-006/007/008):** synthetic data only; no public launch; no live Google OAuth with real data; automated deletion disabled; **AWS provisioning, deployment and spend need separate owner approval**.
 
-**Git (2026-12-05):** GitHub `main` has PR #1 (lean AWS) and PR #2 (local storage volume); CI green there. Local `main` is ahead and **not pushed**: portal booking (`HM-032`), the UI/UX redesign (`HM-033` phases 1–5), the site images and the owner-acceptance records.
+**Git (2026-12-05):** GitHub `main` includes PR #1 (lean AWS), PR #2 (local storage volume), portal booking (`HM-032`), the UI/UX redesign (`HM-033` phases 1–5), the site images and the owner-acceptance records. Pushed with them: smarter booking times (`HM-034`) and the agent portrait in the homepage hero.
 
 **UI/UX redesign (`HM-033`, IN_REVIEW):** forest-green design system, plain-language public site, applicant portal built around next actions, staff tables with paging and confirmations; WCAG 2.2 AA work verified by automated checks (contrast of tokens, structure on 28 pages). Report: `docs/17-ui-ux-redesign-report.md`. Open: owner review of draft wording, screen-reader and cross-browser testing, the API gaps in `docs/17` §6.
+
+**Booking (`HM-032`, `HM-034`, IN_REVIEW):** applicants book inside the portal, and a time chosen on the public page carries through sign-in. Step 2 shows free days up front, both clocks on every time with night/early-morning warnings, a "suit both" filter and Morning/Afternoon/Evening groups, and starts in the visitor's own clock (ODR-009 addendum). **Video links are still mock:** the confirmation email and the portal's "Join meeting" button carry a generated `meet.google.com` address with no real meeting behind it until Google Meet is connected (needs a Google Workspace account and owner approval); the manual-link fallback exists in the API but has no staff screen yet.
+
+**Homepage:** the hero now shows the agent's portrait, name, title, MARN and office instead of a decorative map.
+
+**Where we stand:** the initial-release features are built (Phases 3–6, local); Phase 2 is built but not provisioned; the project is at the start of **Phase 7 (testing and hardening)**. Tasks: 16 DONE, 3 IN_REVIEW (`HM-032`–`034`), 3 IN_PROGRESS (`HM-007`–`009`), 5 BACKLOG (`HM-006`, `019`, `020`, `030`, `031`), 1 BLOCKED (`HM-018`), 1 DEFERRED (`HM-005`).
 
 | Roadmap phase | Status | Key open items |
 |---|---|---|
@@ -16,7 +22,7 @@
 | 3. Public website | **Built** (`HM-028` DONE; `HM-008`/`HM-009` in progress) | Content and accessibility acceptance, SEO; `HM-031` rate limiting/bot protection (P0 before launch) |
 | 4. Authentication & permissions | **Done locally** (`HM-010`–`012`) | `HM-030` applicant MFA enrolment UI; permission-matrix test suite (SEC-11) |
 | 5. Applicants & documents | **Done locally** (`HM-013`, `HM-014`, `HM-027`) | Retention policy (legal); presigned browser uploads not built (API streams uploads) |
-| 6. Appointment engine | **Conditionally complete** (`HM-015`–`017`) | Webhook replay tests; live Google Calendar/Meet |
+| 6. Appointment engine | **Conditionally complete** (`HM-015`–`017`; `HM-032`/`034` in review) | Webhook replay tests; live Google Calendar/Meet (meeting links are mock); staff screen for manual meeting links |
 | 7. Testing & hardening | **Mostly not started** | `HM-018` blocked; `HM-019` restore/rollback drills; load testing; signed risk acceptance |
 | 8. Production launch | **Not started** | `HM-020` launch checklist; owner go-live |
 
@@ -76,12 +82,13 @@
    - choose the domain and move DNS to Route 53;
    - approve WP-AWS-02L/03L, starting with an owner-reviewed `terraform plan`.
 2. **Owner and legal/MARA counsel:** LBV-08–14 and ADR-012 (including APP 5/APP 8 disclosures for CloudFront, Google and any CAPTCHA) before any real data.
-3. **Owner:** review the draft website wording and case-status texts (`docs/17` §5); decide whether to push local `main` to GitHub.
+3. **Owner:** review the draft website wording and case-status texts (`docs/17` §5); review `HM-032`–`034`; decide on a Google Workspace account for real Meet links.
 4. **Local work that needs no approval:**
    - `HM-031` application-level rate limiting;
    - `HM-030` applicant MFA enrolment UI;
    - Phase 7 permission-matrix tests (SEC-11);
-   - webhook replay tests (Phase 6).
+   - webhook replay tests (Phase 6);
+   - staff "Meeting link" field using the existing override endpoint, and an "updated meeting details" email.
 
 ## Update log
 - 2026-11-29 (WP13C Notification Security & Reminder Reliability Remediation): Remediated all findings from WP13B audit: DEF-WP13-03 (strict URL scheme validation in `validate_email_url` rejecting non-HTTP/HTTPS URLs like `javascript:`, `data:`, `file:`, `vbscript:`, and control characters across all 7 email templates before HTML escaping); DEF-WP13-04 (reminder annulment via `cancel_appointment_reminders` when rescheduling to <= 24 hours from appointment start); DEF-WP13-01 & DEF-WP13-02 (documented at-least-once delivery semantics in `docs/02` §12.3 and `docs/08` §13, explaining `SKIP LOCKED` limitations over external email providers, and recorded stale `SENDING` job recovery requirements). Full verification: 72/72 backend pytest tests (17/17 in WP13 suite), 67/67 frontend Vitest tests, `ruff check` (clean), `ruff format` (clean, 92 files), `mypy` (94 files, 0 errors), Next.js `typecheck`, ESLint, and production build (58 routes). Phase 1 Exit Gate remains `BLOCKED`; $0 AWS spend.
