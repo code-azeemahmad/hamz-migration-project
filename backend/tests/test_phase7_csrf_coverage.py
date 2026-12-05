@@ -142,3 +142,11 @@ def test_deployed_settings_reject_non_production_origins(origins: list[str]) -> 
 def test_deployed_settings_accept_https_production_origin() -> None:
     settings = Settings(**_DEPLOYED, allowed_origins=["https://www.example.invalid"])
     assert settings.allowed_origins == ["https://www.example.invalid"]
+
+
+# --- response hardening (HM-036) ---------------------------------------------------------
+def test_api_responses_are_never_cacheable(client) -> None:  # type: ignore[no-untyped-def]
+    for path in ("/api/v1/health", "/api/v1/public/meta", "/api/v1/auth/me"):
+        res = client.get(path)
+        assert "no-store" in res.headers["cache-control"], path
+        assert res.headers["x-content-type-options"] == "nosniff"
