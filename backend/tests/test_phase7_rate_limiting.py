@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import create_engine, func, select, text
@@ -257,7 +258,7 @@ def test_rate_limits_cannot_be_disabled_in_production() -> None:
             allowed_origins=["https://example.invalid"],
             email_provider_mode="ses",
             database_url="postgresql+psycopg://u:p@db/hamz",
-            local_encryption_key="QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU=",
+            local_encryption_key=Fernet.generate_key().decode(),
             cookie_secure=True,
             storage_backend="s3",
             s3_document_bucket="bucket",
