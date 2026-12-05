@@ -77,6 +77,68 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  e2e-browser:
+    name: Browser E2E, CSP & Accessibility (Playwright)
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-ci]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hamz_test
+          POSTGRES_USER: hamz_migration
+          POSTGRES_PASSWORD: hamz_migration_local_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U hamz_migration -d hamz_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Backend virtualenv (used by the Playwright stack)
+        run: |
+          python -m venv backend/.venv
+          backend/.venv/bin/pip install --upgrade pip
+          backend/.venv/bin/pip install -e "backend[dev]"
+      - name: Bootstrap hamz_app role on hamz_test
+        env:
+          MIGRATION_DATABASE_URL: postgresql://hamz_migration:hamz_migration_local_only@localhost:5432/hamz_test
+        run: |
+          backend/.venv/bin/python -c "
+          import os, psycopg
+          with psycopg.connect(os.environ['MIGRATION_DATABASE_URL'], autocommit=True) as conn:
+              conn.execute(\"DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hamz_app') THEN CREATE ROLE hamz_app LOGIN PASSWORD 'hamz_app_local_only'; END IF; END \$\$;\")
+              conn.execute('GRANT CONNECT ON DATABASE hamz_test TO hamz_app;')
+              conn.execute('GRANT USAGE ON SCHEMA public TO hamz_app;')
+              conn.execute('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO hamz_app;')
+              conn.execute('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO hamz_app;')
+          "
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Playwright (builds, starts FastAPI :8001 and Next :3101 on hamz_test)
+        working-directory: frontend
+        run: npm run test:e2e
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-test-results
+          path: frontend/test-results
+          retention-days: 7
+
   security-scans:
     name: Secret, SAST & Dependency/Container Scans
     runs-on: ubuntu-latest
