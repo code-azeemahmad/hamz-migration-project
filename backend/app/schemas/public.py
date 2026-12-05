@@ -35,6 +35,9 @@ class PublicEnquiryCreateRequest(BaseModel):
     message: str = Field(min_length=10, max_length=2000)
     source_page: str | None = Field(default="/contact", max_length=255)
     consent_accepted: bool = Field(description="Explicit APP 5 privacy consent flag.")
+    # HM-031 bot signals: must stay empty / be set by the browser when the form is shown.
+    website: str | None = Field(default=None, max_length=200)
+    form_started_at: int | None = Field(default=None, ge=0, description="Epoch ms.")
 
 
 class PublicEnquiryCreateResponse(BaseModel):
@@ -99,6 +102,9 @@ class PublicAssessmentCreateRequest(BaseModel):
         description="Applicant understands this is not an automated eligibility determination."
     )
     consent_accepted: bool = Field(description="Explicit APP 5 privacy consent flag.")
+    # HM-031 bot signals: must stay empty / be set by the browser when the form is shown.
+    website: str | None = Field(default=None, max_length=200)
+    form_started_at: int | None = Field(default=None, ge=0, description="Epoch ms.")
 
 
 class PublicAssessmentCreateResponse(BaseModel):

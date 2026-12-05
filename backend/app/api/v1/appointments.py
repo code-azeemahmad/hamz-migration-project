@@ -26,6 +26,7 @@ from app.schemas.appointments import (
     ExternalCalendarConnectionResponse,
     SlotSearchResponse,
 )
+from app.security.rate_limit import RateLimiter
 from app.security.rbac import (
     AuthenticatedPrincipal,
     require_csrf,
@@ -106,6 +107,7 @@ def book_appointment(
     _: Annotated[AuthenticatedPrincipal, Depends(require_csrf)],
     db: Annotated[Session, Depends(get_db)],
 ) -> AppointmentResponse:
+    RateLimiter(db).hit(("booking:user", str(principal.user.id)))
     service = AppointmentService(db)
     return service.book_appointment(payload, principal)
 

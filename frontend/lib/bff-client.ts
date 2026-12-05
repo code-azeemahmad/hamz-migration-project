@@ -426,6 +426,8 @@ export interface BffPublicEnquiryPayload {
   message: string;
   source_page?: string;
   consent_accepted: boolean;
+  website?: string;
+  form_started_at?: number;
 }
 
 export interface BffPublicAssessmentPayload {
@@ -439,6 +441,8 @@ export interface BffPublicAssessmentPayload {
   source_page?: string;
   eligibility_disclaimer_acknowledged: boolean;
   consent_accepted: boolean;
+  website?: string;
+  form_started_at?: number;
 }
 
 export interface BffPublicSubmissionResponse {

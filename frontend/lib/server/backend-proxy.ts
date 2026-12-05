@@ -205,6 +205,10 @@ export async function proxyBackendRequest(
     nextRes.headers.set("Pragma", "no-cache");
     nextRes.headers.set("Expires", "0");
 
+    // Forward rate-limit hints (HM-031) so clients can back off.
+    const retryAfter = backendRes.headers.get("retry-after");
+    if (retryAfter) nextRes.headers.set("Retry-After", retryAfter);
+
     // Forward Set-Cookie headers from FastAPI
     // Modern fetch provides getSetCookie(), fallback to get("set-cookie")
     if (typeof backendRes.headers.getSetCookie === "function") {

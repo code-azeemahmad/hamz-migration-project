@@ -1,10 +1,13 @@
+from datetime import UTC, datetime
 from typing import Annotated
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.models.enums import EnquiryStatus
 from app.repositories.appointment_repo import AppointmentRepository
 from app.repositories.enquiry_repo import EnquiryRepository
 from app.schemas.public import (
@@ -15,6 +18,7 @@ from app.schemas.public import (
     PublicEnquiryCreateResponse,
     PublicMetaResponse,
 )
+from app.security.rate_limit import RateLimiter, client_ip, is_probable_bot
 from app.services.enquiry_service import EnquiryService
 from app.services.scheduling_service import SchedulingService
 
@@ -43,8 +47,17 @@ def list_consultation_types(
 @router.post("/enquiries", response_model=PublicEnquiryCreateResponse, status_code=201)
 def create_public_enquiry(
     payload: PublicEnquiryCreateRequest,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> PublicEnquiryCreateResponse:
+    RateLimiter(db).hit(
+        ("public_form:ip", client_ip(request)), ("public_form:email", str(payload.email))
+    )
+    if is_probable_bot(payload.website, payload.form_started_at):
+        # Decoy success: nothing is stored and the bot learns nothing.
+        return PublicEnquiryCreateResponse(
+            id=uuid4(), status=EnquiryStatus.NEW.value, created_at=datetime.now(UTC)
+        )
     service = EnquiryService(EnquiryRepository(db))
     enquiry = service.submit_public_enquiry(payload)
     return PublicEnquiryCreateResponse(
@@ -57,8 +70,19 @@ def create_public_enquiry(
 @router.post("/assessments", response_model=PublicAssessmentCreateResponse, status_code=201)
 def create_public_assessment(
     payload: PublicAssessmentCreateRequest,
+    request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> PublicAssessmentCreateResponse:
+    RateLimiter(db).hit(
+        ("public_form:ip", client_ip(request)), ("public_form:email", str(payload.email))
+    )
+    if is_probable_bot(payload.website, payload.form_started_at):
+        return PublicAssessmentCreateResponse(
+            id=uuid4(),
+            assessment_id=uuid4(),
+            status=EnquiryStatus.NEW.value,
+            created_at=datetime.now(UTC),
+        )
     service = EnquiryService(EnquiryRepository(db))
     enquiry, assessment = service.submit_public_assessment(payload)
     return PublicAssessmentCreateResponse(

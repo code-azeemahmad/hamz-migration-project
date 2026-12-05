@@ -53,3 +53,14 @@ from app.main import create_app  # noqa: E402
 def client() -> TestClient:
     app = create_app()
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _rate_limits_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HM-031: the suite shares one TestClient address ("testclient") across hundreds of
+    requests and the database persists between runs, so request rate limits are off by default
+    on the cached runtime settings. tests/test_phase7_rate_limiting.py switches them back on.
+    Settings objects built explicitly in tests are unaffected."""
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "rate_limit_enabled", False)

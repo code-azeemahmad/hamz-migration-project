@@ -24,6 +24,7 @@ from app.schemas.auth import (
     RegisterApplicantResponse,
 )
 from app.security.audit import AuditService
+from app.security.rate_limit import RateLimiter, client_ip
 from app.security.rbac import (
     AuthenticatedPrincipal,
     get_current_user,
@@ -68,6 +69,7 @@ def register_applicant(
     db: Annotated[Session, Depends(get_db)],
 ) -> RegisterApplicantResponse:
     ip_raw = request.client.host if request.client else None
+    RateLimiter(db).hit(("register:ip", client_ip(request)), ("register:email", str(payload.email)))
     user, applicant, _ = AuthService(db).register_applicant(payload, ip_raw=ip_raw)
     return RegisterApplicantResponse(
         user_id=user.id,
@@ -84,6 +86,7 @@ def verify_email(
     db: Annotated[Session, Depends(get_db)],
 ) -> MessageResponse:
     ip_raw = request.client.host if request.client else None
+    RateLimiter(db).hit(("token_redeem:ip", client_ip(request)))
     AuthService(db).verify_email(raw_token=payload.token, ip_raw=ip_raw)
     return MessageResponse(message="Email verified successfully.")
 
@@ -238,6 +241,10 @@ def request_password_reset(
     db: Annotated[Session, Depends(get_db)],
 ) -> MessageResponse:
     ip_raw = request.client.host if request.client else None
+    RateLimiter(db).hit(
+        ("password_reset:ip", client_ip(request)),
+        ("password_reset:email", str(payload.email)),
+    )
     AuthService(db).request_password_reset(email=payload.email, ip_raw=ip_raw)
     return MessageResponse(
         message="If an account matches that email, a password reset link has been queued."
@@ -251,6 +258,7 @@ def confirm_password_reset(
     db: Annotated[Session, Depends(get_db)],
 ) -> MessageResponse:
     ip_raw = request.client.host if request.client else None
+    RateLimiter(db).hit(("token_redeem:ip", client_ip(request)))
     AuthService(db).confirm_password_reset(
         raw_token=payload.token,
         new_password=payload.new_password,

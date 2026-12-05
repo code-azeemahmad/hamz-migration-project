@@ -206,3 +206,25 @@ def test_public_endpoints_with_postgres() -> None:
     )
     assert enquiry.status_code == 201
     assert enquiry.json()["status"] == "NEW"
+
+
+def test_latest_migration_rolls_back_one_step_and_reapplies() -> None:
+    """Phase 7 rollback drill (HM-019): undo exactly the newest revision, then re-apply."""
+    cfg = _alembic_config()
+    command.upgrade(cfg, "head")
+    command.downgrade(cfg, "-1")
+    command.upgrade(cfg, "head")
+
+
+def test_rate_limit_events_is_insert_delete_only_for_app_role() -> None:
+    """HM-031: the runtime role may count, insert and prune rows but never rewrite them."""
+    assert APP_URL is not None
+    engine = create_engine(APP_URL, future=True)
+    with engine.connect() as conn:
+        conn.execute(
+            text("INSERT INTO rate_limit_events (bucket, key_hash) VALUES ('test:bucket', :h)"),
+            {"h": "0" * 64},
+        )
+        with pytest.raises(ProgrammingError):
+            conn.execute(text("UPDATE rate_limit_events SET bucket = 'x'"))
+        conn.rollback()

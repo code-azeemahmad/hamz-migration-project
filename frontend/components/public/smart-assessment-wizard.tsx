@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Container } from "@/components/ui/container";
 import { controlClass, labelTextClass } from "@/components/ui/field";
+import { HoneypotField, useBotTrap } from "@/components/public/bot-trap";
 import { bffClient } from "@/lib/bff-client";
 import { ASSESSMENT_AREAS } from "@/lib/mock-data/prototype-data";
 import {
@@ -84,6 +85,7 @@ const STEP_LABELS = [
 ];
 
 export function SmartAssessmentWizard() {
+  const botTrap = useBotTrap();
   const [step, setStep] = useState(1);
   const [formData, setFormData] = useState<SmartAssessmentFormData>(INITIAL_DATA);
   const [errors, setErrors] = useState<FormFieldErrors<SmartAssessmentFormData>>({});
@@ -150,6 +152,7 @@ export function SmartAssessmentWizard() {
       source_page: "/smart-assessment",
       eligibility_disclaimer_acknowledged: formData.privacyAcknowledged,
       consent_accepted: formData.consentToContact,
+      ...botTrap.payload(),
     });
     setSubmitting(false);
     if (res.error || !res.data) {
@@ -266,7 +269,8 @@ export function SmartAssessmentWizard() {
             </CardContent>
           </Card>
         ) : (
-          <form onSubmit={handleSubmit} noValidate>
+          <form onSubmit={handleSubmit} noValidate className="relative">
+            <HoneypotField id="assessmentWebsite" value={botTrap.website} onChange={botTrap.setWebsite} />
             <Card className="bg-white">
               <CardHeader className="border-b border-[var(--hm-border-subtle)]">
                 <h2

@@ -67,6 +67,19 @@ class Settings(BaseSettings):
     lockout_cooldown_minutes: int = Field(default=15, ge=1, le=120)
     ip_rate_limit_max_attempts: int = Field(default=20, ge=5, le=200)
     ip_rate_limit_window_minutes: int = Field(default=15, ge=1, le=120)
+    rate_limit_enabled: bool = Field(
+        default=True,
+        description=(
+            "Postgres-backed request rate limits (HM-031 / SEC-08). May be disabled only in "
+            "local/test (e.g. for load tests); always on in staging/production."
+        ),
+    )
+    bot_min_form_fill_seconds: int = Field(
+        default=3,
+        ge=0,
+        le=60,
+        description="Public-form submissions faster than this get a decoy success (HM-031).",
+    )
     require_applicant_mfa: bool = False
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict"] = "lax"
@@ -177,6 +190,8 @@ class Settings(BaseSettings):
                     )
             if self.api_docs_enabled:
                 raise ValueError("API docs must not be enabled outside local/test.")
+            if not self.rate_limit_enabled:
+                raise ValueError("rate_limit_enabled must be True outside local/test.")
             if self.admin_sweep_endpoints_enabled:
                 raise ValueError("Admin sweep endpoints must not be enabled outside local/test.")
             if self.email_provider_mode != "ses":

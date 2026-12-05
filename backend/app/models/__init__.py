@@ -33,8 +33,10 @@ from app.models.identity import (
 )
 from app.models.intake import Applicant, Assessment, ConsentRecord, Enquiry
 from app.models.operations import AuditLog, BackgroundJob, Message, Notification
+from app.models.rate_limit import RateLimitEvent
 
 __all__ = [
+    "RateLimitEvent",
     "Applicant",
     "Appointment",
     "AppointmentEvent",

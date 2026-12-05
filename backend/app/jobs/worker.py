@@ -22,6 +22,7 @@ from app.repositories.appointment_repo import AppointmentRepository
 from app.repositories.notification_repo import NotificationRepository
 from app.scanner.guardduty import GuardDutyVerdictReader, VerdictReader
 from app.security.encryption import LocalFernetEncryptor, SecretEncryptor
+from app.security.rate_limit import RateLimiter
 from app.services.document_service import DocumentService
 from app.services.notification_service import NotificationService
 from app.storage.factory import get_storage
@@ -300,10 +301,12 @@ class BackgroundJobRunner:
         reminders_count = self.process_reminders(max_reminders=max_reminders, now=current_time)
         jobs_count = self.process_batch(max_jobs=max_jobs, now=current_time)
         scans_resolved = self.process_pending_scans(now=current_time)
+        rate_limit_rows_pruned = RateLimiter(self._db).prune(now=current_time)
         return {
             "reminders_processed": reminders_count,
             "jobs_processed": jobs_count,
             "scans_resolved": scans_resolved,
+            "rate_limit_rows_pruned": rate_limit_rows_pruned,
         }
 
     # -------------------------------------------------------------------------
