@@ -5,6 +5,9 @@
 #   ORIGIN_HOST            origin.<domain>, the CloudFront origin domain name
 #   ACME_EMAIL             certificate contact address
 #   ORIGIN_VERIFY_SECRET   value of the X-Origin-Verify header CloudFront adds
+#   ROUTE53_ZONE_ID        Route 53 hosted zone of the site domain (Terraform). Set
+#                          explicitly: finding the zone through DNS failed on a delegated
+#                          subdomain while the VPC resolver still held an old negative answer.
 # Route 53 credentials come from the EC2 instance role (IMDSv2, hop limit 2).
 {
 	email {$ACME_EMAIL}
@@ -19,7 +22,10 @@
 
 {$ORIGIN_HOST} {
 	tls {
-		dns route53
+		dns route53 {
+			hosted_zone_id {$ROUTE53_ZONE_ID}
+		}
+		resolvers 1.1.1.1 8.8.8.8
 	}
 
 	# Requests that did not come through our CloudFront distribution are refused.

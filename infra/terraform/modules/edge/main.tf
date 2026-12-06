@@ -66,6 +66,13 @@ resource "aws_ssm_parameter" "origin_host" {
   value = local.origin_host
 }
 
+# Caddy's DNS-01 challenge writes to this zone directly (deploy/caddy/Caddyfile).
+resource "aws_ssm_parameter" "route53_zone_id" {
+  name  = "/hamz/prod/caddy/ROUTE53_ZONE_ID"
+  type  = "String"
+  value = aws_route53_zone.main.zone_id
+}
+
 data "aws_cloudfront_cache_policy" "disabled" {
   name = "Managed-CachingDisabled"
 }
