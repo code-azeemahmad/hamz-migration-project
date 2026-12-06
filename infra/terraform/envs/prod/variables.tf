@@ -52,3 +52,9 @@ variable "cloudtrail_retention_days" {
   type        = number
   default     = 365
 }
+
+variable "github_oidc_subject_prefix" {
+  description = "Exact OIDC 'sub' prefix for the repository. GitHub's immutable subjects look like repo:<owner>@<owner_id>/<repo>@<repo_id>; read it with: gh api repos/<owner>/<repo>/actions/oidc/customization/sub (sub_claim_prefix). null = repo:<github_repository>."
+  type        = string
+  default     = null
+}

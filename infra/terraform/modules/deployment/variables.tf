@@ -25,3 +25,8 @@ variable "kms_key_arn" {
   description = "Application KMS key; encrypts the short-lived image-pull token in Parameter Store."
   type        = string
 }
+
+variable "github_oidc_subject_prefix" {
+  description = "OIDC 'sub' prefix GitHub issues for the repository. With immutable subjects (GitHub API actions/oidc/customization/sub) it is repo:<owner>@<owner_id>/<repo>@<repo_id>."
+  type        = string
+}

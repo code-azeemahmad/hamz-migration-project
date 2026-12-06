@@ -13,8 +13,9 @@ resource "aws_db_parameter_group" "pg16" {
   family = "postgres16"
 
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot" # static parameter; matches what RDS stores (no drift)
   }
   # Statement text can contain applicant data: keep statement logging off.
   parameter {
