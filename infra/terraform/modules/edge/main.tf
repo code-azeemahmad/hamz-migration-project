@@ -11,7 +11,7 @@ resource "aws_route53_record" "origin" {
   name    = local.origin_host
   type    = "A"
   ttl     = 300
-  records = [aws_eip.app.public_ip]
+  records = [var.origin_ip]
 }
 
 resource "aws_acm_certificate" "viewer" {
@@ -56,7 +56,7 @@ resource "random_password" "origin_verify" {
 resource "aws_ssm_parameter" "origin_verify" {
   name   = "/hamz/prod/caddy/ORIGIN_VERIFY_SECRET"
   type   = "SecureString"
-  key_id = aws_kms_key.main.arn
+  key_id = var.kms_key_arn
   value  = random_password.origin_verify.result
 }
 
@@ -86,7 +86,7 @@ resource "aws_cloudfront_distribution" "main" {
   enabled         = true
   is_ipv6_enabled = true
   http_version    = "http2and3"
-  comment         = "${local.name} (ODR-008)"
+  comment         = "${var.name} (ODR-008)"
   aliases         = [var.domain_name, "www.${var.domain_name}"]
   price_class     = "PriceClass_All" # flat-rate plans include all edge locations
 
@@ -164,4 +164,8 @@ resource "aws_route53_record" "www" {
     zone_id                = aws_cloudfront_distribution.main.hosted_zone_id
     evaluate_target_health = false
   }
+}
+
+locals {
+  origin_host = "origin.${var.domain_name}"
 }
