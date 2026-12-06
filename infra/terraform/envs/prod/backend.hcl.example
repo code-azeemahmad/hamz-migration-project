@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) after ../../bootstrap is applied.
+bucket       = "hamz-prod-tfstate-<account-id>"
+key          = "prod/terraform.tfstate"
+region       = "ap-southeast-2"
+encrypt      = true
+kms_key_id   = "alias/hamz-tfstate"
+use_lockfile = true

@@ -6,6 +6,75 @@
 > below §0 are the earlier Phase 1 analysis. Fargate, ALB, NAT, Multi-AZ and a
 > separate staging account are now the **growth path**, not the baseline.
 
+## 0A. Verified cost model (AWS Price List API, 2026-12-06)
+
+- **Source:** `aws pricing get-products`, queried 2026-12-06 from account `2681····1408`, for Sydney On-Demand prices.
+- **Basis:** 730 hours a month. Prices exclude tax (GST may apply to an Australian billing address).
+- **Not free:** this account is not on the AWS FREE plan (it returns no free-plan state), so **no free-tier credit is assumed**. The exceptions are AWS's always-free allowances that are noted in the table.
+- **Supersedes** the indicative figures in §0 below.
+
+### 0A.1 Unit prices used
+
+| Item | Unit price (USD) |
+|---|---|
+| EC2 t4g.small, Linux | 0.0212 / h |
+| EC2 t4g.medium, Linux | 0.0424 / h |
+| EBS gp3 | 0.096 / GB-month (3,000 IOPS and 125 MB/s included) |
+| EBS snapshots | 0.055 / GB-month |
+| Public IPv4 (Elastic IP, in use or idle) | 0.005 / h |
+| RDS db.t4g.micro PostgreSQL Single-AZ | 0.025 / h |
+| RDS gp3 storage | 0.138 / GB-month |
+| RDS backup above the free allocation | 0.095 / GB-month (free up to the provisioned storage size) |
+| KMS customer-managed key | 1.00 / key-month |
+| Secrets Manager secret | 0.40 / secret-month |
+| S3 Standard | 0.025 / GB-month (first 50 TB) |
+| GuardDuty Malware Protection for S3 | 0.000242 / object; data scanned free for the first 1 GB, then 0.102 / GB |
+| CloudWatch Logs | ingest 0.67 / GB (Standard); storage 0.033 / GB-month |
+| Route 53 hosted zone | 0.50 / month (first 25) |
+| SES outbound | 0.0001 / recipient (0.10 per 1,000) |
+
+### 0A.2 Monthly recurring estimate (synthetic acceptance and early production)
+
+| Line | Assumption | USD/month |
+|---|---|---|
+| EC2 t4g.small | 730 h, standard credits (no surplus charges) | 15.48 |
+| EBS gp3 root | 30 GB | 2.88 |
+| EBS snapshots | weekly ×4 retained, about 10 GB incremental | 0.55 |
+| Public IPv4 | 1 Elastic IP | 3.65 |
+| RDS db.t4g.micro | 730 h, Single-AZ | 18.25 |
+| RDS storage | 20 GB gp3 | 2.76 |
+| RDS backups and 7-day PITR | within the free allocation (≤ 20 GB) | 0.00 |
+| KMS | data key + Terraform-state key | 2.00 |
+| Secrets Manager | RDS master secret (break-glass) | 0.40 |
+| S3 | documents (≤ 5 GB), CloudTrail logs, state, requests | 0.30 |
+| GuardDuty Malware Protection | about 2,000 objects and 4 GB scanned | 0.80 |
+| CloudWatch Logs | about 2 GB ingested, 30-day retention | 1.40 |
+| CloudWatch metrics and alarms | 2 custom metrics, 8 alarms; budgeted as if not covered by the always-free allowance | 1.40 |
+| CloudTrail | first management-events trail (no event charge); S3 storage above | 0.00 |
+| SES | about 1,000 emails | 0.10 |
+| Route 53 | 1 zone plus queries | 0.60 |
+| CloudFront flat-rate **Free** plan | **eligibility not yet verified** | 0.00 |
+| Data transfer | origin → CloudFront is free; GHCR pulls are inbound | 0.00 |
+| GHCR (GitHub) | private package storage and transfer; **check the GitHub billing page**, not part of the AWS bill | not on the AWS bill |
+| **Total** | | **≈ 50.57** |
+
+### 0A.3 Scenarios
+
+| Scenario | Change | USD/month | Within US$60? |
+|---|---|---|---|
+| Baseline (above) | n/a | ≈ 50.57 | Yes, about US$9.43 headroom |
+| CloudFront Free plan **not eligible**, Pro plan needed | +15.00 | ≈ 65.57 | **No: owner approval required** |
+| t4g.medium instead of t4g.small | +15.48 | ≈ 66.05 | **No: owner approval required** (not proposed; memory evidence shows t4g.small suffices) |
+| Both of the above | +30.48 | ≈ 81.05 | **No** |
+| Log spike: 10 GB ingested | +5.36 | ≈ 55.93 | Yes |
+| RDS storage autoscaled to the 50 GB cap | +4.14 | ≈ 54.71 | Yes |
+| Upload spike: 10,000 objects and 10 GB scanned | +2.55 | ≈ 53.12 | Yes |
+| All three spikes at once | +12.05 | ≈ 62.62 | **No:** the forecast budget alert fires |
+
+- **Initial provisioning (one-off):** no upfront charges. Resources bill from creation, and the first month is prorated. ACM certificates are free.
+- **AWS Budgets only send alerts; they are not a spending cap.**
+- **Spend-limit SCPs exist in this organisation but do not apply to it.** The policies named `BudgetsSpendLimitDeny*` are SCPs, and SCPs never restrict the management account.
+
 ## 0. ODR-008 lean baseline (Sydney, `ap-southeast-2`)
 
 | Component | Choice | USD/month |

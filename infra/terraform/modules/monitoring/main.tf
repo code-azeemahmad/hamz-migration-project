@@ -1,32 +1,4 @@
-# Cost guardrail, audit trail, backups, logs, alarms, patching (ODR-008).
-
-# --- Budget: alerts at 50/80/100% actual and 100% forecast of US$60 ---
-resource "aws_budgets_budget" "monthly" {
-  name         = "${local.name}-monthly"
-  budget_type  = "COST"
-  limit_amount = tostring(var.monthly_budget_usd)
-  limit_unit   = "USD"
-  time_unit    = "MONTHLY"
-
-  dynamic "notification" {
-    for_each = [50, 80, 100]
-    content {
-      comparison_operator        = "GREATER_THAN"
-      threshold                  = notification.value
-      threshold_type             = "PERCENTAGE"
-      notification_type          = "ACTUAL"
-      subscriber_email_addresses = var.alert_emails
-    }
-  }
-
-  notification {
-    comparison_operator        = "GREATER_THAN"
-    threshold                  = 100
-    threshold_type             = "PERCENTAGE"
-    notification_type          = "FORECASTED"
-    subscriber_email_addresses = var.alert_emails
-  }
-}
+# Logs, audit trail, host snapshots, alarms and OS patching (ODR-008).
 
 # --- Application logs (Docker awslogs driver). Logs never contain document content,
 # message bodies or secrets (docs/12). ---
@@ -37,7 +9,7 @@ resource "aws_cloudwatch_log_group" "app" {
 
 # --- CloudTrail: first management-events trail is free; S3 storage only ---
 resource "aws_s3_bucket" "trail" {
-  bucket = "${local.name}-cloudtrail-${var.aws_account_id}"
+  bucket = "${var.name}-cloudtrail-${var.account_id}"
 }
 
 resource "aws_s3_bucket_public_access_block" "trail" {
@@ -72,13 +44,13 @@ data "aws_iam_policy_document" "trail_bucket" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:cloudtrail:${local.region}:${var.aws_account_id}:trail/${local.name}"]
+      values   = ["arn:aws:cloudtrail:${var.region}:${var.account_id}:trail/${var.name}"]
     }
   }
   statement {
     sid       = "AWSCloudTrailWrite"
     actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.trail.arn}/AWSLogs/${var.aws_account_id}/*"]
+    resources = ["${aws_s3_bucket.trail.arn}/AWSLogs/${var.account_id}/*"]
     principals {
       type        = "Service"
       identifiers = ["cloudtrail.amazonaws.com"]
@@ -91,7 +63,7 @@ data "aws_iam_policy_document" "trail_bucket" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:aws:cloudtrail:${local.region}:${var.aws_account_id}:trail/${local.name}"]
+      values   = ["arn:aws:cloudtrail:${var.region}:${var.account_id}:trail/${var.name}"]
     }
   }
 }
@@ -102,7 +74,7 @@ resource "aws_s3_bucket_policy" "trail" {
 }
 
 resource "aws_cloudtrail" "main" {
-  name                          = local.name
+  name                          = var.name
   s3_bucket_name                = aws_s3_bucket.trail.id
   is_multi_region_trail         = true
   include_global_service_events = true
@@ -122,7 +94,7 @@ data "aws_iam_policy_document" "dlm_trust" {
 }
 
 resource "aws_iam_role" "dlm" {
-  name               = "${local.name}-dlm"
+  name               = "${var.name}-dlm"
   assume_role_policy = data.aws_iam_policy_document.dlm_trust.json
 }
 
@@ -132,7 +104,7 @@ resource "aws_iam_role_policy_attachment" "dlm" {
 }
 
 resource "aws_dlm_lifecycle_policy" "host" {
-  description        = "${local.name} weekly host volume snapshots"
+  description        = "${var.name} weekly host volume snapshots"
   execution_role_arn = aws_iam_role.dlm.arn
   state              = "ENABLED"
 
@@ -155,7 +127,7 @@ resource "aws_dlm_lifecycle_policy" "host" {
 
 # --- Alarms -> SNS email ---
 resource "aws_sns_topic" "alerts" {
-  name              = "${local.name}-alerts"
+  name              = "${var.name}-alerts"
   kms_master_key_id = "alias/aws/sns"
 }
 
@@ -168,36 +140,36 @@ resource "aws_sns_topic_subscription" "alerts" {
 
 # Automatic recovery onto healthy hardware if the underlying host fails (free).
 resource "aws_cloudwatch_metric_alarm" "host_system_check" {
-  alarm_name          = "${local.name}-host-system-check"
+  alarm_name          = "${var.name}-host-system-check"
   namespace           = "AWS/EC2"
   metric_name         = "StatusCheckFailed_System"
-  dimensions          = { InstanceId = aws_instance.app.id }
+  dimensions          = { InstanceId = var.instance_id }
   statistic           = "Maximum"
   period              = 60
   evaluation_periods  = 2
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  alarm_actions       = ["arn:aws:automate:${local.region}:ec2:recover", aws_sns_topic.alerts.arn]
+  alarm_actions       = ["arn:aws:automate:${var.region}:ec2:recover", aws_sns_topic.alerts.arn]
 }
 
 resource "aws_cloudwatch_metric_alarm" "host_instance_check" {
-  alarm_name          = "${local.name}-host-instance-check"
+  alarm_name          = "${var.name}-host-instance-check"
   namespace           = "AWS/EC2"
   metric_name         = "StatusCheckFailed_Instance"
-  dimensions          = { InstanceId = aws_instance.app.id }
+  dimensions          = { InstanceId = var.instance_id }
   statistic           = "Maximum"
   period              = 60
   evaluation_periods  = 3
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
-  alarm_actions       = ["arn:aws:automate:${local.region}:ec2:reboot", aws_sns_topic.alerts.arn]
+  alarm_actions       = ["arn:aws:automate:${var.region}:ec2:reboot", aws_sns_topic.alerts.arn]
 }
 
 resource "aws_cloudwatch_metric_alarm" "host_cpu_credits" {
-  alarm_name          = "${local.name}-host-cpu-credits-low"
+  alarm_name          = "${var.name}-host-cpu-credits-low"
   namespace           = "AWS/EC2"
   metric_name         = "CPUCreditBalance"
-  dimensions          = { InstanceId = aws_instance.app.id }
+  dimensions          = { InstanceId = var.instance_id }
   statistic           = "Minimum"
   period              = 300
   evaluation_periods  = 3
@@ -207,10 +179,10 @@ resource "aws_cloudwatch_metric_alarm" "host_cpu_credits" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "host_memory" {
-  alarm_name          = "${local.name}-host-memory-high"
+  alarm_name          = "${var.name}-host-memory-high"
   namespace           = "HAMZ/Host"
   metric_name         = "mem_used_percent"
-  dimensions          = { InstanceId = aws_instance.app.id }
+  dimensions          = { InstanceId = var.instance_id }
   statistic           = "Average"
   period              = 300
   evaluation_periods  = 3
@@ -221,10 +193,10 @@ resource "aws_cloudwatch_metric_alarm" "host_memory" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "db_storage" {
-  alarm_name          = "${local.name}-db-free-storage-low"
+  alarm_name          = "${var.name}-db-free-storage-low"
   namespace           = "AWS/RDS"
   metric_name         = "FreeStorageSpace"
-  dimensions          = { DBInstanceIdentifier = aws_db_instance.main.identifier }
+  dimensions          = { DBInstanceIdentifier = var.db_identifier }
   statistic           = "Minimum"
   period              = 300
   evaluation_periods  = 2
@@ -234,10 +206,10 @@ resource "aws_cloudwatch_metric_alarm" "db_storage" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "db_cpu" {
-  alarm_name          = "${local.name}-db-cpu-high"
+  alarm_name          = "${var.name}-db-cpu-high"
   namespace           = "AWS/RDS"
   metric_name         = "CPUUtilization"
-  dimensions          = { DBInstanceIdentifier = aws_db_instance.main.identifier }
+  dimensions          = { DBInstanceIdentifier = var.db_identifier }
   statistic           = "Average"
   period              = 300
   evaluation_periods  = 3
@@ -249,7 +221,7 @@ resource "aws_cloudwatch_metric_alarm" "db_cpu" {
 # CloudFront metrics live in us-east-1, so this alarm notifies through a topic there.
 resource "aws_sns_topic" "alerts_us_east_1" {
   provider          = aws.us_east_1
-  name              = "${local.name}-alerts"
+  name              = "${var.name}-alerts"
   kms_master_key_id = "alias/aws/sns"
 }
 
@@ -263,10 +235,10 @@ resource "aws_sns_topic_subscription" "alerts_us_east_1" {
 
 resource "aws_cloudwatch_metric_alarm" "edge_5xx" {
   provider            = aws.us_east_1
-  alarm_name          = "${local.name}-edge-5xx"
+  alarm_name          = "${var.name}-edge-5xx"
   namespace           = "AWS/CloudFront"
   metric_name         = "5xxErrorRate"
-  dimensions          = { DistributionId = aws_cloudfront_distribution.main.id, Region = "Global" }
+  dimensions          = { DistributionId = var.distribution_id, Region = "Global" }
   statistic           = "Average"
   period              = 300
   evaluation_periods  = 2
@@ -278,7 +250,7 @@ resource "aws_cloudwatch_metric_alarm" "edge_5xx" {
 # --- OS patching: weekly security patches via SSM Patch Manager (reboot if needed) ---
 resource "aws_ssm_association" "patch" {
   name                = "AWS-RunPatchBaseline"
-  association_name    = "${local.name}-weekly-patch"
+  association_name    = "${var.name}-weekly-patch"
   schedule_expression = "cron(0 17 ? * SAT *)" # Sunday 03:00 AEST
   parameters = {
     Operation    = "Install"
@@ -286,6 +258,6 @@ resource "aws_ssm_association" "patch" {
   }
   targets {
     key    = "InstanceIds"
-    values = [aws_instance.app.id]
+    values = [var.instance_id]
   }
 }

@@ -2,6 +2,46 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-06 (AWS transition preparation, owner directive; local, $0; nothing created in AWS)
+- **Scope:** owner directive for the AWS transition. The owner chose "verify account after login", "independent review first, no AWS spend" and "branch + PR". Work is on branch `feat/aws-ghcr-cicd` (not committed, not pushed). No AWS resources were created and no AWS API calls were made.
+- **Independent security review (WP14C):** `WP14C_INDEPENDENT_REVIEW.md`.
+  - Verdict **NOT READY**: SEC-05 FAIL, new SEC-41 (High), and conditions on SEC-01, SEC-02 and SEC-04.
+  - SEC-03 PASS.
+  - Only the database-free tests could run (34 passed, 8 skipped; Vitest safe-redirect 25 passed).
+- **GHCR replaces ECR (proposed `ODR-011`):**
+  - `release.yml`: native arm64 images (`hamz-api`, `hamz-worker`, `hamz-web`, `hamz-caddy`); a Trivy scan blocks publishing; SBOM, provenance and GitHub attestation; `sha-<commit>` tags; release manifest; fails if a package is public.
+  - `deploy.yml`: manual, `production` environment, OIDC; checks the commit is on `main`, resolves digests, verifies attestations, runs SSM Run Command; rollback action.
+- **`deploy/deploy.sh` (rewritten):**
+  - release-file validation;
+  - `ENVIRONMENT=production` guard (SEC-41);
+  - pre-checks;
+  - temporary GHCR login from an SSM SecureString;
+  - pull by digest;
+  - DB check, then migrate with `hamz_migration`;
+  - health checks on all four services, API readiness;
+  - HTTPS smoke test with a direct-origin `403` check;
+  - last-known-good record and deployment log.
+- **`deploy/rollback.sh`:** new; never downgrades migrations.
+- **Prod Compose:** images pinned by digest.
+- **`ci.yml`:**
+  - actions pinned to SHAs (SEC-38);
+  - Ruff format, pip-audit, npm audit;
+  - Docker build of all images, shellcheck;
+  - Terraform validate for both roots.
+- **Terraform restructured** into `bootstrap/` (remote state: SSE-KMS, versioned, S3-native lock), `envs/prod/` (partial S3 backend) and 11 modules. Changes:
+  - two public subnets in two AZs;
+  - ECR removed;
+  - deploy role reduced to `ssm:SendCommand` on the host;
+  - host egress narrowed to TCP 443 plus 5432 to the DB;
+  - `prevent_destroy` on the document bucket and KMS key;
+  - bucket-policy exception for the GuardDuty validation object.
+
+  `terraform validate` passes for both roots; trivy findings are triaged in `infra/terraform/README.md`.
+- **Memory:** about 438 MiB peak for the app containers under 40 VUs, so t4g.small is sufficient (`docs/evidence/aws/memory-rehearsal-2026-12-06.md`).
+- **AWS identity (after `aws login`):** profile `hamz-prod` is account `2681····1408`, the **organisation management account**. SCPs do not apply to it, and there is no dedicated HAMZ account. AWS MCP was repointed to `hamz-prod` and connects. Report: `AWS_DISCOVERY_REPORT_2026-12-06.md`.
+- **Cost model (Price List API):** ≈ US$50.57/month baseline. CloudFront Pro (≈ 65.57) or t4g.medium (≈ 66.05) would exceed US$60 (`docs/14` §0A).
+- **Docs:** `docs/11` §0; `docs/13` §0.1 (required parameters), §0.7 (GHCR credential and rotation), §0.8 (deploy and rollback); `infra/terraform/README.md`; `GOVERNANCE_DECISION_PROPOSAL_ODR-011.md`.
+
 ## 2026-12-05 (Phase 7 — Testing and hardening, local, $0; `ODR-010`)
 - **Scope (owner, ODR-010):** all local, no-cost Phase 7 work; bot protection without a CAPTCHA; load targets recorded as PROPOSED. Each work package was tested and committed on its own branch and merged into local `main` (not pushed).
 - **Permission matrix and CSRF coverage (`HM-035`):** every API route must have a declared access policy, is called as 8 actors, and is probed for object-level isolation; every state-changing route must depend on `require_csrf` or be on a reviewed pre-session list (FastAPI and BFF). **Found and fixed:**

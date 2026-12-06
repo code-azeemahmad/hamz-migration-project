@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-04
 **Status:** `PROPOSED`. Assessment only; no fixes applied.
+**WP14C independent review (2026-12-06):** `WP14C_INDEPENDENT_REVIEW.md`. SEC-01 and SEC-02 PASS WITH CONDITIONS, SEC-03 PASS, SEC-04 PASS WITH CONDITIONS, **SEC-05 FAIL**, new **SEC-41 (High)**. Gate: NOT READY.
 **Phase 7 update (2026-12-05):** statuses below updated after the Phase 7 hardening work (local, $0). New items SEC-30 to SEC-40. Evidence: `docs/evidence/phase7/`. Residual risks for owner acceptance: `docs/evidence/phase7/risk-register.md`.
 **Scope:** Gaps between the current local implementation (`ee29f68` + uncommitted WP13C) and a production AWS deployment handling sensitive applicant data.
 **Not legal advice.** Items touching the Australian Privacy Principles, OMARA Code or retention law are flagged for qualified legal review; nothing here asserts legal compliance.
@@ -26,8 +27,8 @@
 | SEC-01 | Auth tokens in background-job payloads | **High** | G-STG | Remediated locally (WP14B); KMS pending WP-AWS-01 |
 | SEC-02 | Hard-coded localhost / wrong-path auth links | **High** | G-STG | Remediated locally (WP14B) |
 | SEC-03 | Open redirect after login | **High** | G-STG | Remediated locally (WP14B) |
-| SEC-04 | Document encryption at rest | **High** | G-STG | Open (DEF-WP11-03) |
-| SEC-05 | Encryption-key management | **High** | G-STG | Open |
+| SEC-04 | Document encryption at rest | **High** | G-STG | WP14C 2026-12-06: PASS WITH CONDITIONS (S3 SSE-KMS key-pinned; KMS-ARN validation and GuardDuty validation-object check open). Previously: Open (DEF-WP11-03) |
+| SEC-05 | Encryption-key management | **High** | G-STG | Open. WP14C 2026-12-06: **FAIL** (single static Fernet key, no rotation, no startup validation) |
 | SEC-06 | Server-side route protection (portal/admin pages) | Medium | G-PROD | Optimistic gate added (WP14B); production UI pending |
 | SEC-07 | Content Security Policy & HSTS | Medium | G-PROD | Remediated locally (Phase 7, HM-036): nonce CSP + header hardening; HSTS at Caddy |
 | SEC-08 | API rate limiting beyond login | Medium | G-PROD | Layer 2 implemented (Phase 7, HM-031); WAF layer 1 pending provisioning |
@@ -60,9 +61,10 @@
 | SEC-35 | Logical restore into a pre-configured database drops append-only REVOKEs | Medium | G-PROD | Found by drill; procedure fixed (Phase 7) |
 | SEC-36 | Unkeyed SHA-256 IP hashes in `login_attempts`/`audit_logs` | Low | G-PROD | Open (R-12) |
 | SEC-37 | Vulnerable `cryptography` 45 and base-image packages | **High** | G-STG | Remediated (Phase 7) |
-| SEC-38 | GitHub Actions on mutable tags (incl. `trivy-action@master`) | Medium | G-STG | Open (R-11) |
+| SEC-38 | GitHub Actions on mutable tags (incl. `trivy-action@master`) | Medium | G-STG | Remediated on branch `feat/aws-ghcr-cicd` (2026-12-06): all actions pinned to commit SHAs. Previously: Open (R-11) |
 | SEC-39 | Caddy container runs as root (capabilities dropped) | Low | G-PROD | Open (R-13) |
 | SEC-40 | Prod settings accepted loopback/HTTP origins; BFF trusted localhost in prod builds | Low | G-PROD | Remediated locally (Phase 7) |
+| SEC-41 | Production safety checks off when `ENVIRONMENT` is unset (defaults to `local`) | **High** | G-STG | Open (WP14C NEW-01). Deploy-time guard added in `deploy/deploy.sh`; app-level fail-closed fix pending (proposed WP14D) |
 
 ---
 
@@ -270,3 +272,20 @@
 - Production settings accepted loopback and plain-HTTP origins in `ALLOWED_ORIGINS`; the BFF always trusted `http://localhost:3000` and `http://127.0.0.1:3000`, even in production builds.
 - **Fix:** deployed settings require `https://` non-loopback origins (new `/hamz/prod/api/ALLOWED_ORIGINS` parameter, docs/13 §0.1); the BFF trusts loopback only outside production builds.
 
+### SEC-41: Production safety checks depend on an unset-by-default `ENVIRONMENT` (**High**, WP14C 2026-12-06)
+- **Finding:** `backend/app/core/config.py` defaults `environment` to `local`. The production validators only run for staging and production. They enforce:
+  - an https `PUBLIC_BASE_URL`;
+  - a non-default Fernet key;
+  - `cookie_secure`;
+  - S3 + KMS storage;
+  - SES;
+  - docs off and sweep endpoints off;
+  - rate limits on.
+
+  A missing parameter therefore starts production with local defaults, including the public dev Fernet key.
+- **Done (2026-12-06, branch `feat/aws-ghcr-cicd`):**
+  - `deploy/deploy.sh` refuses to deploy unless `/etc/hamz/api.env` contains `ENVIRONMENT=production`;
+  - runbook §0.1 lists every required parameter.
+- **Open (proposed WP14D):**
+  - set `ENVIRONMENT=production` in the runtime image, or make it required outside the test harness;
+  - add a test that the production configuration is a deployed environment.

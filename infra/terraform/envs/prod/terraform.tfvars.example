@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars (git-ignored). Values are owner decisions; none are secrets.
+aws_account_id = "000000000000"
+domain_name    = "example.com.au"
+alert_emails   = ["alerts@example.com.au"]
+# monthly_budget_usd          = 60
+# create_github_oidc_provider = true

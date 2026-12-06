@@ -1,10 +1,14 @@
 variable "aws_account_id" {
-  description = "The production AWS account ID (guards against applying to the wrong account)."
+  description = "Production AWS account ID (guards against applying to the wrong account)."
   type        = string
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.aws_account_id))
+    error_message = "aws_account_id must be a 12-digit AWS account ID."
+  }
 }
 
 variable "domain_name" {
-  description = "Apex domain served through CloudFront, e.g. hamzmigration.com.au (owner decision)."
+  description = "Apex domain served through CloudFront (owner decision; DNS move needs authorisation)."
   type        = string
 }
 
@@ -14,7 +18,7 @@ variable "alert_emails" {
 }
 
 variable "monthly_budget_usd" {
-  description = "AWS Budgets monthly cost limit (ODR-008 target: under US$60)."
+  description = "AWS Budgets monthly alert threshold (ODR-008 target: US$60). Alerts only, not a cap."
   type        = number
   default     = 60
 }
@@ -22,10 +26,17 @@ variable "monthly_budget_usd" {
 variable "github_repository" {
   description = "owner/repo allowed to deploy via GitHub OIDC (environment 'production' only)."
   type        = string
+  default     = "code-azeemahmad/hamz-migration-project"
+}
+
+variable "create_github_oidc_provider" {
+  description = "Set false if the account already has the GitHub Actions OIDC provider."
+  type        = bool
+  default     = true
 }
 
 variable "instance_type" {
-  description = "Application host. t4g.small (2 GB) per ODR-008; t4g.medium is the first growth step."
+  description = "Application host. t4g.small (2 GiB) per ODR-008; t4g.medium needs owner approval (cost)."
   type        = string
   default     = "t4g.small"
 }
@@ -40,16 +51,4 @@ variable "cloudtrail_retention_days" {
   description = "Days to keep CloudTrail logs in S3 (owner/legal decision; default 365)."
   type        = number
   default     = 365
-}
-
-locals {
-  name   = "hamz-prod"
-  region = "ap-southeast-2"
-  tags = {
-    Project     = "hamz-migration"
-    Environment = "production"
-    ManagedBy   = "terraform"
-    Decision    = "ODR-008"
-  }
-  origin_host = "origin.${var.domain_name}"
 }

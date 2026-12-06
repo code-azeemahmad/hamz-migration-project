@@ -1,0 +1,164 @@
+# Pipeline 2: build and publish production images to PRIVATE GitHub Container Registry.
+#
+# Runs on every push to main (main only changes through reviewed pull requests) and by
+# hand. Publishes four images, tagged with the full commit SHA only (`sha-<commit>`; no
+# `latest`): hamz-api, hamz-worker (same backend build, separate package for
+# traceability), hamz-web and hamz-caddy. Native arm64 builds (the t4g host is arm64).
+#
+# Each image is scanned with Trivy BEFORE it is pushed (fails on fixable HIGH/CRITICAL),
+# then pushed with an SBOM and SLSA provenance, and given a GitHub build-provenance
+# attestation that deploy.yml verifies. The release manifest (commit -> digests) is kept
+# as a workflow artifact and in the run summary.
+#
+# Credentials: the workflow's own GITHUB_TOKEN (packages: write). No AWS access here.
+name: release-images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build, scan, publish ${{ matrix.name }}
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: hamz-api
+            context: backend
+          - name: hamz-worker
+            context: backend
+          - name: hamz-web
+            context: frontend
+          - name: hamz-caddy
+            context: deploy/caddy
+    env:
+      SITE_URL: ${{ vars.HAMZ_SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Image name
+        id: ref
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "image=ghcr.io/${owner}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.name }}" = hamz-web ] && [ -z "$SITE_URL" ]; then
+            echo "::error::repository variable HAMZ_SITE_URL is not set (public site origin)"; exit 1
+          fi
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build for scanning (not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64
+          load: true
+          tags: scan/${{ matrix.name }}:${{ steps.ref.outputs.tag }}
+          build-args: ${{ matrix.name == 'hamz-web' && format('NEXT_PUBLIC_SITE_URL={0}', env.SITE_URL) || '' }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+
+      - name: Vulnerability scan (blocks publishing)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan/${{ matrix.name }}:${{ steps.ref.outputs.tag }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish (same build from cache, with SBOM and provenance)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}
+          build-args: ${{ matrix.name == 'hamz-web' && format('NEXT_PUBLIC_SITE_URL={0}', env.SITE_URL) || '' }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha,scope=${{ matrix.name }}
+
+      - name: Build provenance attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.ref.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Package must stay private
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          vis=$(gh api "users/${owner}/packages/container/${{ matrix.name }}" --jq .visibility 2>/dev/null || echo unknown)
+          echo "package visibility: $vis"
+          if [ "$vis" = public ]; then
+            echo "::error::ghcr.io/${owner}/${{ matrix.name }} is PUBLIC. Make it private in the package settings."
+            exit 1
+          fi
+          if [ "$vis" = unknown ]; then
+            echo "::warning::could not read package visibility with GITHUB_TOKEN; check it by hand (docs/11)."
+          fi
+
+      - name: Record digest
+        run: |
+          mkdir -p digests
+          echo "${{ steps.ref.outputs.image }}@${{ steps.push.outputs.digest }}" > "digests/${{ matrix.name }}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.name }}
+          path: digests/${{ matrix.name }}
+          retention-days: 90
+
+  manifest:
+    name: Release manifest
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+      - name: Write release-manifest.json
+        run: |
+          jq -n --arg sha "$GITHUB_SHA" --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg api "$(cat digests/hamz-api)" --arg worker "$(cat digests/hamz-worker)" \
+            --arg web "$(cat digests/hamz-web)" --arg caddy "$(cat digests/hamz-caddy)" \
+            '{commit: $sha, build_run: $run, images: {api: $api, worker: $worker, web: $web, caddy: $caddy}}' \
+            > release-manifest.json
+          { echo '### Release manifest'; echo '```json'; cat release-manifest.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest
+          path: release-manifest.json
+          retention-days: 400

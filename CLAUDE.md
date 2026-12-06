@@ -15,3 +15,5 @@ Security-critical rules:
 - Use migrations and automated tests.
 
 Do not make unresolved decisions, legal interpretations, public claims or production changes without approval. Update the relevant documentation and project-management records when work changes system behaviour.
+
+AWS rules: the AWS Agent Toolkit rules are in `AGENTS.md` (section between `<!-- BEGIN AWS Agent Toolkit rules -->` and `<!-- END AWS Agent Toolkit rules -->`); project instructions take precedence where they conflict.
