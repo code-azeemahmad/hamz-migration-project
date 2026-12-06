@@ -140,6 +140,27 @@ Rotating also resets the 24-hour rate-limit windows, because the rate-limit HMAC
 - update it every time step 1 changes the first key;
 - do not roll back across a rotation that has not finished, because an old image holds only one key and cannot read data encrypted with the other (WP14E L3).
 
+### 0.10 Staff accounts: first admin and consultants (HM-039)
+There is no staff sign-up and no admin screen for creating staff. Create the first super admin and each consultant with `scripts/bootstrap_staff.py`, from a Session Manager shell on the host (or SSM Run Command with the same lines):
+
+```
+sudo -i
+set -a; . /opt/hamz/state/current.env; set +a
+/opt/hamz/deploy/fetch-params.sh
+docker compose -f /opt/hamz/deploy/docker-compose.prod.yml run --rm api \
+  python scripts/bootstrap_staff.py --email person@example.com --name "Full Name" \
+  --role super_admin --role consultant
+```
+
+- `--role` can be repeated. The roles are `super_admin`, `consultant`, `operations_staff` and `document_manager`. Roles are added and never removed. An email that belongs to an applicant account is refused.
+- The account starts with a random password that nobody knows. The worker emails a **set-password link** (the password-reset email). The link expires after `AUTH_TOKEN_TTL_MINUTES` (30). Running the script again sends a fresh link and changes nothing else.
+- While SES is in the sandbox, the recipient address must be verified in SES first (SES console → Identities).
+- **First sign-in:** after the password, the login page shows **Set Up Two-Factor Authentication**. The person adds the setup key to an authenticator app, confirms a code and saves the 8 recovery codes. Staff MFA is mandatory.
+- Output is the user id, a masked email and the roles. No password, token, link or MFA secret is printed. An audit record `STAFF_ACCOUNT_BOOTSTRAPPED` is written.
+- **Lost authenticator:** the person signs in with a recovery code. If the codes are also gone, an operator removes the user's `user_mfa_methods` rows (an audited, owner-approved database change), and the next sign-in offers enrolment again.
+
+A session that has passed only the password step can enrol an authenticator **only while the account has none**. Replacing an existing one needs an MFA-verified session (HM-039 fix; before it, a password alone could replace the authenticator).
+
 ---
 
 > The sections below are the earlier generic baseline.

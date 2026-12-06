@@ -405,7 +405,42 @@ class AuthService:
         )
         return new_session
 
+    def mfa_enrollment_required(self, *, user_id: UUID) -> bool:
+        """True when MFA applies to the user but no authenticator is confirmed yet."""
+        return not self._mfa.has_active_totp(user_id=user_id)
+
+    def _guard_mfa_enrollment(self, *, principal: AuthenticatedPrincipal, step: str) -> None:
+        """Enrolment replaces the active authenticator, so it needs a second factor first.
+
+        A session that has passed only the password step may enrol when the user has no
+        authenticator yet (first sign-in). Once one exists, enrolling again requires an
+        MFA-verified session; otherwise a password alone could swap the authenticator and
+        obtain a verified session, defeating staff MFA.
+        """
+        if principal.session.mfa_verified or not self._mfa.has_active_totp(
+            user_id=principal.user.id
+        ):
+            return
+        self._audit.record(
+            action="MFA_ENROLLMENT_DENIED",
+            resource_type="USER",
+            resource_id=principal.user.id,
+            outcome="DENY",
+            actor_user_id=principal.user.id,
+            actor_role=",".join(sorted(principal.roles)) or None,
+            correlation_id=principal.correlation_id,
+            ip_hash=principal.ip_hash,
+            metadata={"reason": "authenticator_exists_session_not_mfa_verified", "step": step},
+            commit=True,
+        )
+        raise AppError(
+            code="MFA_REQUIRED",
+            message="Verify with your current authenticator before replacing it.",
+            status_code=403,
+        )
+
     def enroll_mfa_begin(self, *, principal: AuthenticatedPrincipal) -> MfaEnrollmentInit:
+        self._guard_mfa_enrollment(principal=principal, step="begin")
         init = self._mfa.begin_totp_enrollment(
             user_id=principal.user.id,
             email=principal.user.email_normalized,
@@ -430,6 +465,7 @@ class AuthService:
         raw_session_token: str,
         code: str,
     ) -> tuple[list[str], IssuedSession]:
+        self._guard_mfa_enrollment(principal=principal, step="confirm")
         recovery_codes = self._mfa.confirm_totp_enrollment(
             user_id=principal.user.id,
             code=code,

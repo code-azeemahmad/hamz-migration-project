@@ -47,6 +47,19 @@ class MfaService:
         self._db = db
         self._encryptor = encryptor or LocalFernetEncryptor()
 
+    def has_active_totp(self, *, user_id: UUID) -> bool:
+        """True once the user has a confirmed authenticator (TOTP) method."""
+        return (
+            self._db.scalar(
+                select(UserMfaMethod.id).where(
+                    UserMfaMethod.user_id == user_id,
+                    UserMfaMethod.method_type == MfaType.TOTP,
+                    UserMfaMethod.is_active.is_(True),
+                )
+            )
+            is not None
+        )
+
     def begin_totp_enrollment(self, *, user_id: UUID, email: str) -> MfaEnrollmentInit:
         # Deactivate any prior unconfirmed pending TOTP methods for clean restart
         pending = self._db.scalars(

@@ -100,7 +100,8 @@ def login(
 ) -> LoginResponse:
     ip_raw = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
-    issued, mfa_required = AuthService(db).login(
+    service = AuthService(db)
+    issued, mfa_required = service.login(
         email=payload.email,
         password=payload.password,
         ip_raw=ip_raw,
@@ -110,6 +111,8 @@ def login(
     return LoginResponse(
         status="MFA_REQUIRED" if mfa_required else "AUTHENTICATED",
         mfa_required=mfa_required,
+        mfa_enrollment_required=mfa_required
+        and service.mfa_enrollment_required(user_id=issued.record.user_id),
         csrf_token=issued.raw_csrf_token,
     )
 

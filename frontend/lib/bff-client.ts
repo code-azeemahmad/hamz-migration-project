@@ -58,6 +58,8 @@ export interface BffLoginResponse {
   user_id: string;
   status: string;
   mfa_required: boolean;
+  /** MFA applies but no authenticator is set up yet: show enrolment, not the code prompt. */
+  mfa_enrollment_required?: boolean;
   csrf_token?: string;
 }
 
@@ -69,16 +71,14 @@ export interface BffMfaVerifyResponse {
 }
 
 export interface BffMfaEnrollResponse {
-  secret: string;
   provisioning_uri: string;
-  issuer: string;
-  account_name: string;
+  secret_base32: string;
 }
 
 export interface BffMfaConfirmResponse {
-  message: string;
-  status: string;
+  mfa_enabled: boolean;
   recovery_codes: string[];
+  csrf_token: string;
 }
 
 export interface BffEnquiry {

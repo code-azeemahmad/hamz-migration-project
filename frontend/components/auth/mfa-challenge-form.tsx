@@ -6,7 +6,14 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
+export function MfaChallengeForm({
+  onSuccess,
+  onSetUpAuthenticator,
+}: {
+  onSuccess?: () => void;
+  /** Offered for a first sign-in after a page reload, when the login response is gone. */
+  onSetUpAuthenticator?: () => void;
+}) {
   const { verifyMfa, logout } = useAuth();
   const [code, setCode] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -83,7 +90,16 @@ export function MfaChallengeForm({ onSuccess }: { onSuccess?: () => void }) {
             {isSubmitting ? "Verifying..." : "Verify Identity"}
           </Button>
 
-          <div className="text-center pt-2">
+          <div className="text-center pt-2 space-y-2">
+            {onSetUpAuthenticator && (
+              <button
+                type="button"
+                onClick={onSetUpAuthenticator}
+                className="block w-full text-xs text-[var(--hm-gold-deep)] hover:underline"
+              >
+                First sign-in? Set up your authenticator app
+              </button>
+            )}
             <button
               type="button"
               onClick={logout}
