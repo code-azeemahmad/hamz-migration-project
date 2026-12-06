@@ -58,6 +58,8 @@ const client = vi.hoisted(() => ({
   getAdminDocuments: vi.fn(),
   getAdminDocumentRequests: vi.fn(),
   getAdminAppointments: vi.fn(),
+  getMyAvailability: vi.fn(),
+  getMyBlackouts: vi.fn(),
   convertEnquiryToCase: vi.fn(),
   updateCaseStatus: vi.fn(),
   reviewDocumentRequest: vi.fn(),
@@ -405,6 +407,8 @@ function stubStaff() {
   client.getAdminDocuments.mockImplementation(() => ok([]));
   client.getAdminDocumentRequests.mockImplementation(() => ok([{ ...REQUEST, status: "RECEIVED" }]));
   client.getAdminAppointments.mockImplementation(() => ok([]));
+  client.getMyAvailability.mockImplementation(() => ok([]));
+  client.getMyBlackouts.mockImplementation(() => ok([]));
   client.getAdminCalendarSyncStatus.mockImplementation(() => ok([]));
 }
 

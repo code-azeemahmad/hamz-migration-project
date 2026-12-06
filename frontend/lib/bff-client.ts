@@ -81,6 +81,26 @@ export interface BffMfaConfirmResponse {
   csrf_token: string;
 }
 
+export interface BffAvailabilityRule {
+  id: string;
+  consultant_user_id: string;
+  day_of_week: number; // 0 = Monday
+  local_start_time: string; // "HH:MM:SS"
+  local_end_time: string;
+  iana_timezone: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface BffBlackout {
+  id: string;
+  consultant_user_id: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string | null;
+  created_at: string;
+}
+
 export interface BffEnquiry {
   id: string;
   applicant_id?: string | null;
@@ -1091,6 +1111,26 @@ export const bffClient = {
     bffFetch<BffApplicantProfile>("/api/applicant/profile", { method: "GET" }),
 
   getAdminStaff: () => bffFetch<BffStaffMember[]>("/api/admin/staff", { method: "GET" }),
+
+  // Consultant's own weekly hours and time off (HM-039). The server scopes them to the caller.
+  getMyAvailability: () => bffFetch<BffAvailabilityRule[]>("/api/admin/availability"),
+  addMyAvailability: (rule: {
+    day_of_week: number;
+    local_start_time: string;
+    local_end_time: string;
+    iana_timezone: string;
+  }) =>
+    bffFetch<BffAvailabilityRule>("/api/admin/availability", {
+      method: "POST",
+      body: JSON.stringify(rule),
+    }),
+  deleteMyAvailability: (id: string) =>
+    bffFetch<null>(`/api/admin/availability/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  getMyBlackouts: () => bffFetch<BffBlackout[]>("/api/admin/blackouts"),
+  addMyBlackout: (b: { starts_at: string; ends_at: string; reason?: string }) =>
+    bffFetch<BffBlackout>("/api/admin/blackouts", { method: "POST", body: JSON.stringify(b) }),
+  deleteMyBlackout: (id: string) =>
+    bffFetch<null>(`/api/admin/blackouts/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   getAdminAuditLogs: () =>
     bffFetch<BffAuditLogItem[]>("/api/admin/audit-logs", { method: "GET" }),
