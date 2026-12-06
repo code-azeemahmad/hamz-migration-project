@@ -1,6 +1,6 @@
 # Deployment and CI/CD
 
-> **Current target: ODR-008 single-environment deployment (2026-12-04, not enabled).**
+> **Current target: ODR-008 single-environment deployment (2026-12-04, not enabled). Registry and pipelines updated for GHCR on 2026-12-06 (proposed `ODR-011`).**
 
 ## 0. ODR-008 deployment
 - **One AWS environment: production.** The owner chose no AWS staging. Changes are proven locally:
@@ -9,22 +9,42 @@
   - the production rehearsal stack `deploy/docker-compose.rehearsal.yml` (production images, read-only containers, Caddy TLS, an S3 emulator).
 
   The first production launch is a synthetic-data acceptance run, wiped before any real data.
-- **Images:**
-  - `backend/Dockerfile` builds `hamz-api`, used for both api and worker. It is multi-stage, runs as non-root UID 10001, and has root-owned code.
-  - `frontend/Dockerfile` builds `hamz-web` with Next.js `output: "standalone"`. It is non-root, and `NEXT_PUBLIC_SITE_URL` is a build argument.
+- **Registry: private GitHub Container Registry (GHCR)** (owner directive 2026-12-06, proposed as `ODR-011`; replaces ECR from `ODR-008`).
+- **Images**, all built in GitHub Actions on native arm64 runners and never on the host:
+  - `backend/Dockerfile` builds `hamz-api`. It is published a second time as `hamz-worker` so each running service traces to its own package. It is multi-stage, runs as non-root UID 10001 and has root-owned code.
+  - `frontend/Dockerfile` builds `hamz-web` (Next.js standalone, non-root). `NEXT_PUBLIC_SITE_URL` is a build argument taken from the repository variable `HAMZ_SITE_URL`.
   - `deploy/caddy/Dockerfile` builds `hamz-caddy` with the Route 53 DNS and CloudFront trusted-proxy plugins.
-  - All three are built for arm64. ECR tags are immutable and the last 5 images are kept.
-- **Pipeline:** `.github/workflows/deploy.yml` is manual (`workflow_dispatch`). It is inert unless `vars.HAMZ_DEPLOY_ENABLED == 'true'`, and it is bound to the protected `production` environment. Steps:
-  1. Assume an OIDC role (no stored AWS keys).
-  2. Build and push to ECR.
-  3. Use SSM Run Command to unpack `deploy/` on the host and run `deploy/deploy.sh <tag>`.
-- **`deploy/deploy.sh`** runs, in order:
-  1. `fetch-params.sh`: Parameter Store `/hamz/prod/<service>/*` → `/etc/hamz/<service>.env`, mode 600. Each service gets only its own parameters.
-  2. ECR login and pull.
-  3. `migrate.sh`: Alembic with the migration role.
-  4. `docker compose up -d`.
-  5. Health check.
-- **Rollback:** re-run with the previous tag. Migrations must stay backward-compatible for one release.
+  - Tags are `sha-<full commit>` only. Production references images **by digest**; `latest` is never used.
+- **Pipeline 1, validation** (`.github/workflows/ci.yml`, on pull requests and `main`):
+  - backend: Ruff lint and format check, mypy, pip-audit, Alembic + pytest on a disposable `hamz_test` service database;
+  - frontend: tsc, ESLint, Vitest, `next build`, npm audit;
+  - Playwright E2E;
+  - Gitleaks, Semgrep, Trivy filesystem scan;
+  - Terraform fmt/validate offline;
+  - Docker build of all images, shellcheck of `deploy/`.
+
+  Every action is pinned to a commit SHA (`SEC-38`). Nothing runs against `hamz_local`.
+- **Pipeline 2, release** (`.github/workflows/release.yml`, on every push to `main`): for each image it:
+  1. builds;
+  2. runs a Trivy scan that **blocks publishing** on fixable HIGH/CRITICAL findings;
+  3. pushes to GHCR with an SBOM and SLSA provenance;
+  4. creates a GitHub build-provenance attestation;
+  5. fails if the package is public.
+
+  It writes `release-manifest.json` (commit → digests) as an artifact and to the run summary. It authenticates only with the workflow `GITHUB_TOKEN` (`packages: write`).
+- **Pipeline 3, deploy** (`.github/workflows/deploy.yml`, manual): inert unless `vars.HAMZ_DEPLOY_ENABLED == 'true'`, bound to the protected `production` environment (required reviewers), AWS access through a short-lived OIDC role. Actions:
+  - `deploy`: checks the commit is on `main`, resolves digests, verifies attestations, then runs `deploy/deploy.sh` through SSM Run Command.
+  - `rollback`: runs `deploy/rollback.sh last-good|previous`.
+
+  The steps are in `docs/13-production-runbook.md` §0.8.
+- **OIDC deploy role** (`infra/terraform/modules/deployment`): may only `ssm:SendCommand` to the one host with `AWS-RunShellScript`, and read the result. It has no registry, S3, KMS or IAM rights.
+  - **Residual risk:** `AWS-RunShellScript` runs as root, so the GitHub `production` environment approval is the control. Keep required reviewers on, and do not allow self-review where the plan supports that.
+- **Host pull credential:** a read-only GHCR token in SSM SecureString `/hamz/prod/ghcr/READ_TOKEN`, used only during the pull (runbook §0.7, rotated every 90 days).
+- **Required GitHub configuration** (owner, at go-live):
+  - environment `production` with required reviewers;
+  - variables `HAMZ_DEPLOY_ENABLED`, `HAMZ_DEPLOY_ROLE_ARN`, `HAMZ_INSTANCE_ID`, `HAMZ_SITE_URL`;
+  - packages `hamz-*` set to **private** (check after the first release run);
+  - branch protection on `main` (pull request + passing CI).
 - **Production containers** (`deploy/docker-compose.prod.yml`) are read-only with tmpfs, `no-new-privileges` and all capabilities dropped. They log through the `awslogs` driver to `/hamz/prod/app`. Memory limits total about 1.5 GB of the 2 GB host.
 - **CI:** the existing `.github/workflows/ci.yml` quality gates still apply before any deploy.
 

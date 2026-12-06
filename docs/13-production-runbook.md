@@ -13,6 +13,24 @@
    - `/hamz/prod/migrate/MIGRATION_DATABASE_URL` and `/hamz/prod/migrate/DATABASE_URL` (as `hamz_migration`);
    - `/hamz/prod/api/ALLOWED_ORIGINS` as a JSON list of the public `https://` site origin(s), e.g. `["https://www.example.com.au"]`. The API refuses to start in production with loopback, wildcard or plain-HTTP origins (SEC-10, Phase 7).
 4. Set `S3_KMS_KEY_ID` to the KMS key **ARN** (Terraform output `kms_key_arn`). The bucket policy compares ARNs, so an alias will not work.
+5. Set the remaining **required** API parameters under `/hamz/prod/api/` (WP14C, 2026-12-06). The application's production safety checks run **only** when `ENVIRONMENT=production`, so a missing value would silently start it with local defaults (`NEW-01`). `deploy/deploy.sh` refuses to deploy without `ENVIRONMENT=production`.
+
+   | Parameter | Type | Value |
+   |---|---|---|
+   | `ENVIRONMENT` | String | `production` |
+   | `PUBLIC_BASE_URL` | String | public `https://` site origin, no path (email links) |
+   | `LOCAL_ENCRYPTION_KEY` | **SecureString** | unique Fernet key generated for production (never the dev default). Rotation is not yet supported (`SEC-05`, WP14C FAIL): see the review before going live |
+   | `COOKIE_SECURE` | String | `true` |
+   | `STORAGE_BACKEND` | String | `s3` |
+   | `S3_DOCUMENT_BUCKET` | String | Terraform output `documents_bucket` |
+   | `S3_KMS_KEY_ID` | String | Terraform output `kms_key_arn` (ARN) |
+   | `SCANNER_MODE` | String | `guardduty_s3` |
+   | `EMAIL_PROVIDER_MODE` | String | `ses` |
+   | `SES_CONFIGURATION_SET` | String | Terraform output `ses_configuration_set` |
+   | `AWS_REGION` | String | `ap-southeast-2` |
+
+   Web (`/hamz/prod/web/`): `NEXT_PUBLIC_SITE_URL` and `BFF_ALLOWED_ORIGINS` (public origin). Caddy (`/hamz/prod/caddy/`): `ORIGIN_HOST` and `ORIGIN_VERIFY_SECRET` (both from Terraform), `ACME_EMAIL`. The migrate service also needs `ENVIRONMENT=production`.
+6. Put each value in with `aws ssm put-parameter --type SecureString --key-id <kms_key_arn> --name ... --value file://<file>` from a Session Manager shell, or from an operator machine where shell history is off. Never put values on a command line that is logged.
 
 ### 0.2 Restore drills (quarterly, and before go-live)
 - **RDS PITR:**
@@ -27,13 +45,13 @@
 ### 0.3 Host rebuild (host loss or AMI refresh)
 The host holds no unique data: documents are in S3, data is in RDS, and configuration is in Parameter Store.
 1. Run `terraform apply -replace=aws_instance.app` (approved change), or launch from the latest DLM snapshot.
-2. Wait for SSM registration, then re-run the deploy workflow with the current tag.
+2. Wait for SSM registration, then re-run the deploy workflow (`action=deploy`) with the release SHA recorded in `/opt/hamz/state/current.env`, or in the last successful deploy run summary if the host was lost.
 3. Caddy re-issues its origin certificate via DNS-01.
 4. Expected time: under 1 hour.
 
 ### 0.4 Patching
 - SSM Patch Manager runs `AWS-RunPatchBaseline` on Sundays at 03:00 AEST and reboots if needed. Compose services restart automatically (`restart: unless-stopped`).
-- Base images (`python:3.12-slim`, `node:24-alpine`, `caddy:2`) are refreshed by rebuilding monthly or on a CVE alert from ECR scan-on-push.
+- Base images (`python:3.12-slim`, `node:24-alpine`, `caddy:2`) are refreshed by rebuilding monthly, or when a CVE alert appears. `release.yml` runs a Trivy scan on every build and refuses to publish an image with fixable HIGH/CRITICAL findings. Re-run `release-images` on `main` to rebuild with fresh base images.
 - RDS minor versions update automatically in the Sunday maintenance window.
 
 ### 0.5 Alarms → SNS email
@@ -54,6 +72,45 @@ The worker resolves GuardDuty tags every few seconds. If `SCAN_ERROR` documents 
 2. Check its IAM role and the KMS key policy.
 
 A file stays quarantined and undownloadable until it receives an explicit `NO_THREATS_FOUND`.
+
+### 0.7 GHCR pull credential (private images)
+The host pulls private images from `ghcr.io` with a **read-only** credential. It is never in Terraform state, user data, images, the repository or command lines.
+1. **Create.** In the GitHub account that owns the packages, create a classic personal access token with only the `read:packages` scope. Give it a 90-day expiry and the note `hamz-prod-ghcr-pull`. At the time of writing, GitHub documents classic tokens for GHCR. At creation time, check whether fine-grained tokens now cover packages, and prefer one if they do. A dedicated machine account is better than a personal one: owner decision.
+2. **Store.** Put the token in `/hamz/prod/ghcr/READ_TOKEN` (SecureString, KMS key `kms_key_arn`) and the account name in `/hamz/prod/ghcr/USERNAME` (String), using the `put-parameter` method above. These are outside the per-service paths, so no container receives them.
+3. **Use.** `deploy.sh` writes the token to a temporary Docker config under `/run`, pulls the images by digest, then logs out and deletes the config. It is not kept on disk between deploys.
+4. **Rotate** every 90 days, or at once if it may be exposed:
+   1. Create the new token.
+   2. Overwrite the parameter (`--overwrite`).
+   3. Run a deploy (or `rollback.sh last-good`) to prove it works.
+   4. Revoke the old token in GitHub.
+   5. Record the date in the change log.
+5. **If it is compromised:** revoke it in GitHub first; the images are private but contain no secrets. Then follow step 4.
+
+### 0.8 Deploy and roll back (by image digest)
+- **Release.** Every merge to `main` runs `release-images`. It publishes `hamz-web`, `hamz-api`, `hamz-worker` and `hamz-caddy` to private GHCR as `sha-<commit>`, with SBOM, provenance and a GitHub attestation. The digests are in the run's `release-manifest` artifact.
+- **Deploy.** Start `deploy-production` with `action=deploy` and the full commit SHA. A reviewer approves the `production` environment. The workflow then:
+  1. checks the commit is on `main`;
+  2. resolves each digest and verifies its attestation;
+  3. sends `deploy/` plus `release.env` to the host through SSM Run Command.
+
+  `deploy.sh` then:
+  1. validates the release file;
+  2. refreshes the env files and checks `ENVIRONMENT=production`;
+  3. checks disk and Docker;
+  4. pulls by digest;
+  5. checks DB connectivity with the migration role;
+  6. migrates with `hamz_migration`;
+  7. restarts;
+  8. waits for api and web to be healthy and worker and caddy to be running (no restarts);
+  9. checks API readiness;
+  10. runs an HTTPS smoke test through Caddy and confirms a direct request without the origin header gets `403`;
+  11. records the release in `/opt/hamz/state/current.env` (the previous one moves to `previous.env`) and appends to `/opt/hamz/state/deployments.log`.
+- **Roll back.** Start `deploy-production` with `action=rollback`:
+  - **`last-good`**: after a **failed** deploy. Returns to the release that last passed all checks.
+  - **`previous`**: to undo a **successful** deploy.
+
+  Images return by digest. **Migrations are never downgraded.** Every release must follow expand/contract, so N-1 code runs on the N schema (rehearsed by `deploy/drills/rollback_drill.py`). If a destructive migration made that impossible, the choice is forward-fix or RDS point-in-time restore. That is an incident decision for the owner and is never automatic. Every rollback is logged in `deployments.log` and in the workflow run.
+- **Database before risky migrations:** take a manual RDS snapshot first (§3).
 
 ---
 

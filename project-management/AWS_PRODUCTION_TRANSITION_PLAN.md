@@ -6,6 +6,13 @@
 
 ---
 
+> **2026-12-06 update (owner directive, proposed `ODR-011`):**
+> - Production images move from ECR to **private GHCR**, deployed by digest.
+> - Terraform is split into modules with remote state.
+> - The pipelines are documented in `docs/11` §0.
+>
+> ECR references in Parts L1–L4 below are superseded by that change. Deployment is blocked by the WP14C review (NOT READY) and by the owner decisions in `GOVERNANCE_DECISION_PROPOSAL_ODR-011.md`.
+
 > **Current baseline: lean single-host AWS (`ODR-008`, 2026-12-04).** The owner replaced the WP14A design (Fargate, ALB, NAT, Multi-AZ RDS; ≈ US$330–560/month) with a single-environment setup targeting **≤ US$60/month**. Parts L1–L4 below are current. The original Parts A–D are kept further down under **"Superseded (WP14A) — growth path"** for history and as the scale-up path. Nothing here authorises provisioning (`ODR-007` still `PROPOSED`).
 
 ## Part L1: Lean production architecture (ODR-008)
