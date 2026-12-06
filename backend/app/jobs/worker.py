@@ -117,6 +117,7 @@ class BackgroundJobRunner:
                     subject=subject,
                     body_text=text_body,
                     body_html=html_body,
+                    sender=get_settings().email_sender,
                     metadata={
                         "notification_id": str(notification.id) if notification else str(job.id),
                         "recipient_name": recipient_name,
