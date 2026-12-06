@@ -30,3 +30,8 @@ variable "log_group_arn" {
 variable "route53_zone_arn" {
   type = string
 }
+
+variable "ses_sender_domain" {
+  description = "Domain the app sends From; ses:SendEmail is limited to From addresses on it."
+  type        = string
+}

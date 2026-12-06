@@ -53,10 +53,21 @@ data "aws_iam_policy_document" "app_host" {
     actions   = ["ssm:GetParametersByPath", "ssm:GetParameters", "ssm:GetParameter"]
     resources = ["arn:aws:ssm:${var.region}:${var.account_id}:parameter/hamz/prod/*"]
   }
+  # SES authorises a send against the sender identity, the configuration set and, while the
+  # account is in the SES sandbox, the verified recipient identity as well. Any identity in
+  # this account is allowed, but only From an address on the sending domain.
   statement {
-    sid       = "SendEmail"
-    actions   = ["ses:SendEmail"]
-    resources = var.ses_resource_arns
+    sid     = "SendEmail"
+    actions = ["ses:SendEmail"]
+    resources = concat(
+      var.ses_resource_arns,
+      ["arn:aws:ses:${var.region}:${var.account_id}:identity/*"],
+    )
+    condition {
+      test     = "StringLike"
+      variable = "ses:FromAddress"
+      values   = ["*@${var.ses_sender_domain}"]
+    }
   }
   statement {
     sid       = "SesHealth"

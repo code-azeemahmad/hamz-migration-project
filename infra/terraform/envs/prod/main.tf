@@ -50,6 +50,7 @@ module "iam" {
   documents_bucket_arn = module.storage.documents_bucket_arn
   kms_key_arn          = module.storage.kms_key_arn
   ses_resource_arns    = [module.email.identity_arn, module.email.configuration_set_arn]
+  ses_sender_domain    = var.domain_name
   log_group_arn        = module.monitoring.log_group_arn
   route53_zone_arn     = module.edge.route53_zone_arn
 }
