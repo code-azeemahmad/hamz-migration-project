@@ -21,6 +21,7 @@ import { useBffQuery } from "@/lib/hooks/use-bff-query";
 import { useMountTime } from "@/lib/hooks/use-now";
 import { formatDateTime, formatStatus } from "@/lib/utilities/format";
 import { APPOINTMENT_STATUSES } from "@/lib/utilities/staff-options";
+import { MyAvailability } from "@/components/admin/my-availability";
 
 type Outcome = "COMPLETED" | "NO_SHOW" | "CANCELLED";
 
@@ -65,7 +66,7 @@ function rangeDates(range: Range): { fromDate?: string; toDate?: string } {
 }
 
 export function AdminAppointments({ consultants = [] }: { consultants?: BffStaffMember[] }) {
-  const { isAuthenticated, hasPermission } = useAuth();
+  const { isAuthenticated, hasPermission, roles } = useAuth();
   const ids = useId();
   const [status, setStatus] = useState("");
   const [range, setRange] = useState<Range>("upcoming");
@@ -111,6 +112,8 @@ export function AdminAppointments({ consultants = [] }: { consultants?: BffStaff
         description="Consultants see their own appointments; administrators and operations staff see all."
       />
       <NoticeBanner notice={notice} onDismiss={() => setNotice(null)} />
+
+      {roles.includes("consultant") && canManage && <MyAvailability />}
 
       <div className="flex flex-wrap items-end gap-3">
         <div>

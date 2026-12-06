@@ -200,6 +200,14 @@ export async function proxyBackendRequest(
       }) as unknown as NextResponse;
     }
 
+    // 204 No Content (e.g. DELETE) must not carry a body: NextResponse.json would throw.
+    if (status === 204) {
+      return new NextResponse(null, {
+        status,
+        headers: { "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate" },
+      });
+    }
+
     let data: unknown;
     const contentType = backendRes.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
