@@ -63,7 +63,9 @@ def _production_settings(**overrides: object) -> Settings:
         # ODR-008 lean AWS requirements
         "storage_backend": "s3",
         "s3_document_bucket": "hamz-prod-documents",
-        "s3_kms_key_id": "alias/hamz-prod",
+        "s3_kms_key_id": (
+            "arn:aws:kms:ap-southeast-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+        ),
         "scanner_mode": "guardduty_s3",
     }
     values.update(overrides)
