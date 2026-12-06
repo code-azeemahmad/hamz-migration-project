@@ -24,6 +24,7 @@ interface AuthContextType {
   login: (payload: { email: string; password: string }) => Promise<{
     success: boolean;
     mfaRequired?: boolean;
+    mfaEnrollmentRequired?: boolean;
     error?: BffError;
   }>;
   verifyMfa: (code: string) => Promise<{ success: boolean; error?: BffError }>;
@@ -147,7 +148,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setCsrfToken(data.csrf_token);
       }
       setIsLoading(false);
-      return { success: true, mfaRequired: true };
+      return {
+        success: true,
+        mfaRequired: true,
+        mfaEnrollmentRequired: data.mfa_enrollment_required === true,
+      };
     }
 
     // Fully authenticated session

@@ -66,6 +66,7 @@
 | SEC-39 | Caddy container runs as root (capabilities dropped) | Low | G-PROD | Open (R-13) |
 | SEC-40 | Prod settings accepted loopback/HTTP origins; BFF trusted localhost in prod builds | Low | G-PROD | Remediated locally (Phase 7) |
 | SEC-41 | Production safety checks off when `ENVIRONMENT` is unset (defaults to `local`) | **High** | G-STG | Resolved pending owner acceptance: WP14D image default + WP14E PASS. Was: Open (WP14C NEW-01). Deploy-time guard added in `deploy/deploy.sh`; app-level fail-closed fix pending (proposed WP14D) |
+| SEC-42 | Staff MFA bypass: a password-only session could enrol a new authenticator and get an MFA-verified session | **High** | G-PROD | Fixed 2026-12-06 (HM-039, `feat/staff-bootstrap`): enrolment from a password-only session is allowed only while the account has no authenticator; otherwise 403 `MFA_REQUIRED` and an `MFA_ENROLLMENT_DENIED` audit record. Regression test `test_hm039_staff_bootstrap.py`. No staff accounts existed in production, so it was not exploitable there. Pending owner acceptance |
 
 ---
 
@@ -290,3 +291,9 @@
 - **Open (proposed WP14D):**
   - set `ENVIRONMENT=production` in the runtime image, or make it required outside the test harness;
   - add a test that the production configuration is a deployed environment.
+
+### SEC-42: Staff MFA could be replaced with only the password (**High**, found 2026-12-06 during HM-039)
+**Finding.** `POST /auth/mfa/enroll` and `/auth/mfa/confirm` accept a session that has passed only the password step (`require_csrf` allows pending MFA). Confirming deactivated the existing authenticator and rotated the session to `mfa_verified=True`. So anyone with a staff password could replace the authenticator and reach the staff console without the second factor.
+**Fix.** `AuthService._guard_mfa_enrollment`: a password-only session may enrol only while the account has no active TOTP method (first sign-in). Otherwise the request gets 403 `MFA_REQUIRED` and an `MFA_ENROLLMENT_DENIED` audit record. The login response now has `mfa_enrollment_required`, so the client knows when to offer first-time enrolment.
+**Evidence.** `backend/tests/test_hm039_staff_bootstrap.py::test_first_sign_in_enrols_mfa_and_password_alone_cannot_replace_it`; full backend suite 348 passed on `hamz_test`.
+**Exposure.** Production had no staff accounts before this fix was deployed, so there was nothing to exploit.

@@ -42,6 +42,9 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     status: Literal["AUTHENTICATED", "MFA_REQUIRED"]
     mfa_required: bool
+    # True when MFA applies but no authenticator is set up yet (first staff sign-in):
+    # the client shows authenticator enrolment instead of the code challenge.
+    mfa_enrollment_required: bool = False
     csrf_token: str
 
 

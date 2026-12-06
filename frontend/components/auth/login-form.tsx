@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { MfaChallengeForm } from "@/components/auth/mfa-challenge-form";
+import { MfaEnrollmentForm } from "@/components/auth/mfa-enrollment-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSafeRedirectPath } from "@/lib/utilities/safe-redirect";
@@ -22,14 +23,20 @@ export function LoginForm() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showMfa, setShowMfa] = useState(pendingMfa);
+  // First staff sign-in: no authenticator yet, so set one up instead of the code prompt.
+  const [enrolMfa, setEnrolMfa] = useState(false);
+
+  const afterMfa = () => {
+    router.push(getSafeRedirectPath(rawRedirect, "/admin/dashboard"));
+  };
+
+  if (enrolMfa) {
+    return <MfaEnrollmentForm onSuccess={afterMfa} onCancel={() => setEnrolMfa(false)} />;
+  }
 
   if (showMfa || pendingMfa) {
     return (
-      <MfaChallengeForm
-        onSuccess={() => {
-          router.push(getSafeRedirectPath(rawRedirect, "/admin/dashboard"));
-        }}
-      />
+      <MfaChallengeForm onSuccess={afterMfa} onSetUpAuthenticator={() => setEnrolMfa(true)} />
     );
   }
 
@@ -52,6 +59,7 @@ export function LoginForm() {
 
     if (res.mfaRequired) {
       setShowMfa(true);
+      setEnrolMfa(res.mfaEnrollmentRequired === true);
       return;
     }
 

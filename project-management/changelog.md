@@ -2,6 +2,12 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-06 (HM-039: staff bootstrap and first sign-in MFA)
+- **`backend/scripts/bootstrap_staff.py`:** creates or updates a staff user (super admin, consultant, operations, document manager) and emails a single-use set-password link. It is safe to re-run, refuses applicant accounts, writes an audit record and prints nothing secret. Runbook §0.10.
+- **First sign-in MFA enrolment:** the login response has `mfa_enrollment_required`. The new `MfaEnrollmentForm` shows the setup key, confirms a code and shows the recovery codes once. Before this, staff had no way to set up MFA in the UI.
+- **SEC-42 (High) fixed:** a password-only session could replace an existing authenticator and get an MFA-verified session. Enrolment from such a session is now allowed only when the account has no authenticator.
+- **Tests:** backend 348 passed on `hamz_test`; frontend Vitest 200 passed.
+
 ## 2026-12-06 (Production deployment, `ODR-011`)
 - **AWS (account `2681····1408`, ap-southeast-2):**
   - Terraform bootstrap (state bucket and KMS) and prod applied in stages;
