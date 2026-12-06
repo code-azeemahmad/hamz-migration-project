@@ -182,6 +182,11 @@ class Settings(BaseSettings):
 
     # WP13 Communications & Background Jobs settings
     email_provider_mode: Literal["local", "ses", "mock"] = "local"
+    email_sender: str = Field(
+        default="HAMZ Migration <no-reply@hamzmigration.com>",
+        pattern=r"^([^<>\r\n]+ <)?[^@<>\s]+@[^@<>\s]+\.[^@<>\s]+>?$",
+        description="From address for outgoing email. Its domain must be verified in SES.",
+    )
     email_vault_path: str = Field(
         default="storage/emails",
         description="Private local filesystem email outbox root outside public web directories.",

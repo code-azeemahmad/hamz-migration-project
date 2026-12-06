@@ -27,6 +27,7 @@
    | `SCANNER_MODE` | String | `guardduty_s3` |
    | `EMAIL_PROVIDER_MODE` | String | `ses` |
    | `SES_CONFIGURATION_SET` | String | Terraform output `ses_configuration_set` |
+   | `EMAIL_SENDER` | String | From address on the SES-verified domain, e.g. `HAMZ Migration <no-reply@<domain_name>>`. The default (`hamzmigration.com`) only works if that domain is verified |
    | `AWS_REGION` | String | `ap-southeast-2` |
 
    Web (`/hamz/prod/web/`): `NEXT_PUBLIC_SITE_URL` and `BFF_ALLOWED_ORIGINS` (public origin). Caddy (`/hamz/prod/caddy/`): `ORIGIN_HOST` and `ORIGIN_VERIFY_SECRET` (both from Terraform), `ACME_EMAIL`. The migrate service also needs `ENVIRONMENT=production`.

@@ -358,3 +358,13 @@ def test_rotation_waits_for_locked_rows_instead_of_skipping_them() -> None:
         with Session(engine) as db:
             db.execute(delete(BackgroundJob).where(BackgroundJob.idempotency_key == marker))
             db.commit()
+
+
+# --- Email sender is configurable (domain moves) -----------------------------------------
+def test_email_sender_is_configurable_and_validated() -> None:
+    s = Settings(_env_file=None, email_sender="HAMZ Migration <no-reply@hamz.example.org>")  # type: ignore[call-arg]
+    assert s.email_sender.endswith("@hamz.example.org>")
+    assert Settings(_env_file=None).email_sender.endswith("@hamzmigration.com>")  # type: ignore[call-arg]
+    for bad in ["not-an-address", "a@b", "X <a@b.com>\r\nBcc: c@d.com"]:
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None, email_sender=bad)  # type: ignore[call-arg]
