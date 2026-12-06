@@ -1,6 +1,6 @@
 # Governance decision proposal: ODR-011 (AWS transition directive, 2026-12-06)
 
-**Status:** `PROPOSED — NOT APPROVED`. Prepared by Claude Code for the owner.
+**Status:** `SUPERSEDED` by the recorded `ODR-011` in `decisions.md` (2026-12-06). Kept for history.
 
 This file records what the owner's 2026-12-06 AWS transition directive asks for and what still needs an explicit decision. Nothing here changes `decisions.md`. Once the owner decides, the approved wording should be appended to `decisions.md` as `ODR-011`, keeping all historical records verbatim.
 
