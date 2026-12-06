@@ -35,7 +35,8 @@ jobs:
       id-token: write
       attestations: write
     strategy:
-      fail-fast: true
+      # Each image is independent; the manifest job still needs all four to pass.
+      fail-fast: false
       matrix:
         include:
           - name: hamz-api
