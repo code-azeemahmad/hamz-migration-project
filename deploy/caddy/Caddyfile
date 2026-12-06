@@ -8,6 +8,8 @@
 #   ROUTE53_ZONE_ID        Route 53 hosted zone of the site domain (Terraform). Set
 #                          explicitly: finding the zone through DNS failed on a delegated
 #                          subdomain while the VPC resolver still held an old negative answer.
+#                          (Public resolvers cannot be used: the security group allows no DNS
+#                          egress except the VPC resolver.)
 # Route 53 credentials come from the EC2 instance role (IMDSv2, hop limit 2).
 {
 	email {$ACME_EMAIL}
@@ -25,7 +27,11 @@
 		dns route53 {
 			hosted_zone_id {$ROUTE53_ZONE_ID}
 		}
-		resolvers 1.1.1.1 8.8.8.8
+		# The host may only reach the VPC resolver (egress is HTTPS + database), and SOA-based
+		# zone discovery is unreliable for this delegated subdomain. Route 53 applies a change
+		# within ~60 s, so wait a fixed time instead of checking propagation.
+		propagation_delay 60s
+		propagation_timeout -1
 	}
 
 	# Requests that did not come through our CloudFront distribution are refused.

@@ -148,7 +148,7 @@ hdr=$(mktemp)
 trap 'rm -rf "$DOCKER_CONFIG" "$hdr"' EXIT
 printf 'X-Origin-Verify: %s\n' "$(sed -n 's/^ORIGIN_VERIFY_SECRET=//p' "$ENV_DIR/caddy.env")" >"$hdr"
 smoke_ok=0
-for _ in $(seq 1 24); do # first boot: allow time for the ACME DNS-01 certificate
+for _ in $(seq 1 60); do # first boot: allow ~5 min for the ACME DNS-01 certificate
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
     --resolve "$origin_host:443:127.0.0.1" -H @"$hdr" "https://$origin_host/" || true)
   if [[ "$code" =~ ^(200|30[1278])$ ]]; then smoke_ok=1; break; fi
