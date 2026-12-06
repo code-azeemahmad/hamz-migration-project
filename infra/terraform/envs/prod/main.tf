@@ -107,11 +107,12 @@ module "budgets" {
 }
 
 module "deployment" {
-  source               = "../../modules/deployment"
-  name                 = local.name
-  region               = local.region
-  github_repository    = var.github_repository
-  instance_arn         = module.compute.instance_arn
-  kms_key_arn          = module.storage.kms_key_arn
-  create_oidc_provider = var.create_github_oidc_provider
+  source                     = "../../modules/deployment"
+  name                       = local.name
+  region                     = local.region
+  github_repository          = var.github_repository
+  github_oidc_subject_prefix = coalesce(var.github_oidc_subject_prefix, "repo:${var.github_repository}")
+  instance_arn               = module.compute.instance_arn
+  kms_key_arn                = module.storage.kms_key_arn
+  create_oidc_provider       = var.create_github_oidc_provider
 }
