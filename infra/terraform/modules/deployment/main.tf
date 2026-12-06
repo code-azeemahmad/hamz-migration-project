@@ -6,9 +6,17 @@
 # Trust is limited to jobs of this repository bound to the protected GitHub
 # environment 'production' (required reviewers).
 #
+# Image pulls: the deploy job hands the host its own short-lived GITHUB_TOKEN
+# (packages: read, valid only while the job runs) through the SecureString
+# /hamz/prod/ghcr/READ_TOKEN, encrypted with the application KMS key, and deletes it when
+# the job ends. No long-lived personal access token exists (B8). This adds no reach: the role
+# can already run commands on the host.
+#
 # Residual risk (documented in docs/11): AWS-RunShellScript runs as root on the host,
 # so whoever can pass the 'production' environment gate can run any command there. The
 # environment's required-reviewer rule is the control.
+
+data "aws_caller_identity" "current" {}
 
 resource "aws_iam_openid_connect_provider" "github" {
   count          = var.create_oidc_provider ? 1 : 0
@@ -59,6 +67,21 @@ data "aws_iam_policy_document" "github_deploy" {
       var.instance_arn,
       "arn:aws:ssm:${var.region}::document/AWS-RunShellScript",
     ]
+  }
+  statement {
+    sid       = "HandOverPullToken"
+    actions   = ["ssm:PutParameter", "ssm:DeleteParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter/hamz/prod/ghcr/*"]
+  }
+  statement {
+    sid       = "EncryptPullToken"
+    actions   = ["kms:Encrypt", "kms:GenerateDataKey"]
+    resources = [var.kms_key_arn]
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ssm.${var.region}.amazonaws.com"]
+    }
   }
   statement {
     # These actions do not support resource-level permissions.

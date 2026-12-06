@@ -1,8 +1,8 @@
 # Runtime identity of the EC2 application host (least privilege). Not the owner's
 # federated FullAccess role: the host holds only what the four containers and the
 # deploy script need. Images come from private GHCR, so there are no ECR permissions;
-# the GHCR read-only token is a SecureString under /hamz/prod/ghcr/ (set out of band,
-# never in Terraform state) and is read through the AppParameters statement below.
+# the short-lived GHCR pull token is a SecureString under /hamz/prod/ghcr/ (written by the
+# deploy job, deleted after it; never in Terraform state), read through AppParameters below.
 data "aws_iam_policy_document" "ec2_trust" {
   statement {
     actions = ["sts:AssumeRole"]

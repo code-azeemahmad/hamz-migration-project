@@ -74,17 +74,12 @@ The worker resolves GuardDuty tags every few seconds. If `SCAN_ERROR` documents 
 A file stays quarantined and undownloadable until it receives an explicit `NO_THREATS_FOUND`.
 
 ### 0.7 GHCR pull credential (private images)
-The host pulls private images from `ghcr.io` with a **read-only** credential. It is never in Terraform state, user data, images, the repository or command lines.
-1. **Create.** In the GitHub account that owns the packages, create a classic personal access token with only the `read:packages` scope. Give it a 90-day expiry and the note `hamz-prod-ghcr-pull`. At the time of writing, GitHub documents classic tokens for GHCR. At creation time, check whether fine-grained tokens now cover packages, and prefer one if they do. A dedicated machine account is better than a personal one: owner decision.
-2. **Store.** Put the token in `/hamz/prod/ghcr/READ_TOKEN` (SecureString, KMS key `kms_key_arn`) and the account name in `/hamz/prod/ghcr/USERNAME` (String), using the `put-parameter` method above. These are outside the per-service paths, so no container receives them.
-3. **Use.** `deploy.sh` writes the token to a temporary Docker config under `/run`, pulls the images by digest, then logs out and deletes the config. It is not kept on disk between deploys.
-4. **Rotate** every 90 days, or at once if it may be exposed:
-   1. Create the new token.
-   2. Overwrite the parameter (`--overwrite`).
-   3. Run a deploy (or `rollback.sh last-good`) to prove it works.
-   4. Revoke the old token in GitHub.
-   5. Record the date in the change log.
-5. **If it is compromised:** revoke it in GitHub first; the images are private but contain no secrets. Then follow step 4.
+The host pulls private images from `ghcr.io`. **No long-lived registry token exists** (decided 2026-12-06, replacing the earlier personal-access-token design, B8).
+1. **Hand-over.** Each `deploy-production` run (deploy or rollback) writes its own `GITHUB_TOKEN` (`packages: read`) to `/hamz/prod/ghcr/READ_TOKEN`. That token is valid only while the job runs. It is a SecureString encrypted with the application KMS key, and the account name goes in `/hamz/prod/ghcr/USERNAME`. The deploy role may write and delete only `/hamz/prod/ghcr/*`.
+2. **Use.** `deploy.sh` writes the token to a temporary Docker config under `/run`, pulls the images by digest, then logs out and deletes the config.
+3. **Removal.** The job's last step deletes the parameter, even when the deploy fails. If a run is cancelled before that step, the leftover token is already expired. The next run overwrites it.
+4. **Manual pulls** (rare; for example after pruning images and with GitHub Actions unavailable): the owner may create a classic token with only `read:packages`, put it in `/hamz/prod/ghcr/READ_TOKEN` as in §0.1 step 6, run `rollback.sh last-good`, then delete the parameter and revoke the token.
+5. **Packages must stay private.** `release-images` fails if a package is public. The images contain no secrets.
 
 ### 0.8 Deploy and roll back (by image digest)
 - **Release.** Every merge to `main` runs `release-images`. It publishes `hamz-web`, `hamz-api`, `hamz-worker` and `hamz-caddy` to private GHCR as `sha-<commit>`, with SBOM, provenance and a GitHub attestation. The digests are in the run's `release-manifest` artifact.
