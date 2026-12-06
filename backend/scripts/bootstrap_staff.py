@@ -49,6 +49,11 @@ class BootstrapError(Exception):
     """A refusal the operator must resolve; nothing was changed."""
 
 
+def _unusable_password() -> str:
+    """Random, never disclosed; the fixed suffix satisfies the password-strength policy."""
+    return f"{secrets.token_urlsafe(48)}aA1!"
+
+
 def mask_email(email: str) -> str:
     local, _, domain = email.partition("@")
     return f"{local[:1]}***@{domain}"
@@ -88,7 +93,7 @@ def bootstrap_staff(
             email_normalized=email,
             full_name=full_name,
             # Unknown to everyone: the person chooses a password through the emailed link.
-            password_hash=hash_password(secrets.token_urlsafe(48)),
+            password_hash=hash_password(_unusable_password()),
             status=UserStatus.ACTIVE,
             email_verified_at=datetime.now(UTC),
         )

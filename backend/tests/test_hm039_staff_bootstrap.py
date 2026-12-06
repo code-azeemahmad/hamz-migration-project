@@ -206,3 +206,15 @@ def test_first_sign_in_enrols_mfa_and_password_alone_cannot_replace_it() -> None
     assert (
         attacker.post("/api/v1/auth/mfa/enroll", headers={"X-CSRF-Token": csrf3}).status_code == 200
     )
+
+
+def test_bootstrap_random_password_always_meets_the_policy(monkeypatch) -> None:
+    # token_urlsafe output may lack an uppercase letter, digit or symbol (prod failure 2026-12-06).
+    monkeypatch.setattr(bootstrap_staff.secrets, "token_urlsafe", lambda n: "a" * 64)
+    email = _email("policy")
+    assert (
+        bootstrap_staff.main(
+            ["--email", email, "--name", "P", "--role", "consultant", "--no-email"]
+        )
+        == 0
+    )
