@@ -102,6 +102,23 @@ Status values: `PROPOSED`, `OPEN`, `APPROVED IN PRINCIPLE`, `APPROVED`, `REJECTE
 
 ---
 
+## Owner Decision Record (`ODR-011` — 2026-12-06: AWS Production Deployment, GHCR, Domain, Launch With Legal Placeholders)
+- **Decision Date:** 6 December 2026
+- **Approval Authority:** Project owner (instructions given in the working session; quoted where wording matters)
+- **Decision Status:** items 1–7 APPROVED by the owner. Item 8 is the owner's instruction; the legal items it names stay **OPEN/DEFERRED**, not approved.
+- **Recorded Decisions:**
+  1. **AWS account:** "deploy the project in aws account that I provided you". Production runs in account `2681····1408`, which is the organisation **management account**, so organisation SCPs do not apply there. Controls are IAM-only. An earlier choice of a dedicated member account (`GOVERNANCE_DECISION_PROPOSAL_ODR-011.md` §D) is superseded.
+  2. **Security review accepted:** "I accept the review". WP14E (`WP14E_INDEPENDENT_REREVIEW.md`) is accepted. SEC-41, SEC-04 and SEC-05 are resolved.
+  3. **Spend approved:** "I approve the spend". Resolves `ODR-007` provisioning: US$60/month budget; Terraform bootstrap and prod applied. The cost model is `docs/14` §0A (≈ US$50.57/month).
+  4. **GHCR replaces ECR** (amends `ODR-008`). Packages are **private**. Each deploy hands the host its own short-lived `GITHUB_TOKEN`; there is no long-lived registry token (resolves B8).
+  5. **Domain:** hamzmigration.com was named, but its registrar account (Hostinger) is not available to the owner. "for now use this domain azeemahmad.me and use sub domain as hamz.azeemahmad.me". `hamz.azeemahmad.me` is a Route 53 zone, delegated from Namecheap by NS records.
+  6. **Git identity:** `code-azeemahmad` with the owner's email. The same email receives AWS budget and alarm notifications.
+  7. **Automation:** Claude may merge pull requests (local permission rule). Production deploys still need the owner's approval in the GitHub `production` environment.
+  8. **Launch with legal placeholders:** "leave them as place holders and start production launch". The site is public at https://hamz.azeemahmad.me. `ADR-012` (retention legal basis) stays **OPEN** and `LBV-08`–`LBV-14` stay **DEFERRED**. The legal pages are drafts. Owner-accepted risk: collecting personal information before the final APP 5 collection notice and APP 8 cross-border review.
+- **Does not approve:** final legal wording, retention periods as legal fact, marketing claims, automated deletion, or live Google Calendar OAuth.
+
+---
+
 ## Owner Decision Record (`ODR-010` — 2026-12-05: Phase 7 Scope, Bot Protection Without CAPTCHA, Proposed Load Targets)
 - **Decision Date:** 5 December 2026
 - **Approval Authority:** Project owner (answers recorded in the session that started Phase 7)

@@ -2,6 +2,26 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-06 (Production deployment, `ODR-011`)
+- **AWS (account `2681····1408`, ap-southeast-2):**
+  - Terraform bootstrap (state bucket and KMS) and prod applied in stages;
+  - the domain moved to `hamz.azeemahmad.me`;
+  - no other resources destroyed.
+- **Database bootstrap:** `hamz_migration` owns the database; `hamz_app` gets DML only. Settings are in Parameter Store, with a newly generated production key ring.
+- **GitHub:**
+  - `production` environment (required reviewer, `main` only);
+  - deploy variables set;
+  - GHCR packages private.
+- **Fixes found while deploying** (PRs #5–#10):
+  - short-lived GHCR pull token;
+  - `fail-fast` off for the release jobs;
+  - Caddy CVEs cleared;
+  - configurable `EMAIL_SENDER`;
+  - immutable GitHub OIDC subject;
+  - Caddy DNS-01 zone pinned, with a fixed propagation delay;
+  - longer smoke-test wait.
+- **Deploy:** release `7529e68` is live. HTTPS smoke tests pass; direct requests to the server are blocked; CSP and HSTS are on.
+
 ## 2026-12-06 (WP14D remediation and WP14E re-review; local, $0)
 - **WP14D** (owner-authorised; branch `fix/wp14d-env-and-keys`):
   - SEC-41: the runtime image defaults to `ENVIRONMENT=production`, so it fails closed with no parameters.

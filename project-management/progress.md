@@ -1,6 +1,19 @@
 # Project Progress
 
-## AWS transition (2026-12-06, owner directive): preparation done, deployment BLOCKED
+## Production deployed (2026-12-06, `ODR-011`)
+- **Live:** https://hamz.azeemahmad.me (temporary domain), through CloudFront.
+  - Server: EC2 t4g.small running Docker Compose and Caddy.
+  - Data: RDS PG16, and S3 with SSE-KMS for documents.
+  - Scanning: GuardDuty Malware Protection, ACTIVE.
+- **Release:** `7529e68`, private GHCR images pinned by digest and attested, deployed through GitHub OIDC and SSM after owner approval.
+- **Open:**
+  - SES is still in sandbox; the owner submits the production-access request;
+  - no production admin bootstrap yet;
+  - synthetic acceptance and restore drill on AWS;
+  - legal items ADR-012 and LBV-08–14 (launched as placeholders by owner decision);
+  - return to hamzmigration.com later.
+
+## AWS transition (2026-12-06, owner directive): history before deployment
 - **Done on branch `feat/aws-ghcr-cicd` (PR #3, not merged):**
   - GHCR CI/CD (3 pipelines);
   - Terraform split into modules with remote state;
