@@ -44,6 +44,12 @@ COPY --chown=root:root scripts ./scripts
 # documents and rendered emails under /app/storage, so that directory alone is the app's.
 RUN mkdir -p /app/storage && chown app:app /app/storage
 
+# WP14D (SEC-41): the image fails closed. With ENVIRONMENT=production the settings
+# validators require every production parameter (S3 + KMS ARN, SES, https origins, a
+# non-default key ring, secure cookies) and the process refuses to start without them.
+# Local and rehearsal Compose files set ENVIRONMENT=local explicitly.
+ENV ENVIRONMENT=production
+
 USER 10001:10001
 EXPOSE 8000
 

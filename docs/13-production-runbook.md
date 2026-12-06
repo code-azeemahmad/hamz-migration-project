@@ -19,11 +19,11 @@
    |---|---|---|
    | `ENVIRONMENT` | String | `production` |
    | `PUBLIC_BASE_URL` | String | public `https://` site origin, no path (email links) |
-   | `LOCAL_ENCRYPTION_KEY` | **SecureString** | unique Fernet key generated for production (never the dev default). Rotation is not yet supported (`SEC-05`, WP14C FAIL): see the review before going live |
+   | `ENCRYPTION_KEYS` | **SecureString** | Fernet key ring, newest first, comma-separated. At go-live, one key generated for production with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` on a trusted machine, never the dev default. Validated at startup. Rotation: §0.9 (WP14D, SEC-05) |
    | `COOKIE_SECURE` | String | `true` |
    | `STORAGE_BACKEND` | String | `s3` |
    | `S3_DOCUMENT_BUCKET` | String | Terraform output `documents_bucket` |
-   | `S3_KMS_KEY_ID` | String | Terraform output `kms_key_arn` (ARN) |
+   | `S3_KMS_KEY_ID` | String | Terraform output `kms_key_arn`. Must be the full key **ARN**; the API refuses to start with an alias or a key ID |
    | `SCANNER_MODE` | String | `guardduty_s3` |
    | `EMAIL_PROVIDER_MODE` | String | `ses` |
    | `SES_CONFIGURATION_SET` | String | Terraform output `ses_configuration_set` |
@@ -111,6 +111,38 @@ The host pulls private images from `ghcr.io` with a **read-only** credential. It
 
   Images return by digest. **Migrations are never downgraded.** Every release must follow expand/contract, so N-1 code runs on the N schema (rehearsed by `deploy/drills/rollback_drill.py`). If a destructive migration made that impossible, the choice is forward-fix or RDS point-in-time restore. That is an incident decision for the owner and is never automatic. Every rollback is logged in `deployments.log` and in the workflow run.
 - **Database before risky migrations:** take a manual RDS snapshot first (§3).
+
+### 0.9 Encryption key rotation (application key ring, WP14D)
+`ENCRYPTION_KEYS` protects three things: MFA (TOTP) secrets, video meeting links, and the sealed links in queued emails. New data is encrypted with the **first** key; any key in the list can decrypt. Rotate yearly, when someone with access to the key leaves, or at once if the key may be exposed.
+
+1. **Add.** Generate a new key and put it **first**: `ENCRYPTION_KEYS=<new>,<old>`, by overwriting the SecureString. Deploy (or run `rollback.sh last-good` to reload the same release with the new parameters). Both keys now decrypt; new data uses the new key.
+2. **Re-encrypt.** From a Session Manager shell on the host:
+
+   ```
+   sudo -i
+   set -a; . /opt/hamz/state/current.env; set +a        # image digests of the running release
+   /opt/hamz/deploy/fetch-params.sh                       # env files with the new key ring
+   docker compose -f /opt/hamz/deploy/docker-compose.prod.yml run --rm api python scripts/rotate_encryption_keys.py --dry-run
+   docker compose -f /opt/hamz/deploy/docker-compose.prod.yml run --rm api python scripts/rotate_encryption_keys.py
+   ```
+
+   The script prints counts only. After a real run it re-reads everything (a verification pass). It must finish with `OK`, `unreadable 0` and `0 value(s) still on an older key`. If values were written during the run, it exits 1 and asks you to run it again.
+   - If anything is unreadable, **stop**: do not remove the old key. Investigate first.
+   - Running it again is safe.
+3. **Retire.** Set `ENCRYPTION_KEYS=<new>` and deploy again. Record the date in the change log.
+4. **If a key is compromised:** rotate as above at once. Also:
+   - treat MFA secrets as exposed and make staff and applicants re-enrol MFA;
+   - cancel and re-send queued emails that carry links;
+   - follow §7 (incident response).
+
+Rotating also resets the 24-hour rate-limit windows, because the rate-limit HMAC is derived from the newest key. This is harmless.
+
+`LOCAL_ENCRYPTION_KEY` (a single key) is still read if `ENCRYPTION_KEYS` is unset, so older settings keep working. Use `ENCRYPTION_KEYS` in production.
+
+**Rolling back to a release from before WP14D.** Images built before WP14D read only `LOCAL_ENCRYPTION_KEY` and ignore `ENCRYPTION_KEYS`. If that parameter is missing, they fall back to the development default key and then refuse to start. Before such a rollback, while `ENCRYPTION_KEYS` exists:
+- keep `LOCAL_ENCRYPTION_KEY` set to the **current first key** of `ENCRYPTION_KEYS`;
+- update it every time step 1 changes the first key;
+- do not roll back across a rotation that has not finished, because an old image holds only one key and cannot read data encrypted with the other (WP14E L3).
 
 ---
 

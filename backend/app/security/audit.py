@@ -22,6 +22,7 @@ FORBIDDEN_METADATA_KEYS = frozenset(
         "verification_token",
         "encryption_key",
         "local_encryption_key",
+        "encryption_keys",
         "passport",
         "passport_number",
         "presigned_url",

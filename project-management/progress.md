@@ -1,14 +1,14 @@
 # Project Progress
 
 ## AWS transition (2026-12-06, owner directive): preparation done, deployment BLOCKED
-- **Done locally, on branch `feat/aws-ghcr-cicd`, uncommitted:**
+- **Done on branch `feat/aws-ghcr-cicd` (PR #3, not merged):**
   - GHCR CI/CD (3 pipelines);
   - Terraform split into modules with remote state;
   - deploy and rollback by digest;
   - runbook updates;
   - memory check (t4g.small is enough).
 - **Blocked:**
-  - independent review WP14C says **NOT READY** (SEC-05 FAIL, SEC-41 High);
+  - security gate: WP14C said NOT READY. The WP14D fixes and the WP14E re-review give **READY WITH CONDITIONS**, with the conditions closed on `fix/wp14d-env-and-keys`. **Owner acceptance pending**;
   - account verified 2026-12-06: `hamz-prod` = `2681····1408`. It is the **organisation management account**, where SCPs do not apply. Recommended: a dedicated member account (`AWS_DISCOVERY_REPORT_2026-12-06.md`). AWS MCP is connected. The verified cost model is ≈ US$50.57/month (`docs/14` §0A);
   - Paid plan / GuardDuty, ODR-007 provisioning, DNS and pushes all await the owner.
 - Decisions needed: `GOVERNANCE_DECISION_PROPOSAL_ODR-011.md`.

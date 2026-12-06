@@ -1,11 +1,49 @@
+import base64
+import ipaddress
+import re
+import socket
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from cryptography.fernet import Fernet
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LOCAL_DEV_DEFAULT_FERNET_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+# A full KMS key ARN: the document bucket policy compares key ARNs, so an alias or a bare
+# key ID would make every upload fail (WP14C SEC-04 condition).
+_KMS_KEY_ARN = re.compile(
+    r"arn:aws:kms:[a-z0-9-]+:\d{12}:key/[0-9a-f-]{36}|arn:aws:kms:[a-z0-9-]+:\d{12}:key/mrk-[0-9a-f]{32}"
+)
+
+
+def _is_loopback_host(host: str) -> bool:
+    """Loopback/unspecified check that also catches 127.x, short IPv4 forms (127.1),
+    0.0.0.0, IPv4-mapped IPv6 and a trailing dot (WP14E L4)."""
+    name = host.strip().lower().rstrip(".")
+    if not name or name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        addr = ipaddress.ip_address(name.strip("[]"))
+    except ValueError:
+        if not re.fullmatch(r"[0-9xa-f.]+", name):
+            return False
+        try:  # inet_aton accepts the short/legacy IPv4 forms browsers resolve
+            addr = ipaddress.IPv4Address(socket.inet_aton(name))
+        except OSError:
+            return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.is_loopback or addr.is_unspecified
+
+
+def _key_bytes(key: str) -> bytes:
+    """Decoded key material (what Fernet actually uses), for equality checks (WP14E L2)."""
+    try:
+        return base64.urlsafe_b64decode(key.encode("utf-8"))
+    except Exception:
+        return key.encode("utf-8")
 
 
 class Settings(BaseSettings):
@@ -16,6 +54,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # WP14E L1: validation errors must not echo setting values (keys, DB passwords)
+        # into startup logs.
+        hide_input_in_errors=True,
     )
 
     app_name: str = "HAMZ Migration API"
@@ -57,9 +98,19 @@ class Settings(BaseSettings):
     )
 
     # WP9.2 Security & Session Core settings
-    local_encryption_key: str = Field(
-        default=_LOCAL_DEV_DEFAULT_FERNET_KEY,
-        description="32-byte URL-safe base64 Fernet key for local/test MFA secret encryption only.",
+    local_encryption_key: SecretStr = Field(
+        default=SecretStr(_LOCAL_DEV_DEFAULT_FERNET_KEY),
+        description=(
+            "Legacy single Fernet key. Used only when ENCRYPTION_KEYS is unset. Prefer "
+            "ENCRYPTION_KEYS in deployed environments (WP14D, SEC-05)."
+        ),
+    )
+    # WP14D (SEC-05): versioned key ring. Comma-separated Fernet keys, NEWEST FIRST. New data
+    # is encrypted with the first key; any listed key can decrypt. Rotation: prepend a new
+    # key, deploy, run scripts/rotate_encryption_keys.py, then drop the old key and deploy.
+    encryption_keys: SecretStr | None = Field(
+        default=None,
+        description="Comma-separated Fernet keys, newest first (encrypt: first; decrypt: any).",
     )
     session_ttl_hours: int = Field(default=24, ge=1, le=720)
     auth_token_ttl_minutes: int = Field(default=30, ge=5, le=1440)
@@ -157,6 +208,14 @@ class Settings(BaseSettings):
             raise ValueError("public_base_url must not contain a path, query or fragment.")
         return stripped
 
+    def fernet_keys(self) -> list[str]:
+        """The encryption key ring, newest first. Values are secret: never log them."""
+        if self.encryption_keys is not None:
+            return [
+                k.strip() for k in self.encryption_keys.get_secret_value().split(",") if k.strip()
+            ]
+        return [self.local_encryption_key.get_secret_value()]
+
     @property
     def is_deployed_environment(self) -> bool:
         """True for staging/production, where local-only conveniences are prohibited."""
@@ -178,13 +237,28 @@ class Settings(BaseSettings):
     def validate_non_local_security_defaults(self) -> "Settings":
         if "*" in self.allowed_origins:
             raise ValueError("Wildcard CORS origin '*' is prohibited when credentials are enabled.")
+        # SEC-05: validate the key ring at startup in every environment, so a malformed key
+        # fails the process immediately instead of as a 500 on first use. Messages name the
+        # key position only, never its value.
+        keys = self.fernet_keys()
+        if not keys:
+            raise ValueError("encryption_keys must contain at least one key.")
+        if len({_key_bytes(k) for k in keys}) != len(keys):
+            raise ValueError("encryption_keys must not contain duplicate keys.")
+        for position, key in enumerate(keys, start=1):
+            try:
+                Fernet(key.encode("utf-8"))
+            except Exception:
+                raise ValueError(f"encryption key #{position} is not a valid Fernet key.") from None
         if self.environment in {"staging", "production"}:
             if not self.public_base_url.startswith("https://"):
                 raise ValueError("public_base_url must use https:// outside local/test.")
+            if _is_loopback_host(urlsplit(self.public_base_url).hostname or ""):
+                raise ValueError("public_base_url must not be a loopback host outside local/test.")
             # SEC-10: the credentialed CORS/Origin allow-list must be production origins only.
             for origin in self.allowed_origins:
                 host = urlsplit(origin).hostname or ""
-                if not origin.startswith("https://") or host in {"localhost", "127.0.0.1", "::1"}:
+                if not origin.startswith("https://") or _is_loopback_host(host):
                     raise ValueError(
                         "allowed_origins must be https:// non-loopback origins outside local/test."
                     )
@@ -203,7 +277,8 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Default local database password is prohibited outside local/test."
                 )
-            if self.local_encryption_key == _LOCAL_DEV_DEFAULT_FERNET_KEY:
+            dev_default = _key_bytes(_LOCAL_DEV_DEFAULT_FERNET_KEY)
+            if any(_key_bytes(k) == dev_default for k in keys):
                 raise ValueError("Default local encryption key is prohibited outside local/test.")
             if not self.cookie_secure:
                 raise ValueError("cookie_secure must be True outside local/test.")
@@ -215,6 +290,10 @@ class Settings(BaseSettings):
                 )
             if not self.s3_kms_key_id:
                 raise ValueError("s3_kms_key_id (SSE-KMS) is required outside local/test.")
+            if not _KMS_KEY_ARN.fullmatch(self.s3_kms_key_id):
+                raise ValueError(
+                    "s3_kms_key_id must be a KMS key ARN (not an alias or ID) outside local/test."
+                )
             if self.s3_endpoint_url:
                 raise ValueError("s3_endpoint_url (S3-compatible endpoint) is local-only.")
             if self.scanner_mode != "guardduty_s3":

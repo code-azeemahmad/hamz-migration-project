@@ -64,7 +64,9 @@ def client_ip(request: Request) -> str:
 
 def _hmac_key() -> bytes:
     # Derived sub-key so the stored hashes cannot be reproduced without the server secret.
-    secret = get_settings().local_encryption_key.encode("utf-8")
+    # Uses the newest key of the ring: rotating keys resets the 24-hour rate-limit windows,
+    # which is harmless (rows expire after 24 h).
+    secret = get_settings().fernet_keys()[0].encode("utf-8")
     return hmac.new(secret, b"hamz-rate-limit-v1", hashlib.sha256).digest()
 
 
