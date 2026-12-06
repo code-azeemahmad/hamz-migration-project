@@ -2,6 +2,21 @@
 
 All notable documentation and project changes should be recorded here.
 
+## 2026-12-06 (WP14D remediation and WP14E re-review; local, $0)
+- **WP14D** (owner-authorised; branch `fix/wp14d-env-and-keys`):
+  - SEC-41: the runtime image defaults to `ENVIRONMENT=production`, so it fails closed with no parameters.
+  - SEC-05: `MultiFernet` key ring (`ENCRYPTION_KEYS`, newest first) with startup validation, and `scripts/rotate_encryption_keys.py` (dry run, batches, verification pass).
+  - SEC-04: the production KMS key must be an ARN.
+- **WP14E independent re-review:** READY WITH CONDITIONS (`WP14E_INDEPENDENT_REREVIEW.md`). Conditions C1, C2 and L1–L4 are addressed:
+  - rotation waits for locked rows instead of skipping them, and verifies at the end;
+  - setting values are no longer echoed in errors;
+  - keys are compared by decoded bytes;
+  - `ipaddress`-based loopback check;
+  - runbook §0.9 covers rotation and rollback to pre-WP14D images.
+- **Tests:** backend 344 passed on `hamz_test`; ruff and mypy clean.
+- **Caddy image:** plugin module path corrected and plugin versions pinned (`feat/aws-ghcr-cicd`). Image builds and `caddy validate` passes.
+- **Owner decisions recorded** (`GOVERNANCE_DECISION_PROPOSAL_ODR-011.md` §D): create a dedicated `hamz-prod` project, authorise WP14D, authorise the Git pushes and PRs.
+
 ## 2026-12-06 (AWS transition preparation, owner directive; local, $0; nothing created in AWS)
 - **Scope:** owner directive for the AWS transition. The owner chose "verify account after login", "independent review first, no AWS spend" and "branch + PR". Work is on branch `feat/aws-ghcr-cicd` (not committed, not pushed). No AWS resources were created and no AWS API calls were made.
 - **Independent security review (WP14C):** `WP14C_INDEPENDENT_REVIEW.md`.

@@ -3,6 +3,7 @@
 **Date:** 2026-12-04
 **Status:** `PROPOSED`. Assessment only; no fixes applied.
 **WP14C independent review (2026-12-06):** `WP14C_INDEPENDENT_REVIEW.md`. SEC-01 and SEC-02 PASS WITH CONDITIONS, SEC-03 PASS, SEC-04 PASS WITH CONDITIONS, **SEC-05 FAIL**, new **SEC-41 (High)**. Gate: NOT READY.
+**WP14D/WP14E (2026-12-06, branch `fix/wp14d-env-and-keys`):** `WP14E_INDEPENDENT_REREVIEW.md`. Verdict READY WITH CONDITIONS; all conditions addressed with tests (344 passed on `hamz_test`). SEC-41, SEC-04 and SEC-05 are resolved pending **owner acceptance**.
 **Phase 7 update (2026-12-05):** statuses below updated after the Phase 7 hardening work (local, $0). New items SEC-30 to SEC-40. Evidence: `docs/evidence/phase7/`. Residual risks for owner acceptance: `docs/evidence/phase7/risk-register.md`.
 **Scope:** Gaps between the current local implementation (`ee29f68` + uncommitted WP13C) and a production AWS deployment handling sensitive applicant data.
 **Not legal advice.** Items touching the Australian Privacy Principles, OMARA Code or retention law are flagged for qualified legal review; nothing here asserts legal compliance.
@@ -27,8 +28,8 @@
 | SEC-01 | Auth tokens in background-job payloads | **High** | G-STG | Remediated locally (WP14B); KMS pending WP-AWS-01 |
 | SEC-02 | Hard-coded localhost / wrong-path auth links | **High** | G-STG | Remediated locally (WP14B) |
 | SEC-03 | Open redirect after login | **High** | G-STG | Remediated locally (WP14B) |
-| SEC-04 | Document encryption at rest | **High** | G-STG | WP14C 2026-12-06: PASS WITH CONDITIONS (S3 SSE-KMS key-pinned; KMS-ARN validation and GuardDuty validation-object check open). Previously: Open (DEF-WP11-03) |
-| SEC-05 | Encryption-key management | **High** | G-STG | Open. WP14C 2026-12-06: **FAIL** (single static Fernet key, no rotation, no startup validation) |
+| SEC-04 | Document encryption at rest | **High** | G-STG | WP14E 2026-12-06: PASS (KMS key ARN required in production; WP14D). WP14C 2026-12-06: PASS WITH CONDITIONS (S3 SSE-KMS key-pinned; KMS-ARN validation and GuardDuty validation-object check open). Previously: Open (DEF-WP11-03) |
+| SEC-05 | Encryption-key management | **High** | G-STG | Resolved pending owner acceptance: WP14D key ring + rotation script, WP14E PASS WITH CONDITIONS, conditions closed. Was: Open. WP14C 2026-12-06: **FAIL** (single static Fernet key, no rotation, no startup validation) |
 | SEC-06 | Server-side route protection (portal/admin pages) | Medium | G-PROD | Optimistic gate added (WP14B); production UI pending |
 | SEC-07 | Content Security Policy & HSTS | Medium | G-PROD | Remediated locally (Phase 7, HM-036): nonce CSP + header hardening; HSTS at Caddy |
 | SEC-08 | API rate limiting beyond login | Medium | G-PROD | Layer 2 implemented (Phase 7, HM-031); WAF layer 1 pending provisioning |
@@ -64,7 +65,7 @@
 | SEC-38 | GitHub Actions on mutable tags (incl. `trivy-action@master`) | Medium | G-STG | Remediated on branch `feat/aws-ghcr-cicd` (2026-12-06): all actions pinned to commit SHAs. Previously: Open (R-11) |
 | SEC-39 | Caddy container runs as root (capabilities dropped) | Low | G-PROD | Open (R-13) |
 | SEC-40 | Prod settings accepted loopback/HTTP origins; BFF trusted localhost in prod builds | Low | G-PROD | Remediated locally (Phase 7) |
-| SEC-41 | Production safety checks off when `ENVIRONMENT` is unset (defaults to `local`) | **High** | G-STG | Open (WP14C NEW-01). Deploy-time guard added in `deploy/deploy.sh`; app-level fail-closed fix pending (proposed WP14D) |
+| SEC-41 | Production safety checks off when `ENVIRONMENT` is unset (defaults to `local`) | **High** | G-STG | Resolved pending owner acceptance: WP14D image default + WP14E PASS. Was: Open (WP14C NEW-01). Deploy-time guard added in `deploy/deploy.sh`; app-level fail-closed fix pending (proposed WP14D) |
 
 ---
 

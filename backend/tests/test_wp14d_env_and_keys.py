@@ -215,3 +215,146 @@ def test_rotation_script_reencrypts_sealed_jobs_and_is_idempotent() -> None:
         with Session(engine) as db:
             db.execute(delete(BackgroundJob).where(BackgroundJob.idempotency_key == marker))
             db.commit()
+
+
+# --- WP14E re-review conditions --------------------------------------------------------
+def test_validation_errors_do_not_echo_setting_values() -> None:
+    secret_db = "postgresql+psycopg://app:VERY-SECRET-PW@db.internal:5432/hamz"
+    with pytest.raises(ValidationError) as excinfo:
+        _prod(database_url=secret_db, public_base_url="http://portal.example.com.au")
+    assert "VERY-SECRET-PW" not in str(excinfo.value)
+
+
+@pytest.mark.parametrize(
+    "wrapped",
+    [f'"{_LOCAL_DEV_DEFAULT_FERNET_KEY}"', f" {_LOCAL_DEV_DEFAULT_FERNET_KEY}!"],
+)
+def test_obfuscated_dev_default_key_still_rejected(wrapped: str) -> None:
+    with pytest.raises(ValidationError, match="Default local encryption key"):
+        _prod(encryption_keys=f"{Fernet.generate_key().decode()},{wrapped}")
+
+
+def test_duplicate_detection_uses_decoded_key_material() -> None:
+    key = Fernet.generate_key().decode()
+    with pytest.raises(ValidationError, match="duplicate"):
+        Settings(_env_file=None, encryption_keys=f'{key},"{key}"')  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://localhost.",
+        "https://127.0.0.2",
+        "https://127.1",
+        "https://0.0.0.0",
+        "https://[::ffff:127.0.0.1]",
+        "https://app.localhost",
+    ],
+)
+def test_loopback_variants_rejected_in_production(url: str) -> None:
+    with pytest.raises(ValidationError):
+        _prod(public_base_url=url, allowed_origins=["https://portal.example.com.au"])
+    with pytest.raises(ValidationError):
+        _prod(allowed_origins=[url])
+
+
+@requires_db
+def test_rotation_covers_mfa_secrets_across_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    sys.path.insert(0, str(BACKEND_DIR / "scripts"))
+    import rotate_encryption_keys as rotation  # noqa: PLC0415
+
+    from app.models.enums import MfaType  # noqa: PLC0415
+    from app.models.identity import User, UserMfaMethod  # noqa: PLC0415
+
+    monkeypatch.setattr(rotation, "BATCH", 1)  # force several batches
+    old, new = Fernet.generate_key().decode(), Fernet.generate_key().decode()
+    engine = create_engine(os.environ["MIGRATION_DATABASE_URL"], future=True)
+    uid = uuid.uuid4()
+    email = f"wp14e.{uid.hex[:8]}@example.com"
+    with Session(engine) as db:
+        db.add(
+            User(
+                id=uid,
+                email=email,
+                email_normalized=email,
+                password_hash="x",
+                full_name="Synthetic Rotation User",
+            )
+        )
+        db.flush()
+        for _ in range(3):
+            db.add(
+                UserMfaMethod(
+                    user_id=uid,
+                    method_type=MfaType.TOTP,
+                    secret_ciphertext=KeyRingEncryptor(keys=[old]).encrypt("JBSWY3DPEHPK3PXP"),
+                )
+            )
+        db.commit()
+    try:
+        ring = KeyRingEncryptor(keys=[new, old])
+        with Session(engine) as db:
+            rotation.run(db, ring, dry_run=False)
+        with Session(engine) as db:
+            values = db.scalars(
+                select(UserMfaMethod.secret_ciphertext).where(UserMfaMethod.user_id == uid)
+            ).all()
+        assert len(values) == 3
+        assert all(KeyRingEncryptor(keys=[new]).decrypt(v) == "JBSWY3DPEHPK3PXP" for v in values)
+    finally:
+        with Session(engine) as db:
+            db.execute(delete(User).where(User.id == uid))
+            db.commit()
+
+
+@requires_db
+def test_rotation_waits_for_locked_rows_instead_of_skipping_them() -> None:
+    """WP14E C1: a row held by the worker must be rotated once released, never skipped."""
+    import threading  # noqa: PLC0415
+
+    sys.path.insert(0, str(BACKEND_DIR / "scripts"))
+    import rotate_encryption_keys as rotation  # noqa: PLC0415
+
+    old, new = Fernet.generate_key().decode(), Fernet.generate_key().decode()
+    sealed = KeyRingEncryptor(keys=[old]).encrypt('{"reset_url": "https://example.invalid/r"}')
+    marker = f"wp14e-lock-{uuid.uuid4()}"
+    engine = create_engine(os.environ["MIGRATION_DATABASE_URL"], future=True)
+    with Session(engine) as db:
+        db.add(
+            BackgroundJob(
+                job_type="SEND_EMAIL",
+                idempotency_key=marker,
+                payload_json={"template": "x", SEALED_CONTEXT_KEY: sealed},
+                status=DeliveryStatus.SENDING,
+            )
+        )
+        db.commit()
+    holder = Session(engine)
+    try:
+        holder.scalar(
+            select(BackgroundJob).where(BackgroundJob.idempotency_key == marker).with_for_update()
+        )
+        ring = KeyRingEncryptor(keys=[new, old])
+        results: dict[str, object] = {}
+
+        def _run() -> None:
+            with Session(engine) as db:
+                results.update(rotation.run(db, ring, dry_run=False))
+
+        worker = threading.Thread(target=_run)
+        worker.start()
+        worker.join(timeout=1.5)
+        assert worker.is_alive(), "rotation must wait for the locked row, not skip it"
+        holder.rollback()  # release the lock
+        worker.join(timeout=30)
+        assert not worker.is_alive()
+        with Session(engine) as db:
+            job = db.scalar(select(BackgroundJob).where(BackgroundJob.idempotency_key == marker))
+            assert job is not None
+            assert ring.is_current(job.payload_json[SEALED_CONTEXT_KEY])
+    finally:
+        holder.rollback()
+        holder.close()
+        with Session(engine) as db:
+            db.execute(delete(BackgroundJob).where(BackgroundJob.idempotency_key == marker))
+            db.commit()

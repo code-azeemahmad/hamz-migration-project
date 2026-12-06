@@ -12,8 +12,10 @@ Rotation procedure (docs/13-production-runbook.md §0.9):
        python scripts/rotate_encryption_keys.py
   3. When it reports 0 rows still on old keys, remove the old key, deploy.
 
-Safe to re-run: rows already on the newest key are skipped. Rows are locked and updated in
-small batches, so the API and worker can keep running. No plaintext or key material is
+Safe to re-run: rows already on the newest key are skipped. Rows are locked (waiting for, not
+skipping, rows the API or worker holds) and updated in small batches, so the services can keep
+running. After a real run a verification pass re-reads every value and the script prints OK
+only if none is still on an older key (WP14E C1). No plaintext or key material is
 printed; only counts. Exit code 1 if any row cannot be decrypted with the current ring
 (then do NOT drop old keys).
 """
@@ -67,11 +69,7 @@ def _rotate_column(db: Session, ring: KeyRingEncryptor, model, column: str, dry_
     last_id = None
     while True:
         stmt = (
-            select(model)
-            .where(attr.is_not(None))
-            .order_by(model.id)
-            .limit(BATCH)
-            .with_for_update(skip_locked=True)
+            select(model).where(attr.is_not(None)).order_by(model.id).limit(BATCH).with_for_update()
         )
         if last_id is not None:
             stmt = stmt.where(model.id > last_id)
@@ -101,7 +99,7 @@ def _rotate_sealed_jobs(db: Session, ring: KeyRingEncryptor, dry_run: bool) -> T
             .where(BackgroundJob.payload_json.has_key(SEALED_CONTEXT_KEY))
             .order_by(BackgroundJob.id)
             .limit(BATCH)
-            .with_for_update(skip_locked=True)
+            .with_for_update()
         )
         if last_id is not None:
             stmt = stmt.where(BackgroundJob.id > last_id)
@@ -147,6 +145,16 @@ def main(argv: list[str] | None = None) -> int:
     with SessionLocal() as db:
         results = run(db, ring, args.dry_run)
     unreadable = 0
+    remaining = 0
+    if not args.dry_run:
+        with SessionLocal() as db:
+            check = run(db, ring, dry_run=True)
+        remaining = sum(t.rotated for t in check.values())
+        unreadable_after = sum(t.unreadable for t in check.values())
+        print(
+            f"verification: {remaining} value(s) still on an older key, "
+            f"{unreadable_after} unreadable"
+        )
     for name, t in results.items():
         verb = "would rotate" if args.dry_run else "rotated"
         print(
@@ -154,6 +162,12 @@ def main(argv: list[str] | None = None) -> int:
             f"{verb} {t.rotated}, unreadable {t.unreadable}"
         )
         unreadable += t.unreadable
+    if remaining:
+        print(
+            "ERROR: values were written during the run and are still on an older key. "
+            "Run the script again; do NOT remove old keys yet."
+        )
+        return 1
     if unreadable:
         print(
             f"ERROR: {unreadable} value(s) cannot be decrypted by any key in the ring. "

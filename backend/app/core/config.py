@@ -1,4 +1,7 @@
+import base64
+import ipaddress
 import re
+import socket
 from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
@@ -13,7 +16,34 @@ _LOCAL_DEV_DEFAULT_FERNET_KEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 _KMS_KEY_ARN = re.compile(
     r"arn:aws:kms:[a-z0-9-]+:\d{12}:key/[0-9a-f-]{36}|arn:aws:kms:[a-z0-9-]+:\d{12}:key/mrk-[0-9a-f]{32}"
 )
-_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _is_loopback_host(host: str) -> bool:
+    """Loopback/unspecified check that also catches 127.x, short IPv4 forms (127.1),
+    0.0.0.0, IPv4-mapped IPv6 and a trailing dot (WP14E L4)."""
+    name = host.strip().lower().rstrip(".")
+    if not name or name == "localhost" or name.endswith(".localhost"):
+        return True
+    try:
+        addr = ipaddress.ip_address(name.strip("[]"))
+    except ValueError:
+        if not re.fullmatch(r"[0-9xa-f.]+", name):
+            return False
+        try:  # inet_aton accepts the short/legacy IPv4 forms browsers resolve
+            addr = ipaddress.IPv4Address(socket.inet_aton(name))
+        except OSError:
+            return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.is_loopback or addr.is_unspecified
+
+
+def _key_bytes(key: str) -> bytes:
+    """Decoded key material (what Fernet actually uses), for equality checks (WP14E L2)."""
+    try:
+        return base64.urlsafe_b64decode(key.encode("utf-8"))
+    except Exception:
+        return key.encode("utf-8")
 
 
 class Settings(BaseSettings):
@@ -24,6 +54,9 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # WP14E L1: validation errors must not echo setting values (keys, DB passwords)
+        # into startup logs.
+        hide_input_in_errors=True,
     )
 
     app_name: str = "HAMZ Migration API"
@@ -210,7 +243,7 @@ class Settings(BaseSettings):
         keys = self.fernet_keys()
         if not keys:
             raise ValueError("encryption_keys must contain at least one key.")
-        if len(set(keys)) != len(keys):
+        if len({_key_bytes(k) for k in keys}) != len(keys):
             raise ValueError("encryption_keys must not contain duplicate keys.")
         for position, key in enumerate(keys, start=1):
             try:
@@ -220,12 +253,12 @@ class Settings(BaseSettings):
         if self.environment in {"staging", "production"}:
             if not self.public_base_url.startswith("https://"):
                 raise ValueError("public_base_url must use https:// outside local/test.")
-            if (urlsplit(self.public_base_url).hostname or "") in _LOOPBACK_HOSTS:
+            if _is_loopback_host(urlsplit(self.public_base_url).hostname or ""):
                 raise ValueError("public_base_url must not be a loopback host outside local/test.")
             # SEC-10: the credentialed CORS/Origin allow-list must be production origins only.
             for origin in self.allowed_origins:
                 host = urlsplit(origin).hostname or ""
-                if not origin.startswith("https://") or host in {"localhost", "127.0.0.1", "::1"}:
+                if not origin.startswith("https://") or _is_loopback_host(host):
                     raise ValueError(
                         "allowed_origins must be https:// non-loopback origins outside local/test."
                     )
@@ -244,7 +277,8 @@ class Settings(BaseSettings):
                 raise ValueError(
                     "Default local database password is prohibited outside local/test."
                 )
-            if _LOCAL_DEV_DEFAULT_FERNET_KEY in keys:
+            dev_default = _key_bytes(_LOCAL_DEV_DEFAULT_FERNET_KEY)
+            if any(_key_bytes(k) == dev_default for k in keys):
                 raise ValueError("Default local encryption key is prohibited outside local/test.")
             if not self.cookie_secure:
                 raise ValueError("cookie_secure must be True outside local/test.")
