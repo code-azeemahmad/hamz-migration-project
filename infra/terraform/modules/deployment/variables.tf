@@ -20,3 +20,8 @@ variable "create_oidc_provider" {
   type        = bool
   default     = true
 }
+
+variable "kms_key_arn" {
+  description = "Application KMS key; encrypts the short-lived image-pull token in Parameter Store."
+  type        = string
+}

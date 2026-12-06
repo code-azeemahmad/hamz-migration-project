@@ -39,7 +39,7 @@
   The steps are in `docs/13-production-runbook.md` §0.8.
 - **OIDC deploy role** (`infra/terraform/modules/deployment`): may only `ssm:SendCommand` to the one host with `AWS-RunShellScript`, and read the result. It has no registry, S3, KMS or IAM rights.
   - **Residual risk:** `AWS-RunShellScript` runs as root, so the GitHub `production` environment approval is the control. Keep required reviewers on, and do not allow self-review where the plan supports that.
-- **Host pull credential:** a read-only GHCR token in SSM SecureString `/hamz/prod/ghcr/READ_TOKEN`, used only during the pull (runbook §0.7, rotated every 90 days).
+- **Host pull credential:** the deploy job's own short-lived `GITHUB_TOKEN`, handed over in SSM SecureString `/hamz/prod/ghcr/READ_TOKEN` and deleted when the job ends. No long-lived registry token (runbook §0.7).
 - **Required GitHub configuration** (owner, at go-live):
   - environment `production` with required reviewers;
   - variables `HAMZ_DEPLOY_ENABLED`, `HAMZ_DEPLOY_ROLE_ARN`, `HAMZ_INSTANCE_ID`, `HAMZ_SITE_URL`;

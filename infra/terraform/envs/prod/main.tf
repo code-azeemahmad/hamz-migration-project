@@ -112,5 +112,6 @@ module "deployment" {
   region               = local.region
   github_repository    = var.github_repository
   instance_arn         = module.compute.instance_arn
+  kms_key_arn          = module.storage.kms_key_arn
   create_oidc_provider = var.create_github_oidc_provider
 }

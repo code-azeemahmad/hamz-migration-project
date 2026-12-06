@@ -72,3 +72,6 @@ id_rsa*
 frontend/test-results/
 frontend/playwright-report/
 frontend/next-env.d.ts.e2e-backup
+
+# Terraform backend config (holds the account ID; repo is public)
+backend.hcl

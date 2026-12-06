@@ -97,6 +97,23 @@ jobs:
           role-to-assume: ${{ vars.HAMZ_DEPLOY_ROLE_ARN }}
           aws-region: ap-southeast-2
 
+      - name: Hand the host a short-lived image-pull credential
+        # The job's own GITHUB_TOKEN (packages: read) expires when this job ends. It goes to
+        # the host only through an encrypted SecureString, never on a command line, and is
+        # deleted in the last step. No long-lived registry token exists.
+        env:
+          PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KMS_KEY_ARN: ${{ vars.HAMZ_KMS_KEY_ARN }}
+        run: |
+          umask 077
+          f=$(mktemp)
+          printf '%s' "$PULL_TOKEN" > "$f"
+          aws ssm put-parameter --name /hamz/prod/ghcr/READ_TOKEN --type SecureString \
+            --key-id "$KMS_KEY_ARN" --overwrite --value "file://$f" >/dev/null
+          rm -f "$f"
+          aws ssm put-parameter --name /hamz/prod/ghcr/USERNAME --type String \
+            --overwrite --value "$GITHUB_ACTOR" >/dev/null
+
       - name: Run on host via SSM Run Command
         env:
           INSTANCE_ID: ${{ vars.HAMZ_INSTANCE_ID }}
@@ -140,3 +157,7 @@ jobs:
             --query '[StandardOutputContent, StandardErrorContent]' --output text || true
           echo "### ${label}: ${status} (SSM command ${cmd_id})" >> "$GITHUB_STEP_SUMMARY"
           test "$status" = Success
+
+      - name: Remove the image-pull credential
+        if: always()
+        run: aws ssm delete-parameter --name /hamz/prod/ghcr/READ_TOKEN 2>/dev/null || true
