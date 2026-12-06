@@ -6,6 +6,7 @@ All notable documentation and project changes should be recorded here.
 - **Consultant hours screen:** a "My consultation hours" panel in Staff workspace → Appointments, for consultants. It sets weekly hours and time off through the existing owner-scoped `/consultant/availability` and `/consultant/blackouts` API, using new BFF routes under `/api/admin/{availability,blackouts}`. Public booking offers slots only inside these hours.
 - **BFF proxy:** a backend `204 No Content` is now passed through as an empty 204. Before, `NextResponse.json` threw, so every proxied DELETE failed.
 - **SES:** production access requested 2026-12-06 (transactional, under 200 a day); status PENDING with AWS.
+- **Restore drill (AWS-09):** PITR to `hamz-restore-drill`, usable in 10 min 14 s, schema and counts identical, append-only grants intact, instance deleted. GuardDuty tagged an EICAR test object `THREATS_FOUND` and a clean one `NO_THREATS_FOUND` within ~10 s; both test objects deleted. Evidence: `docs/evidence/aws/acceptance-and-restore-2026-12-06.md`.
 - **Tests:** frontend Vitest 208 passed.
 
 ## 2026-12-06 (HM-039: staff bootstrap and first sign-in MFA)
